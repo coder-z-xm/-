@@ -11,7 +11,7 @@
     "tags":{"bsonType":"array","label":"标签","items":{"bsonType":"string"}},
     "images":{"bsonType":"array","label":"图片","items":{"bsonType":"string"}},
     "owner_id":{"bsonType":"string","label":"作者 UID"},
-    "author_name":{"bsonType":"string","label":"作者昵称","defaultValue":"拾记用户"},
+    "author_name":{"bsonType":"string","label":"作者昵称","defaultValue":"知序用户"},
     "shared":{"bsonType":"bool","label":"是否公开","defaultValue":false},
     "watermark":{"bsonType":"bool","label":"分享时添加水印","defaultValue":false},
     "status":{"bsonType":"string","label":"状态","enum":["draft","published"],"defaultValue":"draft"},

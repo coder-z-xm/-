@@ -1,9 +1,9 @@
-# CLAUDE.md — 拾记·笔记管理系统
+# CLAUDE.md — 知序·笔记管理系统
 
 面向 Claude Code 的项目级说明。**先读 `指令集/fast.md`**——本项目协作规则以 `指令集/` 为准，本文件只做「桥接 + 补充边界」，不与指令集重复。
 
 ## 项目是什么
-- 拾记·笔记管理系统：uni-app（Vue 3）+ uniCloud（支付宝云 `uniCloud-alipay`），目标平台 H5。
+- 知序·笔记管理系统：uni-app（Vue 3）+ uniCloud（支付宝云 `uniCloud-alipay`），目标平台 H5。
 - 课程期末大作业，多人协作。前端目前读 `src/data/demo.js` 演示数据；登录、真实 CRUD、文件上传、发布均未接入。
 
 ## 每次任务必读的协作文档

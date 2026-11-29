@@ -1,3 +1,466 @@
-<template><view class="page"><view class="top"><text class="title">共享广场</text><text class="sub">看看大家正在记录什么</text></view><view class="banner"><text>好想法，值得被看见</text><text>把你的笔记分享给更多人　→</text></view><view class="filters"><text>推荐</text><text>最新</text><text>热门</text></view><view class="card" v-for="n in notes.filter(x=>x.shared)" :key="n._id" @click="detail(n._id)"><view class="author"><view class="avatar">{{n.author.slice(0,1)}}</view><view><text class="author-name">{{n.author}}</text><text class="category">{{n.category}} · {{n.updatedAt}}</text></view><text class="follow">＋ 关注</text></view><text class="name">{{n.title}}</text><text class="desc">{{n.summary}}</text><view class="chips">#{{n.tags.join('　#')}}</view><view class="actions"><text>♡　{{n._id==='n1'?'128':'86'}}</text><text>◯　分享</text><text>＋　收藏</text></view></view></view></template>
-<script setup>import {notes} from '../../src/data/demo.js';function detail(id){uni.navigateTo({url:'/pages/detail/detail?id='+id})}</script>
-<style scoped>.page{padding:24px 20px}.top{margin:8px 0 19px}.title{display:block;font-size:25px;font-weight:700}.sub{display:block;margin-top:8px;font-size:12px;color:#9298a1}.banner{padding:19px;border-radius:16px;background:linear-gradient(120deg,#586ff0,#8d9cff);color:white}.banner text{display:block}.banner text:first-child{font-size:17px;font-weight:700}.banner text+text{margin-top:9px;font-size:11px;color:#e5e8ff}.filters{display:flex;gap:22px;padding:20px 4px 8px;color:#979ca5;font-size:13px}.filters text:first-child{color:#536cf1;font-weight:700}.card{padding:16px;margin-top:10px;background:#fff;border-radius:16px}.author{display:flex;align-items:center}.avatar{width:35px;height:35px;border-radius:13px;background:#e9edff;color:#536cf1;text-align:center;line-height:35px}.author-name,.category{display:block;margin-left:10px}.author-name{font-size:12px;font-weight:600}.category{margin-top:4px;font-size:10px;color:#9ba0a8}.follow{margin-left:auto;border:1px solid #dfe3ff;color:#536cf1;border-radius:12px;padding:5px 10px;font-size:10px}.name{display:block;margin-top:17px;font-size:16px;font-weight:700}.desc{display:block;margin-top:8px;font-size:12px;line-height:1.7;color:#717883}.chips{margin-top:10px;color:#536cf1;font-size:11px}.actions{display:flex;justify-content:space-between;margin-top:16px;padding-top:13px;border-top:1px solid #f1f2f4;color:#9298a1;font-size:11px}</style>
+<template>
+	<view class="page page-share" :class="{ 'theme-dark': isDark }">
+		<app-header active="share" action="新建笔记" @action="create" />
+
+		<view class="shell">
+			<!-- 页头 -->
+			<view class="page-head">
+				<text class="eyebrow">Commons · {{ pad(sharedNotes.length) }} Shared</text>
+				<text class="page-title">共享广场</text>
+				<text class="page-desc">看看大家正在记录什么。</text>
+			</view>
+
+			<!-- 横幅 -->
+			<view class="banner">
+				<view class="banner-copy">
+					<text class="eyebrow eyebrow-light">Open Notebook</text>
+					<text class="banner-title">好想法，值得被看见。</text>
+					<text class="banner-desc">把笔记分享给更多人，下一次灵感也许就来自这里。</text>
+					<view class="banner-action" @click="tip('分享笔记')">
+						<text>分享我的笔记</text>
+						<text class="banner-arrow">→</text>
+					</view>
+				</view>
+				<text class="banner-index">02</text>
+			</view>
+
+			<!-- 排序筛选（占位） -->
+			<view class="filters">
+				<view class="filters-list">
+					<text class="filter is-active">推荐</text>
+					<text class="filter">最新</text>
+					<text class="filter">热门</text>
+				</view>
+				<text class="filters-note">今日 {{ pad(sharedNotes.length) }} 篇</text>
+			</view>
+
+			<!-- 公开笔记 -->
+			<view class="feed">
+				<view class="post" v-for="(note, index) in sharedNotes" :key="note._id" @click="detail(note._id)">
+					<view class="post-head">
+						<view class="avatar">{{ note.author.slice(0, 1) }}</view>
+
+						<view class="author">
+							<text class="author-name">{{ note.author }}</text>
+							<text class="author-meta">{{ note.category }} · {{ note.updatedAt }}</text>
+						</view>
+
+						<text class="follow" @click.stop="tip('关注')">＋ 关注</text>
+					</view>
+
+					<text class="post-title">{{ note.title }}</text>
+					<text class="post-desc">{{ note.summary }}</text>
+
+					<view class="chips">
+						<text class="chip" v-for="tag in note.tags" :key="tag">#{{ tag }}</text>
+					</view>
+
+					<view class="post-foot">
+						<view class="post-actions">
+							<text class="post-action" @click.stop="tip('点赞')">
+								♡ {{ note._id === 'n1' ? '128' : '86' }}
+							</text>
+							<text class="post-action" @click.stop="tip('分享')">↗ 分享</text>
+							<text class="post-action" @click.stop="tip('收藏')">＋ 收藏</text>
+						</view>
+
+						<text class="post-index">{{ pad(index + 1) }}</text>
+					</view>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { notes } from '../../src/data/demo.js'
+import { isDark } from '../../src/theme.js'
+import AppHeader from '../../components/app-header/app-header.vue'
+
+const sharedNotes = computed(() => notes.filter(note => note.shared))
+
+function pad(value) {
+	return value < 10 ? '0' + value : String(value)
+}
+
+function detail(id) {
+	uni.navigateTo({ url: '/pages/detail/detail?id=' + id })
+}
+
+function create() {
+	uni.navigateTo({ url: '/pages/editor/editor' })
+}
+
+function tip(name) {
+	uni.showToast({ title: name + '功能待接入', icon: 'none' })
+}
+</script>
+
+<style scoped>
+/* 页头 */
+.page-head {
+	padding: 48px 0 28px;
+}
+
+.page-title {
+	display: block;
+	margin-top: 10px;
+	font-family: var(--font-display);
+	font-size: clamp(30px, 6vw, 44px);
+	font-weight: 600;
+	line-height: 1.2;
+	letter-spacing: -0.03em;
+}
+
+.page-desc {
+	display: block;
+	margin-top: 12px;
+	color: var(--muted);
+	font-size: 14px;
+}
+
+/* 横幅：深蓝纸面 + 方格 */
+.banner {
+	position: relative;
+	display: flex;
+	align-items: flex-end;
+	min-height: 220px;
+	padding: 28px;
+	overflow: hidden;
+	background-color: #190d33;
+	background-image:
+		linear-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1px),
+		linear-gradient(90deg, rgba(255, 255, 255, 0.075) 1px, transparent 1px),
+		var(--banner-bg);
+	background-size: 26px 26px, 26px 26px, 100% 100%;
+	border: 1px solid rgba(255, 255, 255, 0.18);
+	border-radius: var(--r-lg);
+	box-shadow:
+		0 1px 2px rgba(0, 0, 0, 0.12),
+		0 26px 52px -30px var(--blue-glow),
+		inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.banner::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: radial-gradient(70% 120% at 0% 0%, var(--banner-glow), rgba(255, 255, 255, 0) 55%);
+	pointer-events: none;
+}
+
+.banner::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background: var(--jet-brand);
+	opacity: 0.85;
+	pointer-events: none;
+}
+
+.banner-copy {
+	position: relative;
+	z-index: 1;
+	max-width: 560px;
+}
+
+.eyebrow-light {
+	color: rgba(247, 247, 245, 0.56);
+}
+
+.banner-title {
+	display: block;
+	margin-top: 16px;
+	color: var(--on-dark);
+	font-family: var(--font-display);
+	font-size: clamp(26px, 5vw, 36px);
+	font-weight: 600;
+	line-height: 1.3;
+	letter-spacing: -0.02em;
+}
+
+.banner-desc {
+	display: block;
+	max-width: 420px;
+	margin-top: 12px;
+	color: rgba(247, 247, 245, 0.64);
+	font-size: 12px;
+	line-height: 1.8;
+}
+
+.banner-action {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 22px;
+	padding: 9px 14px;
+	border: 1px solid rgba(247, 247, 245, 0.28);
+	border-radius: var(--r-sm);
+	background: rgba(255, 255, 255, 0.08);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 18px -12px rgba(0, 0, 0, 0.55);
+	color: var(--on-dark);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.1em;
+	cursor: pointer;
+	transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.banner-arrow {
+	font-size: 12px;
+}
+
+.banner-index {
+	position: absolute;
+	right: 18px;
+	bottom: -40px;
+	font-family: var(--font-display);
+	font-size: 180px;
+	line-height: 1;
+	letter-spacing: -0.06em;
+	color: rgba(247, 247, 245, 0.07);
+	pointer-events: none;
+}
+
+/* 排序 */
+.filters {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 20px;
+	margin-top: 28px;
+	padding-bottom: 14px;
+	border-bottom: 1px solid var(--line);
+}
+
+.filters-list {
+	display: flex;
+	align-items: center;
+	gap: 22px;
+}
+
+.filter {
+	position: relative;
+	padding-bottom: 4px;
+	color: var(--faint);
+	font-size: 13px;
+}
+
+.filter.is-active {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.filter.is-active::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: -15px;
+	height: 2px;
+	background: var(--blue);
+}
+
+.filters-note {
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.08em;
+	color: var(--faint);
+}
+
+/* 笔记流 */
+.feed {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 14px;
+	margin-top: 18px;
+}
+
+.post {
+	display: flex;
+	flex-direction: column;
+	padding: 22px;
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-sm), var(--edge-highlight);
+	transform: perspective(1000px) rotateX(0deg) translateY(0);
+	transform-style: preserve-3d;
+	cursor: pointer;
+	transition: border-color 0.2s ease, box-shadow 0.3s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.post-head {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+}
+
+.avatar {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	flex-shrink: 0;
+	background: linear-gradient(160deg, var(--tint-soft-top) 0%, var(--tint-soft-bottom) 100%);
+	border-radius: var(--r-sm);
+	box-shadow: inset 0 1px 0 var(--surface-highlight), 0 4px 10px -7px var(--blue-glow);
+	color: var(--blue);
+	font-family: var(--font-display);
+	font-size: 15px;
+	line-height: 1;
+}
+
+.author {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.author-name {
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.author-meta {
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.04em;
+	color: var(--faint);
+}
+
+.follow {
+	margin-left: auto;
+	flex-shrink: 0;
+	padding: 6px 10px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-sm);
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	box-shadow: var(--shadow-xs), var(--edge-highlight);
+	color: var(--blue);
+	font-size: 10px;
+	cursor: pointer;
+	transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.post-title {
+	display: block;
+	margin-top: 20px;
+	font-family: var(--font-display);
+	font-size: 21px;
+	font-weight: 600;
+	line-height: 1.35;
+	letter-spacing: -0.02em;
+}
+
+.post-desc {
+	display: block;
+	margin-top: 10px;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.85;
+}
+
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 14px;
+}
+
+.chip {
+	padding: 4px 8px;
+	background: linear-gradient(180deg, var(--chip-top) 0%, var(--chip-bottom) 100%);
+	border-radius: var(--r-sm);
+	box-shadow: inset 0 1px 0 var(--surface-highlight);
+	color: var(--blue);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.04em;
+}
+
+.post-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin-top: 20px;
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+}
+
+.post-actions {
+	display: flex;
+	align-items: center;
+	gap: 18px;
+}
+
+.post-action {
+	color: var(--muted);
+	font-size: 11px;
+	cursor: pointer;
+	transition: color 0.2s ease;
+}
+
+.post-action:first-child {
+	color: var(--clay);
+}
+
+.post-index {
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.1em;
+	color: var(--faint);
+}
+
+@media (hover: hover) {
+	.banner-action:hover {
+		background: rgba(255, 255, 255, 0.14);
+		border-color: rgba(247, 247, 245, 0.48);
+		transform: translateY(-1px);
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 12px 24px -14px rgba(0, 0, 0, 0.6);
+	}
+
+	.post:hover {
+		border-color: var(--line-strong);
+		transform: perspective(1000px) rotateX(0.8deg) translateY(-5px);
+		box-shadow: var(--shadow-md), var(--edge-highlight);
+	}
+
+	.follow:hover {
+		background: var(--card);
+		transform: translateY(-1px);
+		box-shadow: var(--shadow-sm), var(--edge-highlight);
+	}
+
+	.post-action:hover {
+		color: var(--blue);
+	}
+}
+
+@media (min-width: 900px) {
+	.page-head {
+		padding-top: 64px;
+	}
+
+	.banner {
+		min-height: 260px;
+		padding: 40px;
+	}
+
+	.feed {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 16px;
+	}
+
+	.post {
+		padding: 26px;
+	}
+}
+</style>

@@ -95,3 +95,235 @@
 - **记录人**：待补充
 
 ---
+
+## 2026-11-29 15:31 ｜ 任务：同步远端拍平并完成前端视觉设计
+
+- **任务**：检查 GitHub 仓库是否有更新并同步到本地；按计划书推进阶段 1，完成前端设计；参考 `mystyle.md`、`color.md`、`color2.md` 与 `JACSSUNI/threeui`；把 `pages/*` 的压缩代码重新排版成 JACSSUNI uni 文件格式。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；HBuilderX 5.34 CLI（H5 编译 / 生产构建）；Playwright 1.65（截图与交互走查）；GitHub API。
+- **提示要点**：先判断仓库是否更新，有更新先同步；功能方向待定，本轮必须完成前端设计；CSS 参考 mystyle / color / color2，重点参考 threeui；pages 的 vue 排版全乱，优先按回车、空格与 JACSSUNI 格式整理；可参考 JACSSUNI 下所有作业项目。
+- **AI 给出的方案**：
+  - 用 GitHub API 比对远端 `main`，发现 `ac7f30a`（拍平）与 `680f5bd`（协作配置），一次性镜像 fetch 后快进本地。
+  - 建立 `App.vue` 全局设计系统与 `app-header` 共享页头；重写 6 个页面；`pages.json` 改自定义导航，桌面 ≥900px 隐藏原生 tabBar。
+  - 用 HBuilderX CLI 编译 H5、Playwright 截图 / 交互测试，按截图修正。
+- **哪里错了 / 哪里不可靠**：
+  - 直连 `github.com:443` 的 `git ls-remote` 超时，不能按常规 fetch；先改用官方 API 确认版本，再用一次性镜像拉取，属于应急路径，不作为长期方案。
+  - 第一版设计在移动端页头操作按钮未右对齐（`.nav + .actions` 在 nav 被隐藏时仍命中），桌面端仍显示原生 tabBar，首页悬浮按钮压住深色精选卡；这些只能靠截图发现，静态编译不会报错。
+  - 桌面隐藏 tabBar 依赖 uni-app H5 的 `uni-tabbar-bottom` DOM 类名，框架升级后可能失效；未在 App / 小程序真机验证。
+  - Stop hook 缺少 `stop_hook_active` 判断导致循环；修改配置属于对协作工具的自改，已单独征得用户同意。
+  - 本轮没有接云、没有实现搜索 / AI / 真实保存，属于用户明确要求「功能方向待定」的范围控制，不能当作已完成功能。
+- **最终怎么改**：API 校验 + 一次性镜像 fetch 后 `git merge --ff-only`；用 Playwright 逐页截图，修正页头 auto margin、桌面隐藏 tabBar、移除冗余悬浮按钮；用 CLI 生产构建确认；Stop hook 增加 stdin 检测并在 `stop_hook_active` 时退出，实测 true / false 两种输入。
+- **涉及文件**：`App.vue`、`components/app-header/app-header.vue`、`pages/index/index.vue`、`pages/notes/notes.vue`、`pages/share/share.vue`、`pages/mine/mine.vue`、`pages/detail/detail.vue`、`pages/editor/editor.vue`、`pages.json`、`main.js`、`manifest.json`、`src/data/demo.js`、`uni.scss`、`.claude/settings.json`
+- **记录人**：待补充
+
+---
+
+## 2026-11-29 16:49 ｜ 任务：强化立体感并加入深 / 浅双主题
+
+- **任务**：在已完成的前端设计上增强立体感，参考 GitHub 上的卡片 / 玻璃写法；按 `color.md` 补充配色，实现浅色 / 深色双主题并持久化；完成后执行 `UP`。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；WebSearch + curl 读取 GitHub 参考文档（`iart-ai/web-animation-skills` 的 glass-recipes、transitions-dev 的 card-tilt 模式）；HBuilderX 5.34 CLI；Playwright 1.65。
+- **提示要点**：「前端设计立体感更强一些 可以再参考 github 上其他项目」；「配色再参考一下 color 做深浅双系统 UP」。
+- **AI 给出的方案**：
+  - 参考多层玻璃卡片与卡片倾斜模式，只取「多层阴影 + 顶部高光 / 底部暗边 + 轻量 perspective rotate」，不引入 WebGL。
+  - 把表面材质、阴影、反色按钮、蓝 / 绿 / 粉状态抽成 CSS 变量；新增 `.page.theme-dark` 深色变量，底色用 `color.md` 的 `#19191C`，强调用 `color2` 的 `#7AA2F7`，状态色 `#00D886` / `#FE2857`。
+  - 新增 `src/theme.js` 共享 `isDark`，页头切换、持久化、同步 tabBar 与 H5 文档背景；6 个页面绑定 `theme-dark` class。
+- **哪里错了 / 哪里不可靠**：
+  - 深色首版标题仍是浅色主题的深色：`page` 上的 `color` 在进入 `.theme-dark` 前已计算，无法随变量重算；需要在 `.page` 上重新声明 `color: var(--ink)`。
+  - 用 `--onfill` 同时承担「反色按钮文字」和「深色卡片文字」，深色下按钮反色后导致精选卡、横幅、印章文字变暗；新增独立的 `--on-dark`。
+  - 用 `.theme-dark .note-mark { background-image: ... }` 压暗便签块无效，因为模板内联 `background` 简写把 `background-image` 重置了；改用 inset box-shadow 覆盖。
+  - 主题切换依赖 `uni.setTabBarStyle`，冷启动时 tabBar 可能尚未创建；在页头 `onMounted` 再同步一次，刷新验证通过。
+  - 只在 H5 验证，App / 小程序的状态栏、tabBar 安全区与 placeholder 未真机确认。
+  - 参考文档通过 curl 获取，只吸收模式，没有直接复制代码；深色对比度靠人工截图检查，未跑自动化无障碍审计。
+- **最终怎么改**：抽材质变量并补 `.page.theme-dark`；补 `.page { color }` 与 `--on-dark`；便签块改用 inset 阴影；主题持久化 + tabBar 同步 + H5 文档底色；Playwright 在 320 / 390 / 1440 下验证浅色、深色、刷新与 tabBar 颜色，生产构建通过。
+- **涉及文件**：`App.vue`、`components/app-header/app-header.vue`、`pages/index/index.vue`、`pages/notes/notes.vue`、`pages/share/share.vue`、`pages/mine/mine.vue`、`pages/detail/detail.vue`、`pages/editor/editor.vue`、`src/theme.js`、`uni.scss`
+- **记录人**：待补充
+
+---
+
+## 2026-11-29 17:03 ｜ 任务：按 mini 配色校正深 / 浅双主题
+
+- **任务**：把浅色 / 深色 token 对齐 `C:\Users\15704\Desktop\mini` 的 `app.wxss` 与 `utils/theme.js`，并同步页面渐变、卡片、阴影、按钮、印章、tabBar 和编辑页控件。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；阅读 mini 的 `app.wxss`、`utils/theme.js`、`pages/home/home.wxss`；Playwright 1.65；HBuilderX 5.34 CLI。
+- **提示要点**：「深浅参考 `C:\Users\15704\Desktop\mini` 配色」。
+- **AI 给出的方案**：
+  - 提取 mini 的浅色 / 深色变量：page、card、ink、primary、accent、danger、page-grad、card-grad、shadow-card、tabBar。
+  - 映射到现有的 `--*` token：浅色主色改为绿 `#15803D`，深色主色改为紫 `#8473FF`；accent 分别用 `#3B82F6` / `#4CA6FF`。
+  - 精选卡与共享横幅改用 mini 主色渐变，并把网格 / 柔光拆到 `::before`，避免被 `background` 简写覆盖。
+- **哪里错了 / 哪里不可靠**：
+  - 初版双主题用 color2 夜蓝 `#7AA2F7` + 粉红 `#FE2857` 作为深色主色，与用户指定的 mini 不一致，做了整轮 token 替换。
+  - `--blue` 变量名与绿 / 紫主色语义不符；为了不批量改组件，保留变量名，在注释和 scss 中说明它代表主题主色。
+  - 把 feature / banner 从纯色改成渐变后，原来的 `background-image` 网格会被 `background` 简写覆盖；需要拆到伪元素。
+  - 编辑页 placeholder 与 switch 颜色一开始仍沿用旧蓝色，后续补成随主题切换。
+  - mini 的 `--faint` 对比度较低（浅色 `#94A3B8`、深色 rgba 白 0.3），小字号标签偏淡，属于参考项目本身的设计取舍。
+- **最终怎么改**：整包替换双主题 token、页面渐变、card-grad、shadow、tabBar、文档底色；feature / banner 使用 mini 主色渐变；placeholder / switch 动态；Playwright 在 320 / 390 / 768 / 1440 浅色与深色下验证无横向溢出，tabBar 与刷新持久化正常。
+- **涉及文件**：`App.vue`、`src/theme.js`、`pages.json`、`uni.scss`、`pages/index/index.vue`、`pages/share/share.vue`、`pages/editor/editor.vue`、`pages/mine/mine.vue`、`pages/detail/detail.vue`
+- **记录人**：待补充
+
+---
+
+## 2026-11-29 17:42 ｜ 任务：回退 mini 配色，恢复纸感黑白双主题
+
+- **任务**：按用户要求撤销 mini 的绿 / 紫配色，回到上一版纸感黑白 + 深蓝双主题，同时保留立体感、深浅切换与持久化。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；Playwright 1.65；HBuilderX 5.34 CLI。
+- **提示要点**：「算了 回退到刚刚那版黑白的吧」。
+- **AI 给出的方案**：只回退配色层，不撤结构——恢复 `App.vue` 的浅色 / 深色 token、页面径向柔光、卡片材质、按钮、印章、tabBar；恢复 feature / banner 纯色背景与网格；移除 `--cover-shadow` 与渐变伪元素；恢复 editor placeholder / switch 与 `pages.json` 配色。
+- **哪里错了 / 哪里不可靠**：
+  - 用户说「参考 mini 配色」，AI 做成了整包替换主色、按钮、印章、精选卡和横幅渐变，力度过大；更稳妥的做法是先确认“只参考还是替换”。
+  - mini 方案里为了渐变卡片新增了 `--cover-shadow` 和 feature / banner 的 `::before` 网格，回退时若只改 token 会残留重复网格和错误的阴影，需要逐项恢复。
+  - 回退后只验证了 H5 的浅色 / 深色截图与编译，App / 小程序仍未真机确认。
+- **最终怎么改**：恢复纸感 token 与径向背景；feature / banner 回到纯色 + 网格；`theme.js`、`pages.json`、editor placeholder / switch 同步回退；8 个 SFC 编译通过，浅色 / 深色首页与详情页截图确认恢复。
+- **涉及文件**：`App.vue`、`src/theme.js`、`pages.json`、`uni.scss`、`pages/index/index.vue`、`pages/share/share.vue`、`pages/editor/editor.vue`
+- **记录人**：待补充
+
+---
+
+## 2026-11-29 17:48 ｜ 任务：纸感黑白基础上向 JetBrains 对齐强调色
+
+- **任务**：保留纸感黑白结构、黑白主按钮与黑白激活标签，把强调色、印章、导航 / tabBar 选中、光晕与品牌细节向 JetBrains 对齐。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；参考 `color.md` 的 JetBrains 色板；Playwright 1.65；HBuilderX 5.34 CLI。
+- **提示要点**：「配色在这版基础上向 jetbrains 对齐」。
+- **AI 给出的方案**：
+  - 浅色主强调 `#6B57FF`（官网浅色主色）+ 辅助蓝 `#007DFE`；深色主强调 `#8473FF`（官网深色主色）+ `#007DFE`。
+  - 绿 `#00D886` / 粉红 `#FE2857` 只做状态与点缀；品牌渐变 `#FF9419 → #FF021D → #E600FF` 只做精选卡 / 横幅顶部 2px 细线。
+  - 主按钮、激活分类标签继续保持黑白；只换强调层，避免再次整包换色。
+- **哪里错了 / 哪里不可靠**：
+  - 上一次 mini 试色整包替换主色、按钮、印章与渐变卡片，被用户回退；这次收窄到强调层，但仍是一次较大的视觉调整，需以截图确认。
+  - `--blue` 变量名现在承载紫色主强调，语义不再直观；为了不批量改组件保留变量名，并在注释中说明。
+  - 品牌渐变饱和度高，做大面积会抢视线，因此限制为 2px 顶部细线；主按钮是否也要改成紫色尚未确认，当前刻意保持黑白。
+  - 只在 H5 验证，App / 小程序的状态栏、tabBar 与安全区未真机确认。
+- **最终怎么改**：更新双主题 token、印章、导航 / tabBar 选中、switch、页面柔光；精选卡 / 横幅光晕改紫色并增加品牌细线；8 个 SFC 编译、生产构建与浅 / 深截图通过。
+- **涉及文件**：`App.vue`、`src/theme.js`、`pages.json`、`uni.scss`、`pages/index/index.vue`、`pages/share/share.vue`、`pages/editor/editor.vue`
+- **记录人**：待补充
+
+---
+
+## 2026-11-29 18:08 ｜ 任务：把 genuine-tools 配色、字体与框轮廓应用到项目
+
+- **任务**：把 `color2.md` 第六节的 genuine-tools 色板、页面渐变、字体与边框质感实际应用到知序，并执行 `UP` 记录。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；`color2.md` 第六节；genuine-tools 页面 CSS；JetBrains Mono（OFL）；Playwright 1.65；HBuilderX 5.34 CLI。
+- **提示要点**：「应用到我的项目上 包括字体 框轮廓 更有质感些」。
+- **AI 给出的方案**：
+  - 浅色保留纸底与黑白主按钮，强调色改为 `#47009E` / `#CB00F3`；深色直接采用 `#190D33` / `#1C0E39` / `#321A66` 深紫体系。
+  - 精选卡 / 横幅使用页面 CSS 渐变；分类激活标签使用 `#6300DC → #CB00F3`。
+  - 卡片增加 `--frame` / `--frame-inner` 双层轮廓、内缩 outline、feTurbulence 纸面颗粒。
+  - 字体栈改为 JetBrains Sans / Inter / JetBrains Mono，并内置 JetBrains Mono 400 / 500 / 700（OFL）。
+- **哪里错了 / 哪里不可靠**：
+  - 深色小字号紫文本用 `#CB00F3` 放在 `#3D0A73` 只有约 3.25:1，低于正文标准；改为 `#E46BFF` 后约 5.27:1。
+  - 深色首版页面柔光过强，整页接近霓虹；降低品红 / 深紫 radial 透明度后才稳住。
+  - 精选卡改成 `#47009E → #CB00F3` 后，白色小字对比不足；增加底部暗化层、提高 foot 透明度，并把点赞改为金色。
+  - JetBrains Sans / Inter 没有内置，Windows 会回落到 Segoe UI / YaHei；只内置了 OFL 的 JetBrains Mono，标题字体效果不完整。
+  - `@font-face` 使用 `/static/fonts/...`，已在 H5 构建输出中确认字体被复制；App / 小程序端未验证。
+  - `outline` 作为第二道框线依赖较新的浏览器圆角 outline 支持，旧 WebView 可能显示为直角。
+- **最终怎么改**：用 genuine-tools token 重写浅 / 深色变量与页面渐变；增加框轮廓、纸面颗粒；内置 JetBrains Mono；深色小字提亮到 `#E46BFF`；精选卡加暗化层与金色点赞；H5 构建、字体加载与 320 / 390 / 1440 浅深色截图验证。
+- **涉及文件**：`App.vue`、`src/theme.js`、`pages.json`、`uni.scss`、`pages/index/index.vue`、`pages/notes/notes.vue`、`pages/share/share.vue`、`pages/editor/editor.vue`、`static/fonts/`
+- **记录人**：待补充
+
+---
+
+## 2026-11-29 18:31 ｜ 任务：拆分蓝黑白 / 黑紫梅红双主题并加入几何元素
+
+- **任务**：白天回到上一版蓝 / 黑 / 白；黑夜改成更黑的紫黑底 + 梅红强调；加入螺旋与几何花瓣的多重渐变层次。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；自绘 `static/geometry.svg`；Playwright 1.65；HBuilderX 5.34 CLI。
+- **提示要点**：「黑夜就黑紫梅红 白天就蓝黑白 白天可以采用上一版 黑夜黑有点少了」；「jetbrains 好看是因为有几何形 如螺线和几何花瓣多重渐变 加入几何元素」。
+- **AI 给出的方案**：
+  - 白天恢复 `#6B57FF` / `#007DFE` 蓝紫强调、黑卡与深蓝横幅，激活分类标签回到黑。
+  - 黑夜把底色压到 `#0B0910`，卡片 `#1A1322 / #22182E`，梅红 `#A31B52` 与提亮文本 `#E0709F`；精选卡 / 横幅用 `#1A0B2E → #2A0F3B → #3B0A2A`。
+  - 自绘 `geometry.svg`：阿基米德螺旋 + 六瓣花 + 同心圆；作为 `mask-image` 透出蓝 / 梅红渐变，叠在 hero、精选卡、共享横幅、资料卡。
+  - 分类激活标签白天黑、黑夜梅红；`@supports not (mask-image)` 隐藏几何层。
+- **哪里错了 / 哪里不可靠**：
+  - 上一版把 genuine-tools 品红直接铺到白天，用户明确说白天要上一版蓝黑白；这说明“参考配色”和“整包替换”需要先确认。
+  - 黑夜第一版 `#190D33 / #26144F` 仍然偏亮紫，用户反馈“黑有点少了”；压到近黑后才符合黑紫梅红。
+  - 深色小字如果继续用 `#CB00F3` 在紫黑卡片上对比不足，改用 `#E0709F`。
+  - 几何层依赖外部 SVG mask；`@supports` 只能处理“不支持”，无法处理 `geometry.svg` 加载失败，失败时可能露出整块渐变。
+  - 分类激活标签需要 theme-specific 覆盖，否则白天会沿用黑夜梅红。
+  - 只在 H5 验证，App / 小程序未真机确认。
+- **最终怎么改**：拆分浅 / 深色 token；白天蓝黑白、黑夜近黑紫 + 梅红；新增 geometry.svg 与 mask 几何层；激活标签、tabBar、switch、placeholder 同步；SFC / 生产构建 / 320 / 390 / 1440 浅深色截图通过。
+- **涉及文件**：`App.vue`、`src/theme.js`、`pages.json`、`uni.scss`、`pages/index/index.vue`、`pages/notes/notes.vue`、`pages/share/share.vue`、`pages/mine/mine.vue`、`pages/editor/editor.vue`、`static/geometry.svg`
+- **记录人**：待补充
+
+---
+
+## 2026-11-29 18:43 ｜ 任务：大胆 hero 背景 + 3D 洗牌卡片堆与手势
+
+- **任务**：参考 `几何参考.png` 做明显大胆的首页背景；把精选区改成可左右切换的 3D 卡片堆；去掉箭头，下方用一排圆点；支持触控板双指横滑和手机横滑；修正灵敏度和穿模。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；自绘 `static/hero-bands.svg`；Playwright 1.65；HBuilderX 5.34 CLI。
+- **提示要点**：「做浮动卡片项 左右选择可以像洗牌一样立体」「看看几何参考 我要的是明显大胆的背景设计」「边缘要明显」「卡片滑动尽量触控板双指左右就可以滑动 不要加左右箭头 改成下方一排圆点」「灵敏度和穿模问题要改」「圆点又穿模了」。
+- **AI 给出的方案**：
+  - 首页 hero 改成全宽深色带，`hero-bands.svg` 作为 mask 透出蓝 / 青或梅红 / 橙的大曲线渐变；hero 文字转白，搜索 / 索引卡改深色玻璃。
+  - 精选区用 `activeIndex` + `cardPosition` 管理 3 张卡的前 / 侧 / 隐状态；卡片绝对定位，侧卡偏移 13%、缩放、强边框与 7px 白色底边；牌堆底边三层错开纸边；去掉箭头，下方圆点可点击。
+  - H5 原生 `wheel` / `touch` 监听：横向比例 1.4、累计阈值 60、冷却 700ms；触摸 60px / 1.3、500ms；滑动后抑制 click。
+- **哪里错了 / 哪里不可靠**：
+  - `@wheel` 写在 uni-app 的 `<view>` 上不触发，必须在 H5 `onMounted` 里对 DOM 原生 `addEventListener`；`passive:false` 才能拦截横向滚动。
+  - 用 Vue `@touchend` 时合成事件会触发 uni-app 内部读取 `touches[0].identifier` 报错，改为原生 touch 监听。
+  - `transform-style: preserve-3d` 让侧卡旋转后穿到正面，出现穿模；改 `flat` + z-index 排序后解决。
+  - 圆点被定位卡片压住（cards z-index 4，圆点普通流），需要 `position: relative; z-index: 10` 并下移 44px 避开底边。
+  - 侧卡正文会从边缘露出造成杂乱，改为非激活卡隐藏正文，只保留卡边与纹理。
+  - 玻璃卡在白 / 青亮背景上白字对比不足，改为深色玻璃 `rgba(8,12,30,.42)`。
+  - 初始阈值 24 太灵敏，改为 60 + 横向比例 + 冷却；侧卡最初几乎不可见，改为 84% 牌宽 + 13% 偏移。
+- **最终怎么改**：新增 hero-bands.svg 与全宽 hero 带；重写精选区为 3D 卡片堆；H5 原生手势 + 圆点；圆点层级 / 间距、侧卡隐藏正文、flat 叠层防穿模；SFC 编译、浅深色桌面 / 移动截图、合成 wheel / touch、圆点点击与 320 / 390 / 1440 溢出检查通过。
+- **涉及文件**：`pages/index/index.vue`、`static/hero-bands.svg`、`App.vue`
+- **记录人**：待补充
+
+---
+
+## 2026-11-29 19:49 ｜ 任务：给所有页面加入清晰的螺旋 / 花瓣几何层
+
+- **任务**：把螺旋 / 六瓣花几何从首页扩展到笔记、共享、我的、详情、编辑页，轮廓要像 `几何参考.png` 一样清晰。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；`static/geometry.svg`；Playwright 1.65；HBuilderX 5.34 CLI。
+- **提示要点**：「不同页面都加几何形状 螺旋花瓣形状优先 轮廓要像几何参考那样清晰」。
+- **AI 给出的方案**：
+  - 把 `geometry.svg` 的轮廓从 1.2 加粗到 2.4，花瓣填充 0.08 → 0.14，同心圆 / 椭圆透明度提高。
+  - 每个 `.page::before` 用 `--geo-mask` + `--geo-grad` 作为固定右上几何层；`.page` 加 `isolation: isolate`，几何 `z-index: -1`，位于背景与内容之间。
+  - 笔记 / 共享 / 我的 / 详情 / 编辑分别调整 top 与透明度；深色主题单独提高到 0.46，并把渐变提亮为梅红 / 品红。
+- **哪里错了 / 哪里不可靠**：
+  - 深色页面几何层最初几乎不可见，只调透明度不够，随后同时提亮 `--geo-grad`。
+  - 原来的 1.2 描边在 520px 尺寸下太细，必须加粗到 2.4 才能接近参考图的清晰轮廓。
+  - 几何层如果 z-index 处理不当会压住卡片或文字；使用 isolation + z-index:-1 后测试确认在背景与内容之间。
+  - 固定定位层可能横向溢出，改为 `right: 0`、`width: min(560px, 64vw)`，并在 320 / 390 下检查。
+  - 首页已经有 hero 大色带与卡片堆，页面级几何放在下方并降低透明度，避免重复。
+  - 只在 H5 验证，App / 小程序未真机确认。
+- **最终怎么改**：加粗 geometry.svg；新增全页面 `.page::before` 几何层与页面级 top / 透明度；深色提亮；`@supports` 回退；浅 / 深色笔记、共享、我的、详情截图确认轮廓清晰、无横向溢出。
+- **涉及文件**：`App.vue`、`static/geometry.svg`
+- **记录人**：待补充
+
+---
+
+## 2026-11-29 20:02 ｜ 任务：把页面背景几何改成填充色带
+
+- **任务**：用户反馈线稿式页面背景几何太凌乱，要求“填充颜色、像首页那样”；把 `.page::before` 从螺旋线稿改为首页同款填充色带。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；`static/hero-bands.svg`；Playwright 1.65；HBuilderX 5.34 CLI。
+- **提示要点**：「这个太凌乱了 几何层需要填充颜色 首页那个就很好呀」「我说的几何是背景上那个」。
+- **AI 给出的方案**：
+  - 页面背景 mask 从 `geometry.svg` 换成 `hero-bands.svg`，用 `--geo-grad` 透出填充色带。
+  - 去掉笔记 / 共享 / 我的 / 详情 / 编辑各自的 top 与透明度，统一右上位置；首页隐藏 `.page-home::before`，保留 hero 大色带。
+  - 浅色透明度 0.3，深色 0.4；移动端 300×240、0.2 / 0.3。
+- **哪里错了 / 哪里不可靠**：
+  - 上一版把螺旋 / 六瓣花线稿铺满页面背景，线条密集，用户直接判断“太凌乱”；背景几何不适合用线稿。
+  - 各页面单独调 top / opacity 让背景节奏不统一，反而更乱；改成统一位置。
+  - 深色线稿需要高透明度才可见，换成填充色带后 0.4 就足够。
+  - 首页已有 hero 带，再叠页面背景会重复，因此隐藏 `.page-home::before`。
+  - 只在 H5 验证，App / 小程序未真机确认。
+- **最终怎么改**：页面背景统一用 `hero-bands.svg` 填充色带；首页保留 hero；卡片 / 横幅 / 资料卡继续保留螺旋线稿细节；浅深色笔记、共享、我的、详情截图确认背景为填充色带、无凌乱线网。
+- **涉及文件**：`App.vue`
+- **记录人**：待补充
+
+---
+
+## 2026-11-29 20:08 ｜ 任务：移除剩余的螺旋线网
+
+- **任务**：按用户要求移除当前所有螺旋 / 花瓣线稿遮罩，只保留首页同款填充色带、网格、品牌细线与框轮廓。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；Playwright 1.65；HBuilderX 5.34 CLI。
+- **提示要点**：「移除当前螺旋线网」。
+- **AI 给出的方案**：
+  - 删除首页 `.hero::after`、精选卡 `.feature-card::after`、共享横幅 `.banner-geo`（含 markup）、我的 `.profile::after`。
+  - 删除 `--geo-mask` / `--geo-light` 与 `static/geometry.svg`。
+  - 页面背景保留 `hero-bands.svg` 填充色带；`@supports` 回退改为只检测 `hero-bands.svg`。
+- **哪里错了 / 哪里不可靠**：
+  - 只替换页面背景不够，螺旋线稿还残留在 hero、精选卡、共享横幅与资料卡里，必须全局 grep 后逐项移除。
+  - 删除 `geometry.svg` 前要确认没有其他 mask 引用，否则会出现空白或加载失败；本轮已核对无残留引用。
+  - 线稿移除后容易显得“空”，靠填充色带、网格、品牌细线和双层框轮廓维持质感，而不是再补线稿。
+  - 只在 H5 验证，App / 小程序未真机确认。
+- **最终怎么改**：移除全部螺旋线稿与 geometry.svg；页面背景保留填充色带；首页精选卡、共享横幅、我的资料卡改为纯渐变 + 网格 + 品牌线 + 框轮廓；SFC 编译与截图确认无线稿、无溢出。
+- **涉及文件**：`App.vue`、`pages/index/index.vue`、`pages/share/share.vue`、`pages/mine/mine.vue`、`static/geometry.svg`（删除）
+- **记录人**：待补充
+
+---

@@ -1,8 +1,1155 @@
-<template><view class="page"><view class="hero"><view class="brand">✦ 拾记 <text class="caption">把灵感收好</text></view><view class="greeting">让每个想法<br/>都有自己的位置。</view><view class="search" @click="goNotes">⌕　搜索笔记、分类或关键词 <text>›</text></view></view><view class="section"><view class="section-head"><text class="heading">为你推荐</text><text class="more" @click="goShare">发现更多　›</text></view><view class="feature" @click="detail('n1')"><view class="feature-top"><text class="pill">本周精选</text><text class="dots">•••</text></view><text class="feature-title">把复杂的事拆成小步骤</text><text class="feature-desc">一个轻量的方法，让开始变得容易。</text><view class="feature-foot"><text>学习方法 · 3 分钟阅读</text><text>♡ 128</text></view></view></view><view class="section"><view class="section-head"><text class="heading">最近更新</text><text class="more" @click="goNotes">全部笔记　›</text></view><view class="note" v-for="n in notes" :key="n._id" @click="detail(n._id)"><view class="note-mark" :style="{background:n.color}">✎</view><view class="note-main"><text class="note-title">{{n.title}}</text><text class="note-desc">{{n.summary}}</text><text class="note-meta">{{n.category}}　·　{{n.updatedAt}}</text></view><text class="arrow">›</text></view></view><view class="create" @click="create">＋</view></view></template>
+<template>
+	<view class="page page-home" :class="{ 'theme-dark': isDark }">
+		<app-header active="home" action="新建笔记" @action="create" />
+
+		<view class="hero-band">
+			<view class="hero-bands"></view>
+
+			<view class="shell">
+				<!-- 首屏 -->
+				<view class="hero">
+					<view class="hero-copy">
+						<text class="eyebrow">Vol. 01 · 把灵感收好</text>
+
+						<view class="hero-title">
+							<text class="hero-line">让每个想法</text>
+							<text class="hero-line">都有自己的位置。</text>
+						</view>
+
+						<text class="hero-desc">
+							一间安静的线上书房：记录、归档，再把值得的部分分享出去。
+						</text>
+
+						<view class="hero-actions">
+							<view class="btn btn-primary" @click="create">开始书写</view>
+							<view class="btn btn-ghost" @click="goNotes">浏览笔记仓库</view>
+						</view>
+					</view>
+
+					<view class="hero-side">
+						<view class="search-card" @click="goNotes">
+							<text class="eyebrow">Search</text>
+							<view class="search-line">
+								<text class="search-icon">⌕</text>
+								<text class="search-placeholder">搜索笔记、分类或关键词</text>
+								<text class="search-arrow">→</text>
+							</view>
+						</view>
+
+						<view class="index-card">
+							<view class="index-head">
+								<text class="eyebrow">Index</text>
+								<text class="index-total">{{ pad(notes.length) }} 条收录</text>
+							</view>
+
+							<view
+								class="index-row"
+								v-for="(item, index) in categoryIndex"
+								:key="item.name"
+							>
+								<text class="index-no">{{ pad(index + 1) }}</text>
+								<text class="index-name">{{ item.name }}</text>
+								<view class="index-dots"></view>
+								<text class="index-count">{{ pad(item.count) }}</text>
+							</view>
+						</view>
+					</view>
+				</view>
+			</view>
+		</view>
+
+		<view class="shell">
+			<view class="rule"></view>
+
+			<!-- 本周精选 -->
+			<view class="section">
+				<view class="section-head">
+					<view class="section-title-wrap">
+						<text class="eyebrow">Featured</text>
+						<text class="section-title">本周精选</text>
+					</view>
+					<text class="text-link" @click="goShare">发现更多 →</text>
+				</view>
+
+				<view ref="featureStage" class="feature-stage">
+					<view class="feature-deck">
+						<view
+							v-for="(note, index) in notes"
+							:key="note._id"
+							class="feature-card"
+							:class="[cardPosition(index), 'card-' + note._id]"
+							@click="openCard(note._id)"
+						>
+							<text class="feature-index">{{ pad(index + 1) }}</text>
+
+							<view class="feature-body">
+								<view class="feature-top">
+									<text class="pill pill-light">{{ note.category }}</text>
+									<text class="feature-dots">•••</text>
+								</view>
+
+								<text class="feature-title">{{ note.title }}</text>
+								<text class="feature-desc">{{ note.summary }}</text>
+							</view>
+
+							<view class="feature-foot">
+								<text>{{ noteMeta(note) }}</text>
+								<text class="feature-heart">♡ {{ noteLikes(note) }}</text>
+							</view>
+						</view>
+					</view>
+
+					<view class="deck-dots">
+						<view
+							v-for="(note, index) in notes"
+							:key="note._id"
+							class="deck-dot"
+							:class="{ 'is-active': index === activeIndex }"
+							@click.stop="goCard(index)"
+						></view>
+					</view>
+
+					<text class="deck-hint">左右滑动翻牌 · 点击卡片查看</text>
+				</view>
+			</view>
+
+			<!-- 最近更新 -->
+			<view class="section">
+				<view class="section-head">
+					<view class="section-title-wrap">
+						<text class="eyebrow">Recent</text>
+						<text class="section-title">最近更新</text>
+					</view>
+					<text class="text-link" @click="goNotes">全部笔记 →</text>
+				</view>
+
+				<view class="note-list">
+					<view
+						class="note"
+						v-for="(note, index) in notes"
+						:key="note._id"
+						@click="detail(note._id)"
+					>
+						<text class="note-index">{{ pad(index + 1) }}</text>
+
+						<view class="note-mark" :style="{ background: note.color }">✎</view>
+
+						<view class="note-main">
+							<text class="note-title">{{ note.title }}</text>
+							<text class="note-desc">{{ note.summary }}</text>
+							<text class="note-meta"
+								>{{ note.category }}　·　{{ note.updatedAt }}</text
+							>
+						</view>
+
+						<text class="note-arrow">→</text>
+					</view>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
 <script setup>
-import { notes } from '../../src/data/demo.js'
-function goNotes(){uni.switchTab({url:'/pages/notes/notes'})} function goShare(){uni.switchTab({url:'/pages/share/share'})} function detail(id){uni.navigateTo({url:'/pages/detail/detail?id='+id})} function create(){uni.navigateTo({url:'/pages/editor/editor'})}
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { notes, categories } from '../../src/data/demo.js'
+import { isDark } from '../../src/theme.js'
+import AppHeader from '../../components/app-header/app-header.vue'
+
+// 3D 卡片堆：0 是当前正面，1 是右侧下一张，2 是左侧上一张
+const activeIndex = ref(0)
+
+function cardPosition(index) {
+	const diff = (index - activeIndex.value + notes.length) % notes.length
+
+	if (diff === 0) return 'is-active'
+	if (diff === 1) return 'is-next'
+	if (diff === notes.length - 1) return 'is-prev'
+
+	return 'is-hidden'
+}
+
+function shuffle(step) {
+	activeIndex.value = (activeIndex.value + step + notes.length) % notes.length
+}
+
+function goCard(index) {
+	activeIndex.value = index
+}
+
+// 触控板双指横滑：wheel 的 deltaX 累计到阈值后翻一张
+let wheelAccum = 0
+let wheelLocked = false
+let wheelResetTimer = null
+
+function onWheel(event) {
+	const dx = event.deltaX || 0
+	const dy = event.deltaY || 0
+
+	// 只认明确的横向手势，避免斜向滚动误触
+	if (Math.abs(dx) <= Math.abs(dy) * 1.4) {
+		wheelAccum = 0
+		return
+	}
+
+	if (event.preventDefault) event.preventDefault()
+	if (wheelLocked) return
+
+	wheelAccum += dx
+	clearTimeout(wheelResetTimer)
+	wheelResetTimer = setTimeout(() => {
+		wheelAccum = 0
+	}, 260)
+
+	if (Math.abs(wheelAccum) < 60) return
+
+	shuffle(wheelAccum > 0 ? 1 : -1)
+	wheelAccum = 0
+	wheelLocked = true
+	setTimeout(() => {
+		wheelLocked = false
+	}, 700)
+}
+
+// 手机触摸横滑
+let touchStartX = 0
+let touchStartY = 0
+let touchLocked = false
+let suppressClick = false
+
+function onTouchStart(event) {
+	const touch = event.touches && event.touches[0]
+
+	if (!touch) return
+
+	touchStartX = touch.clientX
+	touchStartY = touch.clientY
+}
+
+function onTouchEnd(event) {
+	if (touchLocked) return
+
+	const touch = event.changedTouches && event.changedTouches[0]
+
+	if (!touch) return
+
+	const dx = touch.clientX - touchStartX
+	const dy = touch.clientY - touchStartY
+
+	if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.3) return
+
+	shuffle(dx < 0 ? 1 : -1)
+	touchLocked = true
+	suppressClick = true
+	setTimeout(() => {
+		touchLocked = false
+	}, 500)
+	setTimeout(() => {
+		suppressClick = false
+	}, 360)
+}
+
+function openCard(id) {
+	if (suppressClick) return
+	detail(id)
+}
+
+// uni-app 的 @wheel 在 H5 视图上不一定绑定成功，直接挂原生监听
+const featureStage = ref(null)
+let wheelTarget = null
+
+onMounted(() => {
+	// #ifdef H5
+	const instance = featureStage.value
+	const target = instance && (instance.$el || instance)
+
+	if (target && target.addEventListener) {
+		wheelTarget = target
+		target.addEventListener('wheel', onWheel, { passive: false })
+		target.addEventListener('touchstart', onTouchStart, { passive: true })
+		target.addEventListener('touchend', onTouchEnd, { passive: true })
+	}
+	// #endif
+})
+
+onBeforeUnmount(() => {
+	if (wheelTarget) {
+		wheelTarget.removeEventListener('wheel', onWheel)
+		wheelTarget.removeEventListener('touchstart', onTouchStart)
+		wheelTarget.removeEventListener('touchend', onTouchEnd)
+		wheelTarget = null
+	}
+})
+
+function noteMeta(note) {
+	return `${note.category} · ${note.tags.map((tag) => '#' + tag).join('　')}`
+}
+
+function noteLikes(note) {
+	return note._id === 'n1' ? '128' : '86'
+}
+
+// 首页右侧索引：各分类的笔记数量
+const categoryIndex = computed(() =>
+	categories
+		.filter((name) => name !== '全部')
+		.map((name) => ({
+			name,
+			count: notes.filter((note) => note.category === name).length,
+		})),
+)
+
+function pad(value) {
+	return value < 10 ? '0' + value : String(value)
+}
+
+function goNotes() {
+	uni.switchTab({ url: '/pages/notes/notes' })
+}
+
+function goShare() {
+	uni.switchTab({ url: '/pages/share/share' })
+}
+
+function detail(id) {
+	uni.navigateTo({ url: '/pages/detail/detail?id=' + id })
+}
+
+function create() {
+	uni.navigateTo({ url: '/pages/editor/editor' })
+}
 </script>
+
 <style scoped>
-.page{padding:0 20px 40px}.hero{margin:0 -20px;padding:20px 22px 28px;background:linear-gradient(145deg,#e8edff,#f6f7f9 72%);border-radius:0 0 28px 28px}.brand{font-size:18px;font-weight:700;color:#4059cc}.caption{margin-left:9px;font-size:12px;font-weight:400;color:#838ba6}.greeting{margin:32px 0 20px;font-size:29px;line-height:1.35;font-weight:700;letter-spacing:1px}.search{padding:14px 16px;background:#fff;border-radius:14px;color:#a0a5ad;font-size:13px}.search text{float:right}.section{margin-top:25px}.section-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px}.heading{font-weight:700;font-size:18px}.more{font-size:12px;color:#8b91a0}.feature{padding:18px;border-radius:18px;background:#536cf1;color:white}.feature-top,.feature-foot{display:flex;justify-content:space-between}.pill{padding:5px 9px;border-radius:10px;background:#ffffff30;font-size:11px}.dots{letter-spacing:3px}.feature-title{display:block;margin-top:20px;font-size:19px;font-weight:700}.feature-desc{display:block;margin-top:8px;color:#e3e7ff;font-size:12px}.feature-foot{margin-top:24px;color:#e6e9ff;font-size:11px}.note{display:flex;align-items:center;margin-top:10px;padding:14px;background:white;border-radius:15px}.note-mark{width:39px;height:39px;display:flex;align-items:center;justify-content:center;border-radius:12px;color:#536cf1}.note-main{flex:1;margin-left:12px;min-width:0}.note-title,.note-desc,.note-meta{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.note-title{font-size:14px;font-weight:600}.note-desc{margin-top:5px;font-size:11px;color:#818792}.note-meta{margin-top:7px;font-size:10px;color:#9da2aa}.arrow{color:#b4b8bf}.create{position:fixed;right:24px;bottom:32px;width:52px;height:52px;border-radius:18px;background:#536cf1;color:white;text-align:center;line-height:52px;font-size:27px;box-shadow:0 8px 20px #536cf155}
+.page-home {
+	padding-bottom: 110px;
+}
+
+/* 首屏：柔光球 + 纸张叠层，制造前后关系 */
+.hero {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 40px;
+	padding: 46px 0 52px;
+}
+
+/* 大胆背景：全宽深色带 + 大曲线几何 */
+.hero-band {
+	position: relative;
+	overflow: hidden;
+	color: #ffffff;
+	background: linear-gradient(115deg, #0b1530 0%, #1e3a8a 55%, #6b57ff 100%);
+	border-radius: 0 0 28px 28px;
+}
+
+.hero-bands {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(115deg, #6b57ff 0%, #007dfe 45%, #8be9fd 80%, #e0f7ff 100%);
+	-webkit-mask-image: url('/static/hero-bands.svg');
+	-webkit-mask-size: cover;
+	-webkit-mask-position: right center;
+	-webkit-mask-repeat: no-repeat;
+	mask-image: url('/static/hero-bands.svg');
+	mask-size: cover;
+	mask-position: right center;
+	mask-repeat: no-repeat;
+	opacity: 0.62;
+	mix-blend-mode: screen;
+	pointer-events: none;
+}
+
+.theme-dark .hero-band {
+	background: linear-gradient(115deg, #0b0910 0%, #1a0b2e 55%, #3b0a2a 100%);
+}
+
+.theme-dark .hero-bands {
+	background: linear-gradient(115deg, #47009e 0%, #a31b52 45%, #e8452c 75%, #f89e07 100%);
+	opacity: 0.7;
+}
+
+.hero-band .shell {
+	position: relative;
+	z-index: 1;
+}
+
+.hero-band .hero {
+	padding: 72px 0 64px;
+	color: #ffffff;
+}
+
+.hero-band .eyebrow {
+	color: rgba(255, 255, 255, 0.6);
+}
+
+.hero-band .hero-line {
+	color: #f7f7f5;
+}
+
+.hero-band .hero-desc {
+	color: rgba(247, 247, 245, 0.72);
+}
+
+.hero-band .btn-primary {
+	background: #f7f7f5;
+	color: #121211;
+	box-shadow:
+		inset 0 1px 0 #ffffff,
+		0 10px 24px -12px rgba(0, 0, 0, 0.45);
+}
+
+.hero-band .btn-primary:hover {
+	background: #ffffff;
+}
+
+.hero-band .btn-ghost {
+	background: rgba(255, 255, 255, 0.08);
+	border-color: rgba(255, 255, 255, 0.3);
+	color: #ffffff;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.hero-band .btn-ghost:hover {
+	background: rgba(255, 255, 255, 0.14);
+	border-color: rgba(255, 255, 255, 0.5);
+}
+
+/* 浮在深色带上的玻璃卡片 */
+.hero-band .search-card,
+.hero-band .index-card {
+	background: rgba(8, 12, 30, 0.42);
+	border-color: rgba(255, 255, 255, 0.22);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.16),
+		0 20px 50px -28px rgba(0, 0, 0, 0.7);
+	backdrop-filter: blur(18px) saturate(140%);
+	-webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.hero-band .hero-side::before {
+	background: rgba(8, 12, 30, 0.3);
+	border-color: rgba(255, 255, 255, 0.12);
+	box-shadow: none;
+}
+
+.hero-band .search-placeholder {
+	color: rgba(255, 255, 255, 0.65);
+}
+
+.hero-band .search-icon {
+	color: #d8c9ff;
+}
+
+.hero-band .search-arrow {
+	color: #ffffff;
+}
+
+.hero-band .index-head .eyebrow,
+.hero-band .index-total,
+.hero-band .index-no,
+.hero-band .index-count {
+	color: #d8c9ff;
+}
+
+.hero-band .index-name {
+	color: #ffffff;
+}
+
+.hero-band .index-row {
+	border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+
+.hero-band .index-dots {
+	border-bottom-color: rgba(255, 255, 255, 0.28);
+}
+
+.hero::before {
+	content: '';
+	position: absolute;
+	top: -60px;
+	right: 0;
+	width: min(52vw, 440px);
+	height: min(52vw, 440px);
+	border-radius: 50%;
+	background: radial-gradient(circle at 36% 30%, var(--orb), rgba(0, 0, 0, 0) 68%);
+	filter: blur(18px);
+	pointer-events: none;
+}
+
+.hero-copy {
+	position: relative;
+	z-index: 1;
+	max-width: 640px;
+}
+
+.hero-title {
+	margin-top: 22px;
+}
+
+.hero-line {
+	display: block;
+	font-family: var(--font-display);
+	font-size: clamp(34px, 8.6vw, 60px);
+	font-weight: 600;
+	line-height: 1.18;
+	letter-spacing: -0.03em;
+}
+
+.hero-desc {
+	display: block;
+	max-width: 430px;
+	margin-top: 22px;
+	color: var(--muted);
+	font-size: 14px;
+	line-height: 1.9;
+}
+
+.hero-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 30px;
+}
+
+/* 右侧：搜索与索引 */
+.hero-side {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	isolation: isolate;
+}
+
+/* 叠在卡片后面的第二张“纸”，让卡片组有厚度 */
+.hero-side::before {
+	content: '';
+	position: absolute;
+	inset: 12px -7px -9px 11px;
+	z-index: -1;
+	background: linear-gradient(180deg, var(--stack-top) 0%, var(--stack-bottom) 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-sm);
+	transform: rotate(1.4deg);
+}
+
+.search-card {
+	padding: 20px 22px;
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-sm), var(--edge-highlight);
+	cursor: pointer;
+	transition:
+		border-color 0.2s ease,
+		transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 0.25s ease;
+}
+
+.search-line {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 12px;
+}
+
+.search-icon {
+	color: var(--blue);
+	font-size: 18px;
+	line-height: 1;
+}
+
+.search-placeholder {
+	flex: 1;
+	min-width: 0;
+	color: var(--faint);
+	font-size: 13px;
+}
+
+.search-arrow {
+	color: var(--ink);
+	font-family: var(--font-mono);
+	font-size: 13px;
+}
+
+.index-card {
+	padding: 22px;
+	background-color: var(--blue-wash);
+	background-image:
+		radial-gradient(120% 100% at 100% 0%, var(--surface-highlight), rgba(255, 255, 255, 0) 55%),
+		linear-gradient(160deg, var(--tint-soft-top) 0%, var(--tint-soft-bottom) 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-md), var(--edge-highlight);
+}
+
+.index-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.index-total {
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.08em;
+	color: var(--blue);
+}
+
+.index-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--blue-line);
+}
+
+.index-row:last-child {
+	padding-bottom: 0;
+	border-bottom: 0;
+}
+
+.index-no {
+	width: 20px;
+	font-family: var(--font-mono);
+	font-size: 9px;
+	color: var(--blue);
+}
+
+.index-name {
+	color: var(--ink-2);
+	font-size: 13px;
+}
+
+.index-dots {
+	flex: 1;
+	margin: 0 4px;
+	border-bottom: 1px dotted var(--blue-line);
+	transform: translateY(-3px);
+}
+
+.index-count {
+	font-family: var(--font-mono);
+	font-size: 9px;
+	color: var(--blue);
+}
+
+/* 分隔线 */
+.rule {
+	height: 1px;
+	background: var(--line);
+}
+
+/* 区块标题 */
+.section {
+	padding-top: 48px;
+}
+
+.section-head {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 20px;
+	margin-bottom: 20px;
+}
+
+.section-title-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.section-title {
+	font-family: var(--font-display);
+	font-size: 28px;
+	font-weight: 600;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+}
+
+.text-link {
+	flex-shrink: 0;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	letter-spacing: 0.08em;
+	color: var(--muted);
+	cursor: pointer;
+	transition: color 0.2s ease;
+}
+
+/* 3D 卡片堆：像洗牌一样左右翻 */
+.feature-stage {
+	position: relative;
+	padding-top: 6px;
+	perspective: 1500px;
+	touch-action: pan-y;
+}
+
+.feature-deck {
+	position: relative;
+	width: 84%;
+	height: 390px;
+	margin: 0 auto;
+	/* 平面叠层配合 z-index，避免 3D 旋转时侧面卡片穿到正面 */
+	transform-style: flat;
+}
+
+/* 牌堆底边：三层错开的纸边，让层叠关系一眼可见 */
+.feature-deck::before {
+	content: '';
+	position: absolute;
+	inset: 14px -10px -12px 10px;
+	z-index: 0;
+	background: var(--surface-top);
+	border: 1px solid var(--frame-strong);
+	border-radius: var(--r-lg);
+	box-shadow:
+		0 0 0 1px var(--frame),
+		14px 14px 0 -1px var(--surface-top),
+		14px 14px 0 0 var(--frame-strong),
+		-14px 16px 0 -1px var(--surface-top),
+		-14px 16px 0 0 var(--frame);
+	transform: translateZ(-80px) rotate(1.4deg);
+	opacity: 0.95;
+}
+
+.feature-card {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	padding: 32px;
+	overflow: hidden;
+	color: var(--on-dark);
+	background-color: #190d33;
+	background-image:
+		linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+		linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+		radial-gradient(120% 140% at 100% 0%, var(--feature-glow) 0%, rgba(25, 13, 51, 0) 58%),
+		linear-gradient(180deg, rgba(0, 0, 0, 0.02) 0%, rgba(0, 0, 0, 0.42) 100%),
+		var(--card-bg, var(--feature-bg));
+	background-size:
+		30px 30px,
+		30px 30px,
+		100% 100%,
+		100% 100%,
+		100% 100%;
+	border: 1px solid rgba(255, 255, 255, 0.38);
+	border-radius: var(--r-lg);
+	box-shadow:
+		0 0 0 1px var(--frame-strong),
+		0 7px 0 -2px rgba(255, 255, 255, 0.22),
+		0 34px 64px -30px var(--blue-glow),
+		inset 0 1px 0 rgba(255, 255, 255, 0.3);
+	transform-style: flat;
+	backface-visibility: hidden;
+	cursor: pointer;
+	transition:
+		transform 0.62s cubic-bezier(0.2, 0.8, 0.2, 1),
+		opacity 0.45s ease,
+		filter 0.45s ease,
+		box-shadow 0.45s ease;
+	will-change: transform, opacity;
+}
+
+.card-n1 {
+	--card-bg: linear-gradient(135deg, #121211 0%, #1e3a8a 100%);
+}
+
+.card-n2 {
+	--card-bg: linear-gradient(135deg, #121211 0%, #6b57ff 100%);
+}
+
+.card-n3 {
+	--card-bg: linear-gradient(135deg, #0f1f4d 0%, #007dfe 100%);
+}
+
+.theme-dark .card-n1 {
+	--card-bg: linear-gradient(135deg, #1a0b2e 0%, #3b0a2a 100%);
+}
+
+.theme-dark .card-n2 {
+	--card-bg: linear-gradient(135deg, #2a0f3b 0%, #a31b52 100%);
+}
+
+.theme-dark .card-n3 {
+	--card-bg: linear-gradient(135deg, #1a0b2e 0%, #47009e 100%);
+}
+
+.feature-card.is-active {
+	z-index: 4;
+	transform: translate3d(0, 0, 0) rotateY(0deg) scale(1);
+	opacity: 1;
+}
+
+.feature-card.is-next {
+	z-index: 3;
+	transform: translate3d(13%, 12px, -100px) rotateY(-20deg) scale(0.93);
+	opacity: 0.99;
+	filter: brightness(0.96) saturate(0.95);
+}
+
+.feature-card.is-prev {
+	z-index: 2;
+	transform: translate3d(-13%, 18px, -170px) rotateY(20deg) scale(0.92);
+	opacity: 0.92;
+	filter: brightness(0.88) saturate(0.9);
+}
+
+.feature-card.is-hidden {
+	z-index: 1;
+	transform: translate3d(0, 48px, -240px) scale(0.84);
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* 侧面只露出卡边与纹理，不重复正文 */
+.feature-card:not(.is-active) .feature-body,
+.feature-card:not(.is-active) .feature-foot,
+.feature-card:not(.is-active) .feature-index {
+	opacity: 0;
+}
+
+.feature-body,
+.feature-foot,
+.feature-index {
+	transition: opacity 0.35s ease;
+}
+
+/* JetBrains 品牌渐变细线，只做顶部点缀 */
+.feature-card::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background: var(--jet-brand);
+	opacity: 0.9;
+	z-index: 2;
+	pointer-events: none;
+}
+
+.feature-index {
+	position: absolute;
+	right: 22px;
+	bottom: -34px;
+	font-family: var(--font-display);
+	font-size: 180px;
+	line-height: 1;
+	letter-spacing: -0.06em;
+	color: rgba(255, 255, 255, 0.055);
+	z-index: 0;
+	pointer-events: none;
+}
+
+.feature-body {
+	position: relative;
+	z-index: 2;
+	max-width: 620px;
+}
+
+.feature-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.pill {
+	display: inline-block;
+	padding: 5px 9px;
+	border-radius: var(--r-sm);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.pill-light {
+	color: #e6e0ff;
+	background: rgba(255, 255, 255, 0.1);
+	border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.feature-dots {
+	color: rgba(255, 255, 255, 0.4);
+	letter-spacing: 4px;
+}
+
+.feature-title {
+	display: block;
+	margin-top: 26px;
+	font-family: var(--font-display);
+	font-size: clamp(26px, 3.2vw, 36px);
+	font-weight: 600;
+	line-height: 1.25;
+	letter-spacing: -0.02em;
+}
+
+.feature-desc {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	margin-top: 12px;
+	color: rgba(247, 247, 245, 0.72);
+	font-size: 13px;
+	line-height: 1.7;
+}
+
+.feature-foot {
+	position: relative;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin-top: auto;
+	padding-top: 24px;
+	border-top: 1px solid rgba(255, 255, 255, 0.14);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.04em;
+	color: rgba(247, 247, 245, 0.75);
+}
+
+.feature-heart {
+	color: var(--gold);
+}
+
+/* 左右翻牌控制 */
+.deck-dots {
+	position: relative;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	margin-top: 44px;
+}
+
+.deck-dot {
+	width: 10px;
+	height: 10px;
+	border: 1px solid transparent;
+	border-radius: 999px;
+	background: var(--faint);
+	opacity: 0.4;
+	cursor: pointer;
+	transition:
+		width 0.25s ease,
+		background 0.25s ease,
+		opacity 0.25s ease,
+		box-shadow 0.25s ease;
+}
+
+.deck-dot.is-active {
+	width: 30px;
+	opacity: 1;
+	background: var(--blue);
+	box-shadow: 0 0 0 1px var(--frame-strong);
+}
+
+.deck-hint {
+	position: relative;
+	z-index: 10;
+	display: block;
+	margin-top: 10px;
+	text-align: center;
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.1em;
+	color: var(--faint);
+}
+
+/* 最近更新列表：整块纸面托起，行与行之间保留发丝线 */
+.note-list {
+	overflow: hidden;
+	padding: 0 20px;
+	background: linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bottom) 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-lg);
+	box-shadow: var(--shadow-sm), var(--edge-highlight);
+}
+
+.note {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 20px 2px;
+	border-bottom: 1px solid var(--line);
+	cursor: pointer;
+	transition: background-color 0.2s ease;
+}
+
+.note:last-child {
+	border-bottom: 0;
+}
+
+.note-index {
+	width: 26px;
+	flex-shrink: 0;
+	font-family: var(--font-mono);
+	font-size: 9px;
+	color: var(--faint);
+}
+
+.note-mark {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 42px;
+	height: 42px;
+	flex-shrink: 0;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	box-shadow:
+		inset 0 1px 0 var(--surface-highlight),
+		0 5px 12px -7px var(--blue-glow);
+	color: var(--blue);
+	font-size: 16px;
+}
+
+/* 深色下压暗演示数据里的浅色便签块（内阴影覆盖内联背景色） */
+.theme-dark .note-mark {
+	box-shadow:
+		inset 0 0 0 999px rgba(0, 0, 0, 0.32),
+		inset 0 1px 0 var(--surface-highlight),
+		0 5px 12px -7px var(--blue-glow);
+}
+
+.note-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.note-title {
+	display: block;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: 16px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+.note-desc {
+	display: block;
+	margin-top: 5px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.note-meta {
+	display: block;
+	margin-top: 8px;
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.note-arrow {
+	flex-shrink: 0;
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 13px;
+	transition:
+		color 0.2s ease,
+		transform 0.2s ease;
+}
+
+@media (hover: hover) {
+	.search-card:hover {
+		border-color: var(--line-strong);
+		transform: translateY(-2px);
+		box-shadow: var(--shadow-md), var(--edge-highlight);
+	}
+
+	.note:hover {
+		background: var(--hover);
+	}
+
+	.note:hover .note-arrow {
+		color: var(--blue);
+		transform: translateX(3px);
+	}
+
+	.text-link:hover {
+		color: var(--blue);
+	}
+
+	.deck-dot:not(.is-active):hover {
+		width: 14px;
+		opacity: 0.65;
+		background: var(--blue);
+	}
+}
+
+@media (max-width: 899px) {
+	.hero-band .hero {
+		padding: 46px 0 44px;
+	}
+
+	.feature-deck {
+		height: 340px;
+	}
+
+	.feature-card {
+		padding: 24px;
+	}
+
+	.feature-index {
+		font-size: 140px;
+	}
+
+	.feature-title {
+		margin-top: 20px;
+		font-size: 27px;
+	}
+}
+
+@media (min-width: 900px) {
+	.hero-band .hero {
+		flex-direction: row;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 64px;
+		padding: 78px 0 68px;
+	}
+
+	.hero-copy {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.hero-side {
+		width: 320px;
+		flex: 0 0 320px;
+		margin-bottom: 4px;
+	}
+
+	.section {
+		padding-top: 56px;
+	}
+
+	.feature-deck {
+		height: 410px;
+	}
+
+	.feature-card {
+		padding: 38px;
+	}
+
+	.note {
+		padding: 22px 8px;
+	}
+}
 </style>

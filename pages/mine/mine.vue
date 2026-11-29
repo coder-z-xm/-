@@ -1,3 +1,378 @@
-<template><view class="page"><view class="profile"><view class="avatar">知</view><text class="name">拾记用户</text><text class="hint">记录生活，也记录成长</text><view class="stats"><view><text>12</text><text>我的笔记</text></view><view><text>3</text><text>已分享</text></view><view><text>28</text><text>收藏</text></view></view></view><view class="group"><view class="row" @click="tip('个人资料')">◉　个人资料 <text>›</text></view><view class="row" @click="tip('我的收藏')">♡　我的收藏 <text>›</text></view><view class="row" @click="tip('分享管理')">↗　分享管理 <text>›</text></view></view><view class="group"><view class="row" @click="tip('导出笔记')">⇩　导出到本地 <text>›</text></view><view class="row" @click="tip('设置')">⚙　设置与帮助 <text>›</text></view></view><text class="version">拾记 · 笔记管理系统　v0.1</text></view></template>
-<script setup>function tip(name){uni.showToast({title:name+'功能待接入',icon:'none'})}</script>
-<style scoped>.page{padding:25px 20px}.profile{padding:26px 18px 18px;background:#fff;border-radius:18px;text-align:center}.avatar{width:62px;height:62px;margin:auto;border-radius:22px;background:#e9edff;color:#536cf1;line-height:62px;font-size:24px}.name{display:block;margin-top:12px;font-weight:700;font-size:17px}.hint{display:block;margin-top:5px;font-size:11px;color:#9ba0a8}.stats{display:flex;justify-content:space-around;margin-top:22px;padding-top:16px;border-top:1px solid #f0f1f3}.stats view text{display:block}.stats view text:first-child{font-weight:700;font-size:16px}.stats view text+text{margin-top:4px;font-size:10px;color:#999}.group{margin-top:16px;padding:0 15px;background:white;border-radius:16px}.row{padding:16px 0;border-bottom:1px solid #f2f3f5;font-size:13px}.row:last-child{border:0}.row text{float:right;color:#b4b8bf}.version{display:block;margin-top:30px;text-align:center;color:#b2b6bd;font-size:10px}</style>
+<template>
+	<view class="page page-mine" :class="{ 'theme-dark': isDark }">
+		<app-header active="mine" />
+
+		<view class="shell">
+			<!-- 页头 -->
+			<view class="page-head">
+				<text class="eyebrow">Profile · Since 2026</text>
+				<text class="page-title">我的</text>
+				<text class="page-desc">记录生活，也记录成长。</text>
+			</view>
+
+			<!-- 资料卡 -->
+			<view class="profile">
+				<view class="profile-main">
+					<view class="avatar">知</view>
+
+					<view class="profile-copy">
+						<text class="profile-name">知序用户</text>
+						<text class="profile-hint">记录生活，也记录成长</text>
+						<text class="profile-id">ID · ZHIXU-0001</text>
+					</view>
+
+					<text class="profile-edit" @click="tip('个人资料')">编辑资料</text>
+				</view>
+
+				<view class="stats">
+					<view class="stat" v-for="item in stats" :key="item.label">
+						<text class="stat-value">{{ item.value }}</text>
+						<text class="stat-label">{{ item.label }}</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 内容 -->
+			<view class="group">
+				<text class="eyebrow group-title">Content</text>
+
+				<view class="group-card">
+					<view class="row" v-for="item in contentRows" :key="item.title" @click="tip(item.title)">
+						<text class="row-index">{{ item.index }}</text>
+
+						<view class="row-copy">
+							<text class="row-title">{{ item.title }}</text>
+							<text class="row-desc">{{ item.desc }}</text>
+						</view>
+
+						<text class="row-action">{{ item.action }}</text>
+						<text class="row-arrow">→</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 系统 -->
+			<view class="group">
+				<text class="eyebrow group-title">System</text>
+
+				<view class="group-card">
+					<view class="row" v-for="item in systemRows" :key="item.title" @click="tip(item.title)">
+						<text class="row-index">{{ item.index }}</text>
+
+						<view class="row-copy">
+							<text class="row-title">{{ item.title }}</text>
+							<text class="row-desc">{{ item.desc }}</text>
+						</view>
+
+						<text class="row-action">{{ item.action }}</text>
+						<text class="row-arrow">→</text>
+					</view>
+				</view>
+			</view>
+
+			<text class="version">知序 · 笔记管理系统　v0.1</text>
+		</view>
+	</view>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { notes } from '../../src/data/demo.js'
+import { isDark } from '../../src/theme.js'
+import AppHeader from '../../components/app-header/app-header.vue'
+
+function pad(value) {
+	return value < 10 ? '0' + value : String(value)
+}
+
+const stats = computed(() => [
+	{ label: '我的笔记', value: pad(notes.length) },
+	{ label: '已分享', value: pad(notes.filter(note => note.shared).length) },
+	{ label: '收藏', value: '—' }
+])
+
+const contentRows = [
+	{ index: '01', title: '我的收藏', desc: '稍后阅读与喜欢的笔记', action: '—' },
+	{ index: '02', title: '分享管理', desc: '管理已经公开的笔记', action: '2 篇' },
+	{ index: '03', title: '导出到本地', desc: 'Markdown / PDF（预留）', action: '预留' }
+]
+
+const systemRows = [
+	{ index: '04', title: '设置与帮助', desc: '外观、通知与使用说明', action: '' },
+	{ index: '05', title: '关于知序', desc: '版本信息与项目说明', action: 'v0.1' }
+]
+
+function tip(name) {
+	uni.showToast({ title: name + '功能待接入', icon: 'none' })
+}
+</script>
+
+<style scoped>
+/* 页头 */
+.page-head {
+	padding: 48px 0 28px;
+}
+
+.page-title {
+	display: block;
+	margin-top: 10px;
+	font-family: var(--font-display);
+	font-size: clamp(30px, 6vw, 44px);
+	font-weight: 600;
+	line-height: 1.2;
+	letter-spacing: -0.03em;
+}
+
+.page-desc {
+	display: block;
+	margin-top: 12px;
+	color: var(--muted);
+	font-size: 14px;
+}
+
+/* 资料卡 */
+.profile {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	padding: 26px;
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-md), var(--edge-highlight);
+}
+
+.profile::before {
+	content: "";
+	position: absolute;
+	top: -90px;
+	right: -50px;
+	width: 280px;
+	height: 280px;
+	border-radius: 50%;
+	background: radial-gradient(circle, var(--orb), rgba(0, 0, 0, 0) 66%);
+	pointer-events: none;
+}
+
+.profile-main {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+
+.avatar {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 66px;
+	height: 66px;
+	flex-shrink: 0;
+	background: linear-gradient(155deg, var(--seal-top) 0%, var(--seal-mid) 55%, var(--seal-bottom) 100%);
+	border-radius: var(--r-md);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.3),
+		inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+		0 12px 24px -12px var(--blue-glow);
+	color: var(--on-dark);
+	font-family: var(--font-display);
+	font-size: 28px;
+	line-height: 1;
+}
+
+.profile-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+}
+
+.profile-name {
+	font-size: 18px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+}
+
+.profile-hint {
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.profile-id {
+	margin-top: 3px;
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.1em;
+	color: var(--faint);
+}
+
+.profile-edit {
+	margin-left: auto;
+	flex-shrink: 0;
+	padding: 7px 11px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-sm);
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	box-shadow: var(--shadow-xs), var(--edge-highlight);
+	color: var(--muted);
+	font-size: 10px;
+	cursor: pointer;
+	transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+/* 统计 */
+.stats {
+	display: flex;
+	margin-top: 26px;
+	padding-top: 20px;
+	border-top: 1px solid var(--line);
+}
+
+.stat {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	flex: 1;
+	padding-left: 18px;
+	border-left: 1px solid var(--line);
+}
+
+.stat:first-child {
+	padding-left: 0;
+	border-left: 0;
+}
+
+.stat-value {
+	font-family: var(--font-display);
+	font-size: 26px;
+	font-weight: 600;
+	line-height: 1;
+	letter-spacing: -0.02em;
+}
+
+.stat-label {
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.08em;
+	color: var(--faint);
+}
+
+/* 分组 */
+.group {
+	margin-top: 32px;
+}
+
+.group-title {
+	margin-bottom: 12px;
+}
+
+.group-card {
+	overflow: hidden;
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-sm), var(--edge-highlight);
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 18px 20px;
+	border-bottom: 1px solid var(--line);
+	cursor: pointer;
+	transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.row:last-child {
+	border-bottom: 0;
+}
+
+.row-index {
+	width: 22px;
+	flex-shrink: 0;
+	font-family: var(--font-mono);
+	font-size: 9px;
+	color: var(--faint);
+}
+
+.row-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	flex: 1;
+	min-width: 0;
+}
+
+.row-title {
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.row-desc {
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.row-action {
+	flex-shrink: 0;
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.06em;
+	color: var(--faint);
+}
+
+.row-arrow {
+	flex-shrink: 0;
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 12px;
+	transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.version {
+	display: block;
+	margin-top: 40px;
+	text-align: center;
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.1em;
+}
+
+@media (hover: hover) {
+	.profile-edit:hover {
+		background: var(--card);
+		transform: translateY(-1px);
+		box-shadow: var(--shadow-sm), var(--edge-highlight);
+		color: var(--ink);
+	}
+
+	.row:hover {
+		background: var(--hover);
+		transform: translateX(2px);
+	}
+
+	.row:hover .row-arrow {
+		color: var(--blue);
+		transform: translateX(3px);
+	}
+}
+
+@media (min-width: 900px) {
+	.page-head {
+		padding-top: 64px;
+	}
+
+	.profile {
+		padding: 32px;
+	}
+
+	.group {
+		margin-top: 38px;
+	}
+
+	.row {
+		padding: 20px 24px;
+	}
+}
+</style>

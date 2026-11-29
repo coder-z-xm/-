@@ -5,6 +5,171 @@
 
 ---
 
+## 2026-11-29 20:08 ｜ 移除螺旋线网
+
+- **修改内容概括**：按用户要求移除当前所有螺旋 / 花瓣线稿遮罩，只保留首页同款填充色带、网格、品牌细线与框轮廓。
+- **涉及文件**：`App.vue`、`pages/index/index.vue`、`pages/share/share.vue`、`pages/mine/mine.vue`、`static/geometry.svg`（删除）
+- **代码部分**：
+  - 删除 `.hero::after`、`.feature-card::after`、`.banner-geo`（含共享页 markup）、`.profile::after`。
+  - 删除 `--geo-mask` / `--geo-light` 变量与 `static/geometry.svg`。
+  - 页面背景继续使用 `hero-bands.svg` 填充色带；浅色透明度 0.36、深色 0.44，移动端 0.24 / 0.34。
+  - `@supports` 回退改为只检测 `hero-bands.svg`，隐藏 `.page::before` 与 `.hero-bands`。
+- **思路 / 决策**：用户明确不要螺旋线网；背景几何只保留大色块，卡片 / 横幅 / 资料卡不再叠加线稿，依靠渐变、网格、品牌细线与双层框轮廓维持质感。
+- **验证**：8 个 SFC 编译通过；首页精选卡、共享横幅、我的资料卡、笔记背景截图确认无螺旋线网；浅色 / 深色均保持填充色带。
+
+---
+
+## 2026-11-29 20:02 ｜ 页面背景几何改为填充色带
+
+- **修改内容概括**：用户确认线稿式螺旋背景太凌乱，要求背景几何“填充颜色、像首页那样”。把 `.page::before` 从 `geometry.svg` 线稿改为 `hero-bands.svg` 填充色带，统一右上位置，首页保持自己的 hero 大色带。
+- **涉及文件**：`App.vue`
+- **代码部分**：
+  - `.page::before` 的 mask 改为 `/static/hero-bands.svg`，`mask-size: cover`、`mask-position: right top`；背景仍用 `--geo-grad`。
+  - 移除笔记 / 共享 / 我的 / 详情 / 编辑各自的 top 与透明度，统一 `top: 80px`、宽 `min(680px, 58vw)`、高 `min(560px, 48vw)`。
+  - 浅色透明度 0.3，深色 0.4；移动端 300×240、0.2 / 0.3。
+  - `.page-home::before` 隐藏，首页继续使用 hero 带与卡片几何。
+- **思路 / 决策**：背景几何只保留“大块填充色带”，不再叠线稿网格；螺旋 / 花瓣线稿继续留在卡片、横幅与资料卡内部，作为细节而不是背景主体。
+- **验证**：8 个 SFC 编译通过；浅色 / 深色笔记、共享、我的、详情截图确认背景为填充色带、无线稿凌乱；320 / 390 无横向溢出。
+
+---
+
+## 2026-11-29 19:49 ｜ 全页面几何层
+
+- **修改内容概括**：把螺旋 / 六瓣花几何从首页扩展到所有页面；加粗 `geometry.svg` 轮廓与花瓣填充；每个页面用固定 `::before` 几何层，按页面错开位置与透明度，浅色蓝紫、深色梅红，轮廓更接近 `几何参考.png`。
+- **涉及文件**：`App.vue`、`static/geometry.svg`
+- **代码部分**：
+  - `geometry.svg`：`stroke-width` 1.2 → 2.4；花瓣填充 0.08 → 0.14；同心圆 0.65 → 0.75；椭圆 0.55 → 0.7。
+  - `App.vue`：`.page` 增加 `isolation: isolate`；`.page::before` 使用 `--geo-mask` + `--geo-grad`，固定右上、尺寸 `min(560px, 64vw)`、浅色透明度 0.4；笔记 / 共享 / 我的 / 详情 / 编辑分别错开 top 与透明度；深色 `.page.theme-dark::before` 提升到 0.46，并把 `--geo-grad` 提亮为梅红 / 品红。
+  - `@supports not (mask-image)` 时隐藏 `.page::before`，避免旧 WebView 露出整块渐变。
+- **思路 / 决策**：几何层放在页面背景与内容之间（`z-index: -1` + isolation），保证轮廓清楚但不压文字与卡片；首页已有 hero 大色带与卡片堆，页面级几何放在下方，避免重复。
+- **验证**：8 个 SFC 编译通过；浅色 / 深色笔记、共享、我的、详情截图确认螺旋 / 花瓣轮廓清晰；320 / 390 无横向溢出。
+
+---
+
+## 2026-11-29 18:43 ｜ 大胆 hero 背景 + 3D 洗牌卡片堆
+
+- **修改内容概括**：首页改为全宽深色 hero 带，叠加 `hero-bands.svg` 大曲线多重渐变；精选区改成 3 张 3D 卡片堆，支持触控板双指横滑、手机横滑与下方圆点切换；移除左右箭头；强化卡边、层叠底边，修正手势灵敏度和 3D 穿模。
+- **涉及文件**：`pages/index/index.vue`、`static/hero-bands.svg`（新增）、`App.vue`（mask 回退列表）
+- **代码部分**：
+  - hero-band：浅色蓝 / 青大曲线，深色黑紫 / 梅红 / 橙大曲线；hero 文字转白，搜索与索引卡改深色玻璃，主按钮转白。
+  - 卡片堆：`activeIndex` / `cardPosition` / `shuffle`；卡片绝对定位、平面叠层 + z-index；侧卡偏移 13%、scale 0.92–0.93、强边框 + 7px 白色底边；牌堆底边用三层错开纸边；侧卡只露卡边与纹理，隐藏正文。
+  - 手势：H5 原生 `wheel` 监听（横向比例 1.4、累计阈值 60、冷却 700ms）；原生 touch（60px / 1.3、500ms）；滑动后抑制 click；圆点可点击切换。
+  - 防穿模：`transform-style: flat` + z-index；圆点 `z-index: 10` 并下移 44px，避开牌堆底边。
+- **思路 / 决策**：参考 `几何参考.png` 的大色带构图做 hero；卡片堆用“侧卡 + 底边 + 主卡”三层关系制造实体感；不依赖箭头，使用触控板 / 触摸 / 圆点三种入口。
+- **验证**：8 个 SFC 编译通过；浅色 / 深色桌面与移动截图；合成 wheel / touch 均能翻牌；圆点点击切换正常；320 / 390 / 1440 无横向溢出；无控制台错误。
+
+---
+
+## 2026-11-29 18:31 ｜ 双主题拆分：蓝黑白 / 黑紫梅红 + 几何层
+
+- **修改内容概括**：按用户要求，白天回退到蓝 / 黑 / 白（纸底 + `#6B57FF` / `#007DFE`，黑卡与深蓝横幅）；黑夜压到近黑 `#0B0910`，卡片紫黑 `#1A1322` / `#22182E`，强调改梅红 `#A31B52` / `#E0709F`；新增螺旋 + 六瓣花几何 SVG，通过 mask 叠在 hero / 精选卡 / 横幅 / 资料卡上；分类激活标签改成白天黑、黑夜梅红。
+- **涉及文件**：`App.vue`、`src/theme.js`、`pages.json`、`uni.scss`、`pages/index/index.vue`、`pages/notes/notes.vue`、`pages/share/share.vue`、`pages/mine/mine.vue`、`pages/editor/editor.vue`、`static/geometry.svg`（新增）
+- **代码部分**：
+  - 浅色 token：`--blue: #6B57FF`、`--blue-bright: #007DFE`、`--frame` 蓝紫；精选卡黑底 `#121211 → #0B0B0E`；横幅 `#1E3A8A → #0F1F4D`；激活标签回到黑底。
+  - 深色 token：`--page: #0B0910`、`--paper: #120E18`、`--card: #1A1322`、`--surface-top: #22182E`；`--blue: #E0709F`、`--frame: rgba(163,27,82,.34)`；精选卡 / 横幅 `#1A0B2E → #2A0F3B → #3B0A2A`。
+  - 几何：`static/geometry.svg` 包含阿基米德螺旋、六瓣花、同心圆；`--geo-mask` / `--geo-grad` / `--geo-light`；`.hero::after`、`.feature::after`、`.banner-geo`、`.profile::after` 用 mask 透出主题渐变；`@supports not (mask-image)` 时隐藏。
+  - tabBar / 文档底色 / switch / placeholder 同步；分类激活标签 theme-dark 覆盖为梅红渐变。
+- **思路 / 决策**：白天沿用上一版蓝 / 黑 / 白，不把整页做成品牌紫；黑夜以黑为主、紫黑卡片 + 梅红小面积强调。几何层只做低透明度遮罩，避免盖住正文，同时给大面积渐变增加 JetBrains 式的螺旋 / 花瓣层次。
+- **验证**：8 个 SFC 编译通过；H5 生产构建成功；`geometry.svg` 返回 200；Playwright 在 320 / 390 / 1440 浅色 / 深色下无横向溢出；筛选标签、tabBar、主题持久化正常。
+
+---
+
+## 2026-11-29 18:08 ｜ 应用 genuine-tools 配色、字体与框轮廓
+
+- **修改内容概括**：把 `color2.md` 第六节的 genuine-tools 色板实际落地：浅色保持纸感 + `#47009E` / `#CB00F3`，深色切换为 `#190D33` / `#1C0E39` / `#321A66` 深紫体系；精选卡 / 横幅使用页面 CSS 渐变；字体栈切到 JetBrains Sans / Inter / JetBrains Mono，并内置 JetBrains Mono（OFL）；卡片增加紫 / 品红双层框轮廓、内高光与纸面颗粒。
+- **涉及文件**：`App.vue`、`src/theme.js`、`pages.json`、`uni.scss`、`pages/index/index.vue`、`pages/notes/notes.vue`、`pages/share/share.vue`、`pages/editor/editor.vue`、`static/fonts/`（新增 3 个 woff2 + `OFL.txt`）
+- **代码部分**：
+  - 浅色：`--blue: #47009E`、`--blue-bright: #CB00F3`、tint `#F1E6FF` / `#FCE6F8`；精选卡 `linear-gradient(72deg, #47009E, #CB00F3)` + 底部暗化 + 品牌细线；横幅 `#321A66 → #190D33`；分类激活标签 `#6300DC → #CB00F3`。
+  - 深色：`--page: #190D33`、`--paper: #1C0E39`、`--card: #26144F`、`--ink: #F7F7F8`；卡片 `#2E165B / #26144F`；`--blue: #E46BFF` 用于小字号紫文本，`#CB00F3` 用于激活态 / 印章；页面柔光改为紫 / 品红。
+  - 框轮廓：`--frame` / `--frame-strong` / `--frame-inner`；`--surface-border` 统一用外框；`--edge-highlight` 加内缩 1px 高光；卡片与幽灵按钮加 `outline` 第二道线；页面加 feTurbulence 纸面颗粒。
+  - 字体：`@font-face` 引入 JetBrains Mono 400 / 500 / 700（OFL），字体栈改为 JetBrains Sans / Inter / JetBrains Mono；`font-feature-settings` 打开 kern / liga / calt。
+  - tabBar / H5 文档底色、编辑页 switch 与 placeholder 同步。
+- **思路 / 决策**：light 保留纸底和黑白主按钮，避免整页被品牌色淹没；dark 直接采用 genuine-tools 深紫体系。小字号紫文本用 `#E46BFF` 提亮，保证深底可读；品牌渐变只做 2px 细线。
+- **验证**：8 个 SFC 编译通过；H5 生产构建成功，`static/fonts` 已随构建输出；Playwright 在 320 / 390 / 1440 浅色 / 深色下无横向溢出，tabBar 深色 `#190D33`，JetBrains Mono 加载成功。
+
+---
+
+## 2026-11-29 17:48 ｜ 强调色向 JetBrains 对齐
+
+- **修改内容概括**：在纸感黑白基底上，将强调色从 mystyle 深蓝切换为 JetBrains：浅色主强调 `#6B57FF` + 辅助蓝 `#007DFE`，深色主强调 `#8473FF` + `#007DFE`；品牌渐变 `#FF9419 → #FF021D → #E600FF` 只用于精选卡与共享横幅顶部 2px 细线；主按钮与激活标签继续保持黑白。
+- **涉及文件**：`App.vue`、`src/theme.js`、`pages.json`、`uni.scss`、`pages/index/index.vue`、`pages/share/share.vue`、`pages/editor/editor.vue`
+- **代码部分**：
+  - 浅色 token：ink `#19191C`、主强调 `#6B57FF`、辅助蓝 `#007DFE`、绿 `#00D886`、粉红 `#FE2857`；tint / chip / 阴影 / 页面柔光改为紫色系。
+  - 深色 token：主强调 `#8473FF`、辅助蓝 `#007DFE`；阴影加入紫色 glow；页面背景柔光改为紫 / 蓝 / 青。
+  - 品牌印章改为紫 → 蓝渐变；导航激活、tabBar 选中、switch 同步为紫色。
+  - 精选卡 / 共享横幅保持深底，光晕改为紫色，并增加 JetBrains 品牌渐变顶部细线。
+- **思路 / 决策**：保留纸感黑白结构、黑白主按钮与黑白激活标签；只把强调色、光晕与品牌细节换成 JetBrains，避免再次整包换色。`--blue` 变量名继续保留，值改为当前主强调色，注释中说明。
+- **验证**：8 个 SFC 编译通过；浅色 / 深色首页、共享、详情截图确认紫色强调与品牌细线；生产构建通过。
+
+---
+
+## 2026-11-29 17:42 ｜ 回退 mini 配色，恢复纸感黑白双主题
+
+- **修改内容概括**：按用户要求撤销 mini 的绿 / 紫配色，恢复上一版纸感黑白 + 深蓝双主题：浅色 `#ECECEA` / `#F7F7F5` 纸面 + `#104680` 深蓝；深色 `#19191C` + `#7AA2F7` 夜色蓝；保留多层阴影、3D 倾斜与主题切换。
+- **涉及文件**：`App.vue`、`src/theme.js`、`pages.json`、`uni.scss`、`pages/index/index.vue`、`pages/share/share.vue`、`pages/editor/editor.vue`
+- **代码部分**：
+  - 恢复浅色 / 深色 token、页面径向柔光、卡片材质、阴影、按钮、印章、tabBar 与精选 / 横幅纯色背景；移除 `--cover-shadow` 和 feature / banner 渐变。
+  - `theme.js` 恢复浅色 tabBar `#FBFBFA` / 选中 `#104680`，深色 `#1E1E22` / `#7AA2F7`；H5 文档底色恢复 `#ECECEA` / `#19191C`。
+  - 编辑页 placeholder 恢复 `#8C8C87`，switch 恢复 `#7AA2F7` / `#104680`。
+  - `pages.json` 恢复浅色导航 / tabBar 配色。
+- **思路 / 决策**：保留立体感、深浅主题、tabBar 同步和主题持久化；只回退配色层，不撤结构。mini 试色记录保留在 17:03 条目中，便于回溯。
+- **验证**：8 个 SFC 编译通过；浅色 / 深色首页与详情页截图确认恢复纸感黑白 + 深蓝。
+
+---
+
+## 2026-11-29 17:03 ｜ 双主题配色对齐 mini
+
+- **修改内容概括**：按用户要求把浅色 / 深色色板从 color2 夜色蓝方案改为参考 `C:\Users\15704\Desktop\mini` 的 `app.wxss` / `utils/theme.js`：浅色 `#F5F8FC` + 主绿 `#15803D` + 强调蓝 `#3B82F6`；深色 `#19191C` + 主紫 `#8473FF` + 强调蓝 `#4CA6FF`；同步页面渐变、卡片材质、阴影、按钮、印章、tabBar 与精选 / 横幅渐变。
+- **涉及文件**：`App.vue`、`src/theme.js`、`pages.json`、`uni.scss`、`pages/index/index.vue`、`pages/share/share.vue`、`pages/editor/editor.vue`、`pages/mine/mine.vue`、`pages/detail/detail.vue`
+- **代码部分**：
+  - 浅色 token：page `#F5F8FC`、card `#FFFFFF`、ink `#0F172A`、primary `#15803D`、accent `#3B82F6`、danger `#CC1400`；页面渐变换成 mini 的 160° 冷调渐变；卡片改用 mini card-grad 的绿 / 蓝端色。
+  - 深色 token：page `#19191C`、card `#252528`、ink `#FFFFFF`、primary `#8473FF`、accent `#4CA6FF`、danger `#FF6553`；页面渐变改成 mini 的近黑 → 紫黑；阴影加入紫色 glow。
+  - 精选卡 / 共享横幅改用 mini 主色渐变，网格与柔光移到 `::before`，避免被 `background` 简写覆盖。
+  - `theme.js` 的 tabBar / 文档底色改成 mini 的浅色白底绿选中、深色 `#19191C` 紫选中。
+  - 编辑页 placeholder 与 switch 颜色随主题切换。
+- **思路 / 决策**：保留 `--blue` 变量名（组件引用多），但值改为当前主题主色（浅色绿 / 深色紫）；`--blue-bright` 专门承载 accent 蓝。这样不用批量改组件引用，同时语义与 mini 对齐。
+- **验证**：SFC 编译通过；Playwright 在 320 / 390 / 768 / 1440 浅色与深色下无横向溢出；tabBar 浅色 `#FFFFFF`、深色 `#19191C`；刷新后主题保持。
+
+---
+
+## 2026-11-29 16:49 ｜ 立体感强化 + 深 / 浅双主题
+
+- **修改内容概括**：为页面补充多层阴影、材质高光、轻量 3D 倾斜与柔光背景；参考 `color.md` 的 JetBrains 深色体系，新增可持久化的深色主题与页头切换，深色下同步底部 tabBar 与 H5 文档底色。
+- **涉及文件**：`App.vue`、`components/app-header/app-header.vue`、`pages/index/index.vue`、`pages/notes/notes.vue`、`pages/share/share.vue`、`pages/mine/mine.vue`、`pages/detail/detail.vue`、`pages/editor/editor.vue`、`src/theme.js`（新增）、`uni.scss`
+- **代码部分**：
+  - `App.vue`：新增 `--surface-*`、`--tint-*`、`--shadow-*`、`--on-dark` 等材质变量；增加 `.page.theme-dark` 深色变量与背景；按钮改用变量；补充 `prefers-reduced-motion` 降级。
+  - `src/theme.js`：`isDark` 共享状态、`initTheme` / `toggleTheme` / `applyTheme`，持久化到本地存储，并通过 `uni.setTabBarStyle` 同步 tabBar；H5 下同步 `document.body` 背景。
+  - 页头：新增日 / 月主题切换按钮；材质、边框、阴影全部变量化。
+  - 页面：卡片改为多层阴影 + 顶部高光 / 底部暗边；精选卡、笔记卡、共享卡片增加 `perspective + rotate` 的轻量 3D 倾斜；首页新增柔光球与纸张叠层；详情页改为浮起纸张；编辑页增加柔光。
+  - 深色配色：底色 `#19191C`（color.md JetBrains），强调 `#7AA2F7`（color2），状态绿 `#00D886` 与粉红 `#FE2857`。
+- **思路 / 决策**：
+  - 参考 GitHub 上的多层玻璃 / 卡片倾斜写法，只吸收「层级阴影 + 高光边 + 轻微 3D」模式，不引入重型 WebGL 或指针跟随脚本。
+  - 双主题采用 CSS 变量覆盖，避免为每个组件写两套样式；主题状态提升为全局共享 ref，页头切换后当前页面即时生效。
+  - 深色保留纸感和发丝线，不做纯黑；深色大卡片仍保持深色底，但文字改用独立的 `--on-dark`，避免与反色按钮的 `--onfill` 冲突。
+  - 只在 hover 设备启用 3D 倾斜，并遵守 `prefers-reduced-motion`；移动端保持平面抬起。
+- **验证**：8 个 SFC 编译通过；HBuilderX 生产构建成功；Playwright 在 320 / 390 / 1440 宽度下验证浅色、深色、主题切换与刷新持久化，无横向溢出；深色 tabBar 底色为 `#1E1E22`。App / 小程序端尚未真机验证。
+
+---
+
+## 2026-11-29 15:31 ｜ 同步远端拍平 + 前端视觉体系落地
+
+- **修改内容概括**：拉取远端 2 个新提交（`ac7f30a` 拍平仓库、`680f5bd` 协作配置）并快进本地；按 ThreeUI / mystyle / color / color2 重做 6 个页面的视觉与排版，新增共享页头与全局设计变量；修复 Stop hook 循环。
+- **涉及文件**：`App.vue`、`components/app-header/app-header.vue`（新增）、`pages/index/index.vue`、`pages/notes/notes.vue`、`pages/share/share.vue`、`pages/mine/mine.vue`、`pages/detail/detail.vue`、`pages/editor/editor.vue`、`pages.json`、`main.js`、`manifest.json`、`src/data/demo.js`、`uni.scss`、`.claude/settings.json`
+- **代码部分**：
+  - 远端同步：本地 `main` 由 `751c009` 快进到 `680f5bd`，项目文件从 `ZHIXU/` 子目录变为仓库根；`origin/main` 跟踪引用同步。
+  - 设计系统：`App.vue` 新增纸感底色、发丝线、`#104680` 主色、`#1d4ed8` 强调、`#198754` / `#dc6d57` 点缀、4 / 8 / 14px 圆角与三套字体变量；`uni.scss` 同步 `$zhixu-*` 色板并覆盖 uni 默认变量。
+  - 页头：新增 `app-header`，桌面端顶部导航，移动端保留 tabBar；`pages.json` 使用 `navigationStyle: custom`，`≥900px` 隐藏原生 tabBar。
+  - 6 个页面按统一版式重写；搜索、AI、分享、保存等原有占位行为保留，笔记仓库新增空态。
+  - 排版：所有 SFC 改为 Tab 缩进、多行模板、CSS 逐条声明；`main.js`、`pages.json`、`demo.js` 一并整理。
+  - Hook：Stop hook 读取标准输入，`stop_hook_active` 为 true 时退出，避免重复注入。
+- **思路 / 决策**：
+  - 视觉基调取 ThreeUI 的纸感、发丝线、小圆角、等宽眉题；主色取 mystyle No.021 的深蓝，强调与状态色取 color2；方格纹理向 mystyle 的方格纸致意。
+  - 桌面端改成网站布局（顶部导航、隐藏底部 tabBar），移动端保留原生 tabBar；断点定为 900px。
+  - 功能方向未定，本轮只做视觉与结构，不接云、不新增真实业务逻辑。
+  - 用 HBuilderX CLI 做 H5 编译与生产构建，Playwright 做截图和交互走查，再按截图修正布局。
+
+---
+
 ## 2026-11-25 22:43 ｜ AI_LOG 统一放到 AI_details 目录
 
 - **修改内容概括**：按用户要求，AI 使用日志统一存放在项目根目录 `AI_details/`；同步更新指令集内的所有路径引用。

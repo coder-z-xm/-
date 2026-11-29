@@ -1,0 +1,266 @@
+<template>
+	<view class="app-header">
+		<view class="header-shell">
+			<!-- 品牌区：点击回首页 -->
+			<view class="brand" @click="go('/pages/index/index')">
+				<view class="brand-seal">知</view>
+				<view class="brand-copy">
+					<text class="brand-name">知序</text>
+					<text class="brand-sub">ZHIXU NOTES</text>
+				</view>
+			</view>
+
+			<!-- 桌面端导航；移动端交给原生 tabBar -->
+			<view class="nav" v-if="!back">
+				<text
+					v-for="item in navs"
+					:key="item.key"
+					class="nav-link"
+					:class="{ 'is-active': active === item.key }"
+					@click="go(item.url)"
+				>
+					{{ item.label }}
+				</text>
+			</view>
+
+			<view class="actions">
+				<text class="theme-toggle" @click="toggleTheme">{{ isDark ? '☀' : '☾' }}</text>
+				<text v-if="back" class="back" @click="goBack">← 返回</text>
+				<text v-if="action" class="action" @click="emit('action')">{{ action }}</text>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup>
+import { onMounted } from 'vue'
+import { isDark, syncTabBar, toggleTheme } from '../../src/theme.js'
+
+defineProps({
+	active: {
+		type: String,
+		default: ''
+	},
+	action: {
+		type: String,
+		default: ''
+	},
+	back: {
+		type: Boolean,
+		default: false
+	}
+})
+
+const emit = defineEmits(['action'])
+
+const navs = [
+	{ key: 'home', label: '首页', url: '/pages/index/index' },
+	{ key: 'notes', label: '笔记', url: '/pages/notes/notes' },
+	{ key: 'share', label: '共享', url: '/pages/share/share' },
+	{ key: 'mine', label: '我的', url: '/pages/mine/mine' }
+]
+
+// 页面挂载后同步一次 tabBar，避免冷启动时 tabBar 还是浅色
+onMounted(() => {
+	syncTabBar(isDark.value)
+})
+
+function go(url) {
+	uni.switchTab({ url })
+}
+
+function goBack() {
+	const pages = getCurrentPages()
+
+	if (pages.length > 1) {
+		uni.navigateBack()
+		return
+	}
+
+	uni.switchTab({ url: '/pages/index/index' })
+}
+</script>
+
+<style scoped>
+.app-header {
+	position: sticky;
+	top: 0;
+	z-index: 30;
+	padding-top: calc(var(--status-bar-height, 0px) + env(safe-area-inset-top, 0px));
+	background: var(--glass-bg);
+	border-bottom: 1px solid var(--glass-border);
+	box-shadow: 0 16px 40px -34px var(--shadow-color), inset 0 -1px 0 var(--line);
+	backdrop-filter: blur(20px) saturate(150%);
+	-webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+
+.header-shell {
+	display: flex;
+	align-items: center;
+	gap: 24px;
+	width: 100%;
+	max-width: 1120px;
+	height: 68px;
+	margin: 0 auto;
+	padding: 0 28px;
+}
+
+/* 品牌 */
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	cursor: pointer;
+}
+
+.brand-seal {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	background: linear-gradient(155deg, var(--seal-top) 0%, var(--seal-mid) 55%, var(--seal-bottom) 100%);
+	color: var(--on-dark);
+	border-radius: var(--r-sm);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.3),
+		inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+		0 6px 14px -6px var(--blue-glow);
+	font-family: var(--font-display);
+	font-size: 18px;
+	line-height: 1;
+}
+
+.brand-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.brand-name {
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 1;
+	letter-spacing: 0.04em;
+}
+
+.brand-sub {
+	font-family: var(--font-mono);
+	font-size: 8px;
+	line-height: 1;
+	letter-spacing: 0.16em;
+	color: var(--faint);
+}
+
+/* 导航 */
+.nav {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin-left: auto;
+}
+
+.nav-link {
+	padding: 8px 12px;
+	border-radius: var(--r-sm);
+	font-size: 12px;
+	color: var(--muted);
+	cursor: pointer;
+	transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.nav-link.is-active {
+	background: linear-gradient(180deg, var(--nav-active-top) 0%, var(--nav-active-bottom) 100%);
+	color: var(--blue);
+	font-weight: 600;
+	box-shadow: inset 0 1px 0 var(--surface-highlight), 0 1px 2px var(--shadow-color);
+}
+
+/* 右侧操作 */
+.actions {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin-left: auto;
+}
+
+.action {
+	padding: 9px 14px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-sm);
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	box-shadow: var(--shadow-xs), var(--edge-highlight);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.12em;
+	color: var(--ink);
+	cursor: pointer;
+	transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.theme-toggle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	flex-shrink: 0;
+	border: 1px solid var(--line-strong);
+	border-radius: 50%;
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	box-shadow: var(--shadow-xs), var(--edge-highlight);
+	color: var(--ink);
+	font-size: 14px;
+	line-height: 1;
+	cursor: pointer;
+	transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.back {
+	font-size: 12px;
+	color: var(--muted);
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.nav-link:hover {
+		background: var(--hover-strong);
+		color: var(--ink);
+	}
+
+	.action:hover {
+		background: var(--card);
+		transform: translateY(-1px);
+		box-shadow: var(--shadow-sm), var(--edge-highlight);
+	}
+
+	.theme-toggle:hover {
+		transform: rotate(12deg) scale(1.04);
+		box-shadow: var(--shadow-sm), var(--edge-highlight);
+	}
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.app-header {
+		background: var(--paper);
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+	}
+}
+
+@media (max-width: 899px) {
+	.header-shell {
+		height: 60px;
+		padding: 0 20px;
+		gap: 14px;
+	}
+
+	.nav {
+		display: none;
+	}
+
+	.brand-sub {
+		display: none;
+	}
+}
+</style>
