@@ -61,6 +61,24 @@
 		<view class="shell">
 			<view class="rule"></view>
 
+			<!-- 中部背景：动态书页螺旋（内容待用户提供后添加） -->
+			<view class="spiral-section">
+				<view class="spiral-art" aria-hidden="true">
+					<view class="page-spiral">
+						<view
+							v-for="index in 9"
+							:key="index"
+							class="spiral-page"
+							:style="{ '--i': index - 1 }"
+						/>
+					</view>
+				</view>
+
+				<view class="spiral-content">
+					<!-- 内容待补充 -->
+				</view>
+			</view>
+
 			<!-- 本周精选 -->
 			<view class="section">
 				<view class="section-head">
@@ -643,7 +661,207 @@ function create() {
 	background: var(--line);
 }
 
-/* 区块标题 */
+/* 中部：动态书页螺旋背景（内容待补充） */
+.spiral-section {
+	position: relative;
+	min-height: 520px;
+	margin-top: 56px;
+	overflow: hidden;
+	background: linear-gradient(150deg, #f7f7f5 0%, #f1edf5 52%, #ebe3ef 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: 28px;
+	box-shadow: var(--shadow-lg), var(--edge-highlight);
+}
+
+.spiral-section::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background: var(--jet-brand);
+	opacity: 0.9;
+	z-index: 6;
+	pointer-events: none;
+}
+
+/* 左侧留白：将来放内容时保证可读 */
+.spiral-section::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		90deg,
+		rgba(247, 247, 245, 0.92) 0%,
+		rgba(247, 247, 245, 0.52) 32%,
+		rgba(247, 247, 245, 0) 64%
+	);
+	pointer-events: none;
+	z-index: 2;
+}
+
+.theme-dark .spiral-section {
+	background: linear-gradient(150deg, #0b0910 0%, #1a0b2e 55%, #3b0a2a 100%);
+	border-color: rgba(203, 0, 243, 0.22);
+}
+
+.theme-dark .spiral-section::after {
+	background: linear-gradient(
+		90deg,
+		rgba(11, 9, 16, 0.92) 0%,
+		rgba(11, 9, 16, 0.56) 32%,
+		rgba(11, 9, 16, 0) 66%
+	);
+}
+
+.spiral-art {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	opacity: 0.7;
+}
+
+.theme-dark .spiral-art {
+	opacity: 0.8;
+}
+
+.spiral-art::before {
+	content: '';
+	position: absolute;
+	left: 86%;
+	top: 76%;
+	width: min(620px, 62%);
+	height: min(440px, 70%);
+	background: radial-gradient(circle, var(--orb), rgba(0, 0, 0, 0) 68%);
+	filter: blur(30px);
+	transform: translate(-50%, -50%);
+	animation: orb-drift 15s ease-in-out infinite alternate;
+	pointer-events: none;
+}
+
+@keyframes orb-drift {
+	from {
+		opacity: 0.8;
+		transform: translate(-50%, -50%) scale(1);
+	}
+
+	to {
+		opacity: 1;
+		transform: translate(-46%, -54%) scale(1.14);
+	}
+}
+
+.page-spiral {
+	position: absolute;
+	right: -22%;
+	bottom: -34%;
+	width: 76%;
+	height: 104%;
+	animation: spiral-drift 17s ease-in-out infinite;
+}
+
+@keyframes spiral-drift {
+	0%,
+	100% {
+		transform: translateY(4px) rotate(-0.7deg);
+	}
+
+	50% {
+		transform: translateY(-8px) rotate(0.7deg);
+	}
+}
+
+/* 内容区：等用户给出文案后填充 */
+.spiral-content {
+	position: relative;
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	max-width: 540px;
+	min-height: 520px;
+	padding: 56px 48px;
+}
+
+.spiral-page {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 200px;
+	height: 280px;
+	margin: -150px 0 0 -100px;
+	border-radius: 26px;
+	box-shadow: 0 26px 52px -30px rgba(0, 0, 0, 0.42);
+	transform-origin: 50% 100%;
+	transform: rotate(calc((var(--i) - 4) * 14deg))
+		translate(calc((var(--i) - 4) * 3px), calc((var(--i) - 4) * -6px))
+		scale(calc(0.9 + var(--i) * 0.0125));
+	animation: page-breathe 11s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+	animation-delay: calc(var(--i) * -0.62s);
+	will-change: transform;
+	z-index: calc(var(--i) + 1);
+}
+
+@keyframes page-breathe {
+	0%,
+	100% {
+		transform: rotate(calc((var(--i) - 4) * 14deg))
+			translate(calc((var(--i) - 4) * 3px), calc((var(--i) - 4) * -6px))
+			scale(calc(0.9 + var(--i) * 0.0125));
+	}
+
+	50% {
+		transform: rotate(calc((var(--i) - 4) * 17.5deg))
+			translate(calc((var(--i) - 4) * 4px), calc((var(--i) - 4) * -9px))
+			scale(calc(0.905 + var(--i) * 0.0125));
+	}
+}
+
+.spiral-page:nth-child(1) {
+	background: linear-gradient(145deg, #190d33 0%, #2e0b4f 100%);
+}
+
+.spiral-page:nth-child(2) {
+	background: linear-gradient(145deg, #2e0b4f 0%, #38086f 100%);
+}
+
+.spiral-page:nth-child(3) {
+	background: linear-gradient(145deg, #38086f 0%, #47009e 100%);
+}
+
+.spiral-page:nth-child(4) {
+	background: linear-gradient(145deg, #47009e 0%, #6300dc 100%);
+}
+
+.spiral-page:nth-child(5) {
+	background: linear-gradient(145deg, #6300dc 0%, #9f0180 100%);
+}
+
+.spiral-page:nth-child(6) {
+	background: linear-gradient(145deg, #9f0180 0%, #d00277 100%);
+}
+
+.spiral-page:nth-child(7) {
+	background: linear-gradient(145deg, #d00277 0%, #e80876 100%);
+}
+
+.spiral-page:nth-child(8) {
+	background: linear-gradient(145deg, #e80876 0%, #e84434 100%);
+}
+
+.spiral-page:nth-child(9) {
+	background: linear-gradient(145deg, #e84434 0%, #f89e07 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.spiral-page,
+	.page-spiral,
+	.spiral-art::before {
+		animation: none;
+	}
+}
+
 .section {
 	padding-top: 48px;
 }
@@ -1096,6 +1314,31 @@ function create() {
 @media (max-width: 899px) {
 	.hero-band .hero {
 		padding: 46px 0 44px;
+	}
+
+	.spiral-section {
+		min-height: 400px;
+		margin-top: 40px;
+		border-radius: 22px;
+	}
+
+	.page-spiral {
+		right: -24%;
+		bottom: -26%;
+		width: 96%;
+		height: 100%;
+	}
+
+	.spiral-content {
+		min-height: 400px;
+		padding: 36px 22px;
+	}
+
+	.spiral-page {
+		width: 104px;
+		height: 148px;
+		margin: -82px 0 0 -52px;
+		border-radius: 15px;
 	}
 
 	.feature-deck {
