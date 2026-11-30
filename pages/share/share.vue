@@ -45,7 +45,11 @@
 							<text class="author-meta">{{ note.category }} · {{ formatUpdatedAt(note.updatedAt) }}</text>
 						</view>
 
-						<text class="follow" @click.stop="tip('关注')">＋ 关注</text>
+						<text
+							class="follow"
+							:class="{ 'is-active': isFollowing(note.author) }"
+							@click.stop="toggleFollow(note.author)"
+						>{{ isFollowing(note.author) ? '已关注' : '＋ 关注' }}</text>
 					</view>
 
 					<text class="post-title">{{ note.title }}</text>
@@ -57,11 +61,21 @@
 
 					<view class="post-foot">
 						<view class="post-actions">
-							<text class="post-action" @click.stop="tip('点赞')">
-								♡ {{ note.id === 'n1' ? '128' : '86' }}
+							<text
+								class="post-action"
+								:class="{ 'is-active': isLiked(note.id) }"
+								@click.stop="toggleLike(note.id)"
+							>
+								{{ isLiked(note.id) ? '♥' : '♡' }} {{ likeCount(note.id) }}
 							</text>
-							<text class="post-action" @click.stop="tip('分享')">↗ 分享</text>
-							<text class="post-action" @click.stop="tip('收藏')">＋ 收藏</text>
+							<text class="post-action" @click.stop="shareNote(note)">↗ 分享</text>
+							<text
+								class="post-action"
+								:class="{ 'is-active': isFavorite(note.id) }"
+								@click.stop="toggleFavorite(note.id)"
+							>
+								{{ isFavorite(note.id) ? '★ 已收藏' : '＋ 收藏' }}
+							</text>
 						</view>
 
 						<text class="post-index">{{ pad(index + 1) }}</text>
@@ -77,11 +91,23 @@ import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { notes, ensureNotesLoaded, openNewNote } from '../../src/core/notesStore.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
+import {
+	ensureSocialLoaded,
+	isFavorite,
+	isFollowing,
+	isLiked,
+	likeCount,
+	toggleFavorite,
+	toggleFollow,
+	toggleLike
+} from '../../src/core/socialStore.js'
+import { copyNoteLink } from '../../src/core/share.js'
 import { isDark } from '../../src/theme.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 onShow(() => {
 	ensureNotesLoaded()
+	ensureSocialLoaded()
 })
 
 const sharedNotes = computed(() => notes.filter(note => note.published))
@@ -96,6 +122,10 @@ function detail(id) {
 
 function create() {
 	openNewNote()
+}
+
+function shareNote(note) {
+	copyNoteLink(note.id)
 }
 
 function tip(name) {
@@ -341,6 +371,11 @@ function tip(name) {
 	color: var(--faint);
 }
 
+.follow.is-active {
+	color: var(--muted);
+	box-shadow: none;
+}
+
 .follow {
 	margin-left: auto;
 	flex-shrink: 0;
@@ -405,6 +440,10 @@ function tip(name) {
 	display: flex;
 	align-items: center;
 	gap: 18px;
+}
+
+.post-action.is-active {
+	color: var(--blue);
 }
 
 .post-action {

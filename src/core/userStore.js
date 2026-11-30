@@ -14,6 +14,7 @@ const emptyUser = () => ({
 	loggedIn: false,
 	name: '',
 	account: '',
+	bio: '',
 	id: '',
 	loginAt: 0
 })
@@ -39,6 +40,7 @@ export function ensureUserLoaded() {
 			loggedIn: true,
 			name: String(saved.name),
 			account: String(saved.account || ''),
+			bio: String(saved.bio || ''),
 			id: String(saved.id || createUserId(saved.name)),
 			loginAt: Number(saved.loginAt) || Date.now()
 		})
@@ -61,6 +63,7 @@ export function login(profile) {
 		loggedIn: true,
 		name,
 		account: String(profile?.account || '').trim(),
+		bio: String(profile?.bio || '').trim(),
 		id: user.loggedIn && user.id ? user.id : createUserId(name),
 		loginAt: Date.now()
 	})
@@ -88,6 +91,7 @@ function persist() {
 			JSON.stringify({
 				name: user.name,
 				account: user.account,
+				bio: user.bio,
 				id: user.id,
 				loginAt: user.loginAt
 			})

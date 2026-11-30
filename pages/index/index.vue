@@ -86,6 +86,38 @@
 				</view>
 			</view>
 
+			<!-- 知识实验室 -->
+			<view class="section">
+				<view class="section-head">
+					<view class="section-title-wrap">
+						<text class="eyebrow">Knowledge Lab</text>
+						<text class="section-title">知识实验室</text>
+					</view>
+				</view>
+
+				<view class="lab-grid">
+					<view class="lab-card" @click="goHeatmap">
+						<view class="lab-card-top">
+							<text class="lab-index">01</text>
+							<text class="lab-arrow">↗</text>
+						</view>
+						<text class="lab-title">知识热力图</text>
+						<text class="lab-desc">知识点变成会呼吸的圆圈，圈越大，关联的笔记越多。</text>
+						<text class="lab-link">打开热力图 →</text>
+					</view>
+
+					<view class="lab-card" @click="goLab">
+						<view class="lab-card-top">
+							<text class="lab-index">02</text>
+							<text class="lab-arrow">↗</text>
+						</view>
+						<text class="lab-title">交互卡片</text>
+						<text class="lab-desc">改一改振幅和频率，公式、曲线和周期会一起变化。</text>
+						<text class="lab-link">打开卡片 →</text>
+					</view>
+				</view>
+			</view>
+
 			<!-- 本周精选 -->
 			<view class="section">
 				<view class="section-head">
@@ -119,7 +151,11 @@
 
 							<view class="feature-foot">
 								<text>{{ noteMeta(note) }}</text>
-								<text class="feature-heart">♡ {{ noteLikes(note) }}</text>
+								<text
+								class="feature-heart"
+								:class="{ 'is-liked': isLiked(note.id) }"
+								@click.stop="toggleLike(note.id)"
+							>{{ isLiked(note.id) ? '♥' : '♡' }} {{ noteLikes(note) }}</text>
 							</view>
 						</view>
 					</view>
@@ -179,12 +215,14 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { notes, ensureNotesLoaded, openNewNote } from '../../src/core/notesStore.js'
+import { ensureSocialLoaded, isLiked, likeCount, toggleLike } from '../../src/core/socialStore.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 onShow(() => {
 	ensureNotesLoaded()
+	ensureSocialLoaded()
 })
 
 // 3D 卡片堆：0 是当前正面，1 是右侧下一张，2 是左侧上一张
@@ -320,7 +358,7 @@ function noteMeta(note) {
 }
 
 function noteLikes(note) {
-	return note.id === 'n1' ? '128' : '86'
+	return likeCount(note.id)
 }
 
 // 首页右侧索引：各分类的笔记数量。分类由用户自由填写，这里动态合并。
@@ -354,6 +392,14 @@ function goNotes() {
 
 function goShare() {
 	uni.switchTab({ url: '/pages/share/share' })
+}
+
+function goHeatmap() {
+	uni.navigateTo({ url: '/pages/heatmap/heatmap' })
+}
+
+function goLab() {
+	uni.navigateTo({ url: '/pages/lab/lab' })
 }
 
 function detail(id) {
@@ -925,6 +971,92 @@ function create() {
 	transition: color 0.2s ease;
 }
 
+/* 知识实验室 */
+.lab-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 18px;
+}
+
+.lab-card {
+	display: flex;
+	flex-direction: column;
+	min-height: 176px;
+	padding: 22px;
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-sm), var(--edge-highlight);
+	cursor: pointer;
+	transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+
+.lab-card-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.lab-index {
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.08em;
+}
+
+.lab-arrow {
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 13px;
+	transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.lab-title {
+	display: block;
+	margin-top: 28px;
+	font-family: var(--font-display);
+	font-size: 22px;
+	font-weight: 600;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+}
+
+.lab-desc {
+	display: block;
+	margin-top: 8px;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.7;
+}
+
+.lab-link {
+	display: block;
+	margin-top: auto;
+	padding-top: 18px;
+	color: var(--blue);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.08em;
+}
+
+@media (hover: hover) {
+	.lab-card:hover {
+		transform: translateY(-3px);
+		box-shadow: var(--shadow-md), var(--edge-highlight);
+	}
+
+	.lab-card:hover .lab-arrow {
+		color: var(--blue);
+		transform: translate(2px, -2px);
+	}
+}
+
+@media (max-width: 700px) {
+	.lab-grid {
+		grid-template-columns: 1fr;
+	}
+}
+
 /* 3D 卡片堆：像洗牌一样左右翻 */
 .feature-stage {
 	position: relative;
@@ -1163,6 +1295,11 @@ function create() {
 
 .feature-heart {
 	color: var(--gold);
+	cursor: pointer;
+}
+
+.feature-heart.is-liked {
+	color: var(--clay);
 }
 
 /* 左右翻牌控制 */

@@ -1,0 +1,216 @@
+<template>
+	<view class="page page-favorites" :class="{ 'theme-dark': isDark }">
+		<app-header :back="true" />
+
+		<view class="shell">
+			<view class="page-head">
+				<text class="eyebrow">Saved · {{ pad(favoriteNotes.length) }} Notes</text>
+				<text class="page-title">我的收藏</text>
+				<text class="page-desc">把想再读一遍的笔记留在这里。</text>
+			</view>
+
+			<view v-if="favoriteNotes.length" class="fav-list">
+				<view
+					v-for="note in favoriteNotes"
+					:key="note.id"
+					class="fav-item"
+					@click="openNote(note.id)"
+				>
+					<view class="fav-main">
+						<view class="fav-top">
+							<text class="fav-category">{{ note.category }}</text>
+							<text class="fav-date">{{ formatUpdatedAt(note.updatedAt) }}</text>
+						</view>
+						<text class="fav-title">{{ note.title }}</text>
+						<text class="fav-desc">{{ note.summary }}</text>
+					</view>
+					<text class="fav-arrow">→</text>
+				</view>
+			</view>
+
+			<view v-else class="fav-empty">
+				<text class="empty-mark">☆</text>
+				<text class="empty-title">还没有收藏</text>
+				<text class="empty-desc">在笔记详情或共享广场点「收藏」，就会出现在这里。</text>
+				<view class="btn btn-ghost empty-btn" @click="goNotes">去笔记仓库</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { notes, ensureNotesLoaded } from '../../src/core/notesStore.js'
+import { ensureSocialLoaded, isFavorite } from '../../src/core/socialStore.js'
+import { formatUpdatedAt } from '../../src/core/format.js'
+import { isDark } from '../../src/theme.js'
+import AppHeader from '../../components/app-header/app-header.vue'
+
+onShow(() => {
+	ensureNotesLoaded()
+	ensureSocialLoaded()
+})
+
+const favoriteNotes = computed(() => notes.filter(note => isFavorite(note.id)))
+
+function pad(value) {
+	return value < 10 ? '0' + value : String(value)
+}
+
+function openNote(id) {
+	uni.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) })
+}
+
+function goNotes() {
+	uni.switchTab({ url: '/pages/notes/notes' })
+}
+</script>
+
+<style scoped>
+.page-head {
+	padding: 48px 0 28px;
+}
+
+.page-title {
+	display: block;
+	margin-top: 10px;
+	font-family: var(--font-display);
+	font-size: clamp(30px, 6vw, 44px);
+	font-weight: 600;
+	line-height: 1.2;
+	letter-spacing: -0.03em;
+}
+
+.page-desc {
+	display: block;
+	margin-top: 12px;
+	color: var(--muted);
+	font-size: 14px;
+}
+
+.fav-list {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.fav-item {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 20px 22px;
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-sm), var(--edge-highlight);
+	cursor: pointer;
+	transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fav-main {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	flex: 1;
+	min-width: 0;
+}
+
+.fav-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.fav-category {
+	color: var(--blue);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.08em;
+}
+
+.fav-date {
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 9px;
+}
+
+.fav-title {
+	font-family: var(--font-display);
+	font-size: 18px;
+	font-weight: 600;
+	line-height: 1.35;
+	letter-spacing: -0.02em;
+}
+
+.fav-desc {
+	overflow: hidden;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.6;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fav-arrow {
+	flex-shrink: 0;
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 14px;
+}
+
+.fav-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 72px 24px;
+	text-align: center;
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-sm), var(--edge-highlight);
+}
+
+.empty-mark {
+	color: var(--blue);
+	font-size: 34px;
+	line-height: 1;
+}
+
+.empty-title {
+	margin-top: 16px;
+	font-family: var(--font-display);
+	font-size: 22px;
+	font-weight: 600;
+}
+
+.empty-desc {
+	margin-top: 8px;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.7;
+}
+
+.empty-btn {
+	margin-top: 24px;
+}
+
+@media (hover: hover) {
+	.fav-item:hover {
+		transform: translateY(-2px);
+		box-shadow: var(--shadow-md), var(--edge-highlight);
+	}
+}
+
+@media (min-width: 900px) {
+	.page-head {
+		padding-top: 64px;
+	}
+
+	.fav-list {
+		max-width: 820px;
+		margin: 0 auto;
+	}
+}
+</style>

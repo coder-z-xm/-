@@ -56,22 +56,46 @@
 
 ## GIT —— 同步到 GitHub 仓库
 
-**含义**：将本地代码自动提交并推送到 GitHub 仓库。
+**含义**：提交并推送前，先自动比对远端最后一次提交是不是「我」提交的。不是我的话，先把同事上传的代码差异告诉我；我审阅确认后才能推送。只有「时间戳在 log 里记过 + 内容与上一版相同」才允许跳过询问直接提交。
 
-**默认目标**：`https://github.com/coder-z-xm/-/tree/main/ZHIXU`
-即仓库 `coder-z-xm/-` 的 `main` 分支、`ZHIXU/` 目录。如果用户特别说明其他仓库、分支或目录，以说明为准。
+**默认目标**：`https://github.com/coder-z-xm/-/tree/main`
+即仓库 `coder-z-xm/-` 的 `main` 分支。仓库已拍平，项目就在仓库根目录，不再有 `ZHIXU/` 子目录。如果用户特别说明其他仓库、分支或目录，以说明为准。
+
+**「我」的判定**：以本地 `git config user.email` 为主；未配置 email 时用 `git config user.name`。远端提交的 author 与本地身份匹配，才算「我提交」。
 
 **执行内容**：
-1. 确认 `origin` 指向默认仓库（`https://github.com/coder-z-xm/-.git`），目标为 `main` 分支的 `ZHIXU/` 目录。
-2. 推送前先 `git fetch origin`，确认没有需要合并的远端新提交；有冲突时停止并询问，禁止强制覆盖。
-3. 把本地 `zhixuLink` 的项目内容同步到仓库的 `ZHIXU/` 目录（不是仓库根目录）。
-4. 生成提交（提交信息概括本次改动，必要时附上 `指令集/log.md` 的摘要）并推送到 `main`。
-5. 汇报提交 hash、推送结果与仓库链接；失败时说明原因，视网络情况重试。
+1. 确认 `origin` 指向 `https://github.com/coder-z-xm/-.git`，目标为 `main` 分支、仓库根目录。
+2. `git fetch origin`，读取 `origin/main` 最后一次提交的 hash / author / 时间 / message。
+3. 身份与差异比对：
+   - 先用第 2 步的 author 判断最后一次提交是不是我；
+   - 再用 `git log --format='%h %an <%ae> %ci %s' HEAD..origin/main` 检查这个区间里是否还有别人的提交；
+   - **最后一次是我，且区间内没有别人的提交** → 进入第 6 步；
+   - **最后一次不是我的，或区间内还有别人的提交** → 先检查第 4 步的直接提交例外；不满足例外时，不要 commit / push：
+     - 列出远端新提交，标出哪些不是我的；
+     - 用 `git diff --stat HEAD..origin/main` 和 `git diff HEAD..origin/main` 整理同事改了哪些文件、关键差异；
+     - 把提交 hash、作者、时间、提交信息、文件清单与差异摘要告诉我，明确询问「是否审阅通过、可以继续上传」，然后**停下等待我的明确回复**。
+4. **直接提交的例外**：如果远端最后一次提交的时间戳（换算成本地 `YYYY-MM-DD HH:mm`）能在 `指令集/log.md` 的 `## YYYY-MM-DD HH:mm` 标题里找到对应记录，并且 `git diff HEAD..origin/main` 没有实际内容差异（`git diff --quiet HEAD..origin/main` 成立，内容与上一版相同），视为已知同步提交，不再询问，直接进入第 6 步。
+   - 只要有任何文件内容差异，就仍按第 3 步报告，不适用此例外。
+5. 我审阅通过后：整合远端（默认 `git pull --rebase origin main`，或按我指定的方式）；有冲突立即停下询问，**禁止 force push**；然后进入第 6 步。
+6. 生成提交（提交信息概括本次改动，必要时附上 `指令集/log.md` 摘要）并推送到 `main`。
+7. 汇报提交 hash、推送结果与仓库链接；失败时说明原因，视网络情况重试。
+
+**命令参考**：
+```bash
+git fetch origin
+git log -1 --format='%H%n%an <%ae>%n%ci%n%s' origin/main
+git log --format='%h %an <%ae> %ci %s' HEAD..origin/main
+git diff --stat HEAD..origin/main
+git diff HEAD..origin/main
+git diff --quiet HEAD..origin/main   # 无输出 = 内容相同
+```
 
 **注意**：
-- 只同步项目文件，不带 `unpackage/`、`.hbuilderx/` 等忽略项。
+- 只同步项目文件，不带 `unpackage/`、`.hbuilderx/`、`node_modules/` 等忽略项。
 - 不推送 `.env`、密钥等敏感文件。
-- 本地目录与仓库 `ZHIXU/` 子目录尚未建立直接映射（见 `指令集/problem.md` P1）；首次执行前需先确定同步方案，或由用户指定映射方式。
+- 远端不是我提交、且未获得我的审阅确认时，绝不 commit / push。
+- 即使最后一次提交是我，只要 `HEAD..origin/main` 区间里还有别人的提交，也要把这些提交一并列出，不能只看最后一条。
+- 我的审阅确认必须来自我的明确回复；不能把「没有回复」当作默认同意。
 
 ---
 
@@ -84,14 +108,15 @@
 - `PRB`
 - `先只检查问题，不要改代码 PRB`
 - `同步到默认仓库 GIT`
-- `同步到 feature/login 分支的 ZHIXU 目录 GIT`
+- `同步到 feature/login 分支 GIT`
+- `先比对远端最后一次提交，不是我提交就先给我看差异，不要推送 GIT`
 
 ---
 
 ## 约定
 
 - 除 `GIT` 外，`UP` / `AILOG` / `PUSH` / `PRB` 都不代表 `git commit` / `git push`；是否提交、是否推送由用户明确指示。
-- `GIT` 是唯一会提交并推送的指令；推送前必须先 fetch，确认无冲突，禁止强制覆盖远端。
+- `GIT` 是唯一会提交并推送的指令；推送前必须先 fetch、比对远端最后提交作者；不是我提交就先列差异等我审阅，禁止强制覆盖远端。
 - `AI_details/AI_LOG.md` 是作业提交材料，条目必须由组员核对；缺失信息标注「待补充」，禁止编造工具、提示或错误。
 - 多个关键词同时出现时，按 `UP → PUSH → PRB → GIT` 顺序执行。
 - 关键词对项目所有成员通用，新成员直接在本文件查看定义即可。

@@ -31,6 +31,42 @@
 
 ---
 
+## 2026-11-30 15:51 ｜ 任务：点赞、收藏、关注与资料编辑等基础功能
+
+- **任务**：把共享广场 / 详情里只弹 toast 的点赞、收藏、关注做成可用功能；补「我的收藏」页；资料编辑增加简介；分享改为复制详情链接。
+- **用的工具**：Claude Code；`@vue/compiler-sfc`；Node.js（localStorage mock）；Chrome + Puppeteer（临时 Vite 壳）。
+- **提示要点**：用户要求「点赞包括资料编辑等基本功能也实现」；此前共享广场的点赞 / 收藏 / 关注、我的页收藏、资料编辑都只是提示或占位。
+- **AI 给出的方案**：新增 `src/core/socialStore.js` 存 `liked / likes / favorites / follows`；首页精选卡、共享广场、详情工具条接点赞 / 收藏 / 关注；新增 `pages/favorites/favorites.vue` 与路由；`userStore` 增加 `bio`，登录 / 资料编辑页加简介；新增 `src/core/share.js` 复制详情链接；我的页统计与「我的收藏」入口接真实数据。
+- **哪里错了 / 哪里不可靠**：
+  - 社交状态只存 localStorage，没有服务端计数、用户隔离或跨设备同步；演示点赞数是初始值，不能当作真实社区数据。
+  - 首次更新 auth E2E 时仍按 2 个登录输入断言，新增简介后变成 3 个，测试失败；这是测试预期过期，不是页面逻辑错误，已把断言改为 3 并填入简介。
+  - 分享链接按 H5 hash 路由拼接；如果以后切换 history 路由，需要改 `share.js`。当前 `manifest.json` 是 hash 模式。
+  - 头像仍取昵称首字，没有头像上传；关注只有状态，没有关注列表；没有评论。
+  - 验证用 Vite 壳，未在 HBuilderX 实际 H5 构建复验。
+- **最终怎么改**：落地本地社交状态与收藏页；点赞数增减、收藏 / 关注持久化；资料编辑支持昵称 / 账号 / 简介；分享复制详情链接；我的页收藏统计与入口接上；Chrome E2E 验证点赞 128→129、收藏页、关注、资料简介、分享链接、刷新保持、首页点赞不跳转，原有回归通过。
+- **涉及文件**：`src/core/socialStore.js`、`src/core/share.js`、`src/core/userStore.js`、`pages/favorites/favorites.vue`、`pages/index/index.vue`、`pages/share/share.vue`、`pages/detail/detail.vue`、`pages/mine/mine.vue`、`pages/login/login.vue`、`pages.json`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`
+- **记录人**：待补充
+
+---
+
+## 2026-11-30 15:42 ｜ 任务：知识热力图与交互知识卡片原型
+
+- **任务**：根据根目录参考图 `热力图.png`、`可视化.png`，实现知识热力图和可交互知识卡片两个前端原型；不接后端，不做通用公式引擎。
+- **用的工具**：Claude Code；`@vue/compiler-sfc`；Chrome + Puppeteer（临时 Vite 壳，mock `uni` 与 `@dcloudio/uni-app`）；Node.js。
+- **提示要点**：用户说「图片已放入根目录 开始你的工作吧」；此前六目标中第 3 项是力扣式液态知识圆，第 4 项是公式可视化 + 滑块 + 小型仿真。
+- **AI 给出的方案**：新增 `pages/heatmap/heatmap.vue`：24 个知识点百分比定位、权重控制圆大小、CSS 径向渐变 + `blob-breathe` 做液态呼吸/漂移、点击选中变绿、右上角缩放；新增 `pages/lab/lab.vue`：简谐振动卡片、`A*cos(B*t)` / `A*sin(B*t)` 公式输入、振幅/频率滑块、SVG 曲线、周期/角频率；首页加「知识实验室」两张入口卡，`pages.json` 追加两条路由。
+- **哪里错了 / 哪里不可靠**：
+  - 曲线最初用 `<image>` 承载 SVG data URI，在临时 Vue 壳里被当成保留/原生标签，图表测不到；后改为 `<view>` + CSS `background-image` 承载，H5 更稳。
+  - 测试壳里 `<slider>` 需要单独 mock；第一版 mock 用运行时 template，Vite 的 runtime-only Vue 不支持，改为 render 函数。这不影响真实 uni-app 的 slider。
+  - 热力图权重是示例数据，只对笔记标签 / 分类 / 正文命中做轻微加权，没有真正知识点抽取；不能宣称自动生成知识图谱。
+  - 交互卡片只有简谐振动一个模板，公式只支持 `A*cos(B*t)` / `A*sin(B*t)`，不是任意公式仿真。
+  - 验证用的是 Vite 壳与 mock slider，不是 HBuilderX 实际 H5 构建；真机动效与性能待复验。
+- **最终怎么改**：落地热力图视觉原型与单模板交互卡片，接入首页入口与路由；用 Chrome 验证热力图节点/选中/缩放、公式输入、滑块联动、周期更新、首页入口；原有文件导入、权限、登录、持久化回归通过。
+- **涉及文件**：`pages/heatmap/heatmap.vue`、`pages/lab/lab.vue`、`pages/index/index.vue`、`pages.json`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`
+- **记录人**：待补充
+
+---
+
 ## 2026-11-30 14:53 ｜ 任务：本地文件导入，仅支持 PDF / MD / PNG / JPG
 
 - **任务**：给编辑器增加文件上传导入，目前只允许 PDF / Markdown(.md) / PNG / JPG(.jpeg)，其他格式拒绝；文件只存本机，不接云存储。

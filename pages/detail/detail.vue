@@ -82,6 +82,20 @@
 		<!-- 底部工具条 -->
 		<view class="toolbar" v-if="note">
 			<text v-if="canEdit" class="toolbar-item" @click="edit">✎ 编辑</text>
+			<text
+				class="toolbar-item"
+				:class="{ 'is-active': isLiked(note.id) }"
+				@click="toggleLike(note.id)"
+			>
+				{{ isLiked(note.id) ? '♥' : '♡' }} {{ likeCount(note.id) }}
+			</text>
+			<text
+				class="toolbar-item"
+				:class="{ 'is-active': isFavorite(note.id) }"
+				@click="toggleFavorite(note.id)"
+			>
+				{{ isFavorite(note.id) ? '★ 已收藏' : '☆ 收藏' }}
+			</text>
 			<text class="toolbar-item" @click="share">↗ 分享</text>
 			<text class="toolbar-item" @click="ai">✧ AI 整理</text>
 		</view>
@@ -94,6 +108,15 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import { notes, ensureNotesLoaded, storeState } from '../../src/core/notesStore.js'
 import { ensureUserLoaded } from '../../src/core/userStore.js'
 import { canEditNote } from '../../src/core/permissions.js'
+import {
+	ensureSocialLoaded,
+	isFavorite,
+	isLiked,
+	likeCount,
+	toggleFavorite,
+	toggleLike
+} from '../../src/core/socialStore.js'
+import { copyNoteLink } from '../../src/core/share.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { formatFileSize, openAttachment } from '../../src/core/fileImport.js'
 import { isDark } from '../../src/theme.js'
@@ -110,6 +133,7 @@ onLoad(async options => {
 onShow(() => {
 	// 登录 / 退出后重新计算编辑权
 	ensureUserLoaded()
+	ensureSocialLoaded()
 })
 
 function safeDecode(value) {
@@ -152,7 +176,7 @@ function edit() {
 }
 
 function share() {
-	uni.showToast({ title: '分享功能待接入', icon: 'none' })
+	if (note.value) copyNoteLink(note.value.id)
 }
 
 function ai() {
@@ -457,6 +481,10 @@ function goNotes() {
 	backdrop-filter: blur(20px) saturate(150%);
 	-webkit-backdrop-filter: blur(20px) saturate(150%);
 	transform: translateX(-50%);
+}
+
+.toolbar-item.is-active {
+	color: var(--blue);
 }
 
 .toolbar-item {

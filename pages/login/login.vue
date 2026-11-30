@@ -40,6 +40,17 @@
 					/>
 				</view>
 
+				<view class="field">
+					<text class="label">简介 / Bio（可选）</text>
+					<input
+						class="input"
+						v-model="bio"
+						maxlength="40"
+						placeholder="一句话介绍自己"
+						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+					/>
+				</view>
+
 				<view class="security">
 					<text class="security-mark">本地</text>
 					<text class="security-text">
@@ -67,11 +78,13 @@ import { user, ensureUserLoaded, login, logout } from '../../src/core/userStore.
 
 const name = ref('')
 const account = ref('')
+const bio = ref('')
 
 onLoad(() => {
 	ensureUserLoaded()
 	name.value = user.name || ''
 	account.value = user.account || ''
+	bio.value = user.bio || ''
 })
 
 onShow(() => {
@@ -87,7 +100,7 @@ function submit() {
 	}
 
 	const wasLoggedIn = user.loggedIn
-	login({ name: nick, account: account.value })
+	login({ name: nick, account: account.value, bio: bio.value })
 
 	uni.showToast({
 		title: wasLoggedIn ? '资料已更新' : '已登录',

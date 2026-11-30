@@ -74,7 +74,12 @@
 				<text class="eyebrow group-title">Content</text>
 
 				<view class="group-card">
-					<view class="row" v-for="item in contentRows" :key="item.title" @click="tip(item.title)">
+					<view
+					class="row"
+					v-for="item in contentRows"
+					:key="item.title"
+					@click="item.to ? goPage(item.to) : tip(item.title)"
+				>
 						<text class="row-index">{{ item.index }}</text>
 
 						<view class="row-copy">
@@ -118,12 +123,14 @@ import { onShow } from '@dcloudio/uni-app'
 import { notes, ensureNotesLoaded } from '../../src/core/notesStore.js'
 import { user, ensureUserLoaded, logout } from '../../src/core/userStore.js'
 import { canEditNote } from '../../src/core/permissions.js'
+import { ensureSocialLoaded, favoriteCount } from '../../src/core/socialStore.js'
 import { isDark } from '../../src/theme.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 onShow(() => {
 	ensureNotesLoaded()
 	ensureUserLoaded()
+	ensureSocialLoaded()
 })
 
 function pad(value) {
@@ -136,13 +143,13 @@ const myNotes = computed(() => notes.filter(canEditNote))
 const stats = computed(() => [
 	{ label: '我的笔记', value: pad(myNotes.value.length) },
 	{ label: '已分享', value: pad(myNotes.value.filter(note => note.published).length) },
-	{ label: '收藏', value: '—' }
+	{ label: '收藏', value: pad(favoriteCount()) }
 ])
 
 const profileName = computed(() => (user.loggedIn ? user.name : '未登录'))
 const avatarText = computed(() => (user.loggedIn ? user.name.slice(0, 1) : '未'))
 const profileHint = computed(() =>
-	user.loggedIn ? '记录生活，也记录成长' : '登录后管理你的个人资料'
+	user.loggedIn ? user.bio || '记录生活，也记录成长' : '登录后管理你的个人资料'
 )
 const profileId = computed(() => (user.loggedIn ? `ID · ${user.id}` : 'LOCAL · 未登录'))
 const profileAction = computed(() => (user.loggedIn ? '编辑资料' : '登录'))
@@ -151,7 +158,7 @@ const contentRows = computed(() => {
 	const sharedCount = myNotes.value.filter(note => note.published).length
 
 	return [
-		{ index: '01', title: '我的收藏', desc: '稍后阅读与喜欢的笔记', action: '—' },
+		{ index: '01', title: '我的收藏', desc: '稍后阅读与喜欢的笔记', action: `${pad(favoriteCount())} 篇`, to: '/pages/favorites/favorites' },
 		{ index: '02', title: '分享管理', desc: '管理已经公开的笔记', action: `${pad(sharedCount)} 篇` },
 		{ index: '03', title: '导出到本地', desc: 'Markdown / PDF（预留）', action: '预留' }
 	]
@@ -161,6 +168,10 @@ const systemRows = [
 	{ index: '04', title: '设置与帮助', desc: '外观、通知与使用说明', action: '' },
 	{ index: '05', title: '关于知序', desc: '版本信息与项目说明', action: 'v0.1' }
 ]
+
+function goPage(url) {
+	uni.navigateTo({ url })
+}
 
 function openAccount() {
 	uni.navigateTo({ url: '/pages/login/login' })
