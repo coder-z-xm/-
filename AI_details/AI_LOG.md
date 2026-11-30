@@ -31,6 +31,83 @@
 
 ---
 
+## 2026-11-30 14:53 ｜ 任务：本地文件导入，仅支持 PDF / MD / PNG / JPG
+
+- **任务**：给编辑器增加文件上传导入，目前只允许 PDF / Markdown(.md) / PNG / JPG(.jpeg)，其他格式拒绝；文件只存本机，不接云存储。
+- **用的工具**：Claude Code；`@vue/compiler-sfc`；Node.js（格式/大小校验测试）；Chrome + Puppeteer（真实 file chooser）。
+- **提示要点**：用户要求「目前文件上传导入只做 pdf md png/jpg 格式」，并追加 `UP PUSH`。
+- **AI 给出的方案**：新增 `src/core/fileImport.js` 做扩展名白名单、H5 文件选择、文本/data URL 读取、大小限制和附件打开；Markdown 并入正文；图片/PDF 作为 `attachments` 存进笔记（data URL）；编辑器加附件区与导入按钮，详情页显示缩略图/文件卡；保存与草稿恢复都带附件。
+- **哪里错了 / 哪里不可靠**：
+  - 第一版把 Vue 响应式 `attachments` 数组直接交给 IndexedDB，触发 `DataCloneError: could not be cloned`，导入后一直「保存失败」；后在编辑器快照、草稿、store commit / recovery 里统一把附件克隆成普通对象。
+  - 只用附件、没有标题和正文的新笔记，最初会被空内容判断拦住；后把「有附件」也算有效内容。
+  - Chrome 会拦截顶层 `data:` URL 导航，PDF 改为 data URL 转 blob URL 再打开。
+  - 文件选择只在 H5 可用；扩展名白名单不是安全校验，改名文件仍可能进入；没有云存储、病毒扫描、PDF 解析或图片压缩。
+  - 单文件 2MB、附件合计 4MB、MD 512KB 是为了保护 localStorage 关闭草稿；大附件可能写不进草稿，只能保证先落 IDB。
+  - 验证用的是临时 Vite 壳与测试文件，不是 HBuilderX 实际 H5 构建。
+- **最终怎么改**：落地格式白名单与本地导入；MD 合并正文，PNG/JPG/PDF 存为附件；编辑器/详情页展示附件；导入后立即保存；刷新后正文与附件恢复；Node 验证格式和大小边界，Chrome E2E 验证 MD、PNG、TXT 拒绝、PDF、刷新和详情展示；权限、登录、分类、持久化回归通过。
+- **涉及文件**：`src/core/fileImport.js`、`src/core/notesStore.js`、`pages/editor/editor.vue`、`pages/detail/detail.vue`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`
+- **记录人**：待补充
+
+---
+
+## 2026-11-30 14:43 ｜ 任务：修复别人的笔记可被编辑的权限漏洞
+
+- **任务**：让演示里别人的笔记在前端不可编辑；同时排查其他可能绕过 UI 篡改笔记的入口并修正。
+- **用的工具**：Claude Code；`@vue/compiler-sfc`；Node.js + `fake-indexeddb`；Chrome + Puppeteer（临时 Vite 壳，mock `@dcloudio/uni-app` 与 `uni` API）。
+- **提示要点**：用户指出「别人的笔记没有编辑权 修复」，随后补充「检查其他涉及权限的是否不可达，如果有可以肆意篡改的及时修正」。
+- **AI 给出的方案**：给笔记加 `ownerId`：演示 n1 / n2 为 `demo-other`，n3 与本机新建为 `local`；新增 `src/core/permissions.js` 的 `canEditNote`；详情页无权限时隐藏「编辑」，且不渲染「只读 · 作者」按钮；编辑页拦截直接 URL；`saveNote` 写库前校验；草稿恢复对无权限笔记不写；已有笔记的 `ownerId` / `author` 不允许通过快照改写；「我的」统计只算有编辑权的笔记。
+- **哪里错了 / 哪里不可靠**：
+  - 最初想用「作者昵称 === 当前登录昵称」授权，但这等于任何人登录成「林间笔记」就能改 n1，属于可冒名篡改；后改为只认 `ownerId === 'local'`，昵称只做展示。
+  - 初版把「只读 · 作者」做成 toolbar-item，用户指出不要这个按钮；后改为无权限时完全不渲染，只保留分享 / AI。
+  - 只隐藏编辑不够：直接打开编辑 URL、`id + new=1`、直接调用 `saveNote`、草稿恢复都能绕过；这四处都加了拦截。
+  - 编辑页最初先按 `forcedNew` 丢弃 existing，会让 `id + new=1` 绕过检查；改为先查 `loadedNote` 再做权限判断。
+  - 这仍是前端校验，开发者工具、直接改 IndexedDB / localStorage 可以绕过；没有服务端权限，不能当作安全边界。
+  - 权限测试用真实 IDB + fake-indexeddb 与 Chrome E2E；没有在 HBuilderX 实际 H5 构建中复验。
+- **最终怎么改**：实现 `ownerId` 与 `canEditNote`，在详情页 UI、编辑页入口、数据层保存、草稿恢复四处拦截；禁止改写已有笔记归属；昵称不再参与授权；Chrome E2E 验证访客无编辑 / 只读按钮、直接 URL 被拦、同名登录仍只读、本机笔记可编辑，Node 验证 `saveNote` 层拒绝篡改；原有登录、分类、持久化 E2E 回归通过。
+- **涉及文件**：`src/core/permissions.js`、`src/core/notesStore.js`、`pages/editor/editor.vue`、`pages/detail/detail.vue`、`pages/mine/mine.vue`、`指令集/log.md`、`指令集/problem.md`
+- **记录人**：待补充
+
+---
+
+## 2026-11-30 11:28 ｜ 任务：分类自由填写 + 本地登录页 + 我的页账号入口
+
+- **任务**：把编辑器「分类」从固定下拉改为用户自由输入；新增用户个人登录界面，不再默认显示「知序用户 / ZHIXU-0001」；参考其他笔记软件的「我的」页补充登录 / 账号 / 退出入口；按用户要求不改现有 CSS。
+- **用的工具**：Claude Code；`@vue/compiler-sfc`；Chrome + Puppeteer（临时 Vite 壳，mock `@dcloudio/uni-app` 与 `uni` API）；Node.js（`userStore` 逻辑测试）。
+- **提示要点**：用户要求「分类希望用户自己填写，不要下拉选项」「用户个人登录界面给个接口，不要默认知序用户，参考其他笔记软件的我的页」「不要改我的 css」「UP」。
+- **AI 给出的方案**：编辑器用 `<input v-model="category">` 替代 picker，空分类落「未分类」；笔记页筛选栏与首页分类索引动态合并实际分类；新增 `src/core/userStore.js` 作为本地身份接口（`user` / `ensureUserLoaded` / `login` / `logout`），localStorage 只存昵称、账号、本地 ID；新增 `pages/login/login.vue`，在 `pages.json` 追加路由；「我的」页未登录显示「未登录 / 登录」，登录后显示昵称、账号、本地 ID，并增加 Account 分组与退出登录；`mine.vue` 的 `<style>` 完全未改。
+- **哪里错了 / 哪里不可靠**：
+  - 第一次 Chrome 断言把“空分类落未分类”写成失败，原因是测试脚本返回的 note 对象漏了 `category` 字段，不是应用逻辑错误；补上字段后通过。
+  - 登录只是本机身份：没有密码校验、验证码、服务端用户表与权限校验；清站点数据会同时丢失身份和笔记，不能当成真实账号体系。
+  - “参考其他笔记软件的我的页”是定性要求；因为用户明确不改 CSS，只调整了模板结构与状态，没有做视觉重设计。
+  - `pages.json` 属于高风险文件，只追加了 `pages/login/login` 路由，没有改现有页面与 tabBar。
+  - 验证仍是 mock 生命周期的 Vite 壳，不是 HBuilderX 实际 H5 构建；需组员在 HBuilderX 复验登录跳转与真机返回。
+- **最终怎么改**：落地自由分类 + 动态分类筛选 / 首页索引；本地身份接口与登录页；我的页未登录 / 已登录 / 退出三态；退出只清身份不删笔记；Chrome E2E 验证分类空值、自由分类、登录、账号显示与退出；Node 验证 `userStore` 持久化与重载。
+- **涉及文件**：`pages/editor/editor.vue`、`pages/notes/notes.vue`、`pages/index/index.vue`、`pages/mine/mine.vue`、`pages/login/login.vue`、`src/core/userStore.js`、`pages.json`、`指令集/log.md`、`指令集/problem.md`
+- **记录人**：待补充
+
+---
+
+## 2026-11-30 11:16 ｜ 任务：笔记编辑器本地优先持久化
+
+- **任务**：把知序编辑页从「保存只弹提示」改为本地优先持久化：正常关闭 / 刷新 / 重开浏览器不丢，崩溃与任务管理器强杀允许丢最后 600ms；并让列表、首页、详情、共享、我的读取同一份本地数据。
+- **用的工具**：Claude Code；Node.js + `fake-indexeddb`；`@vue/compiler-sfc`；Chrome + Puppeteer（临时 Vite 测试壳，mock `@dcloudio/uni-app` 生命周期与 `uni` API）。
+- **提示要点**：用户先要求「内容永不丢失」、IndexedDB 主库 + 内存副本、localStorage 紧急兜底、600ms 防抖、`pagehide` / `beforeunload` 同步写草稿、revision / dirty、多标签同步、可选云端、保存状态条与六项自检；随后明确「崩溃或强杀不用做，允许丢」，并选择「像 OJ 代码框一样草稿自动留存」、接现有 uni-app、多标签最后保存者赢、本轮云端只留接口。
+- **AI 给出的方案**：`src/core/idb.js` 负责 IDB 事务与 revision 递增；`notesStore.js` 维护 `reactive(notes)` 内存副本、首次播种 demo、串行写队列与启动草稿对账；`draft.js` 按笔记 id 分键写 localStorage 草稿；编辑器 600ms 防抖 + blur / visibilitychange / pagehide / onHide / onUnload flush；`format.js` 统一时间与摘要；`sync.js` 留云端接口。
+- **哪里错了 / 哪里不可靠**：
+  - 纯 600ms 防抖在连续输入时计时器不断重置，可能几分钟不写一次，崩溃会丢整段输入；后改为防抖 + `pagehide` 同步草稿，并明确强杀不承诺。
+  - `beforeunload` / `pagehide` 不覆盖进程被杀，初版把它们当崩溃兜底不可靠；后按「正常关闭」和「强杀」分层。
+  - 只比较 revision 会在「草稿写入后、旧提交才完成」时误判旧内容更新；后改为内容快照时间 `updatedAt` + `savedAt` + `baseRevision` 综合判断。
+  - 单个 localStorage key 会被多标签不同笔记互相覆盖；后改为按笔记 id 分键，同一篇仍最后写入者赢。
+  - `requestIdleCallback` 在后台标签页可能不执行，不能放在持久化关键路径；未采用，IDB 本身异步即可不阻塞输入。
+  - 清空站点数据纯前端无法识别；只能保留安装标记并提示，不能承诺自动恢复。
+  - IDB 读成功但单次写失败时，初版静默切到空 localStorage 会让已有笔记看起来消失；后改为抛错，让编辑器重试并保留草稿。
+  - 验证用的是 mock 生命周期的 Vite 壳，不是 HBuilderX 实际 H5 构建；需组员在 HBuilderX 复验。
+- **最终怎么改**：落地 IDB 主库 + 内存副本 + 按笔记 id 的 localStorage 草稿；`revision` 在 readwrite 事务内递增；关闭时先同步写草稿再尽力 flush；启动扫描草稿并恢复，笔记页 / 编辑页显示可关闭的恢复提示；新增保存状态条、新笔记 URL 带 id、清数据提示；用 `fake-indexeddb` 验证播种 / revision / 并发写 / 晚提交恢复，用 Chrome 端到端验证自动保存、刷新、pagehide、1.2 万字、关闭重开与清 IDB 提示。
+- **涉及文件**：`App.vue`、`components/app-header/app-header.vue`、`pages/editor/editor.vue`、`pages/notes/notes.vue`、`pages/detail/detail.vue`、`pages/index/index.vue`、`pages/share/share.vue`、`pages/mine/mine.vue`、`src/core/idb.js`、`src/core/notesStore.js`、`src/core/draft.js`、`src/core/format.js`、`src/core/sync.js`、`指令集/log.md`、`指令集/problem.md`
+- **记录人**：待补充
+
+---
+
 ## 2026-11-25 22:10 ｜ 任务：把本地项目与 GitHub 仓库对齐
 
 - **任务**：将 `C:\Users\15704\Desktop\zhixu\zhixuLink` 与仓库 `coder-z-xm/-` 的 `ZHIXU/` 目录内容对齐。

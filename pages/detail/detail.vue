@@ -1,6 +1,6 @@
 <template>
 	<view class="page page-detail" :class="{ 'theme-dark': isDark }">
-		<app-header :back="true" action="编辑" @action="edit" />
+		<app-header :back="true" :action="canEdit ? '编辑' : ''" @action="edit" />
 
 		<view class="shell">
 			<!-- 正文 -->
@@ -9,7 +9,7 @@
 					<view class="article-meta">
 						<text class="article-category">{{ note.category }}</text>
 						<text class="article-dot">·</text>
-						<text class="article-date">{{ note.updatedAt }}</text>
+						<text class="article-date">{{ formatUpdatedAt(note.updatedAt) }}</text>
 					</view>
 
 					<text class="article-title">{{ note.title }}</text>
@@ -26,9 +26,38 @@
 
 				<view class="article-body">
 					<text class="article-lead">{{ note.summary }}</text>
-					<text class="article-text">
-						每一个值得记下来的想法，都可以从这里开始。后续可继续补充文字、图片和附件内容。
-					</text>
+					<text v-if="body" class="article-text">{{ body }}</text>
+				</view>
+
+				<view v-if="note.attachments && note.attachments.length" class="article-attachments">
+					<text class="article-attach-title">附件 / Files</text>
+
+					<view
+						v-for="file in note.attachments"
+						:key="file.id"
+						class="article-attach"
+						@click="openAttachment(file)"
+					>
+						<image
+							v-if="file.kind === 'image'"
+							class="article-attach-thumb"
+							:src="file.dataUrl"
+							mode="aspectFill"
+						/>
+						<view v-else class="article-attach-icon">
+							{{ file.kind === 'pdf' ? 'PDF' : 'FILE' }}
+						</view>
+
+						<view class="article-attach-copy">
+							<text class="article-attach-name">{{ file.name }}</text>
+							<text class="article-attach-meta">
+								{{ formatFileSize(file.size) }} ·
+								{{ file.kind === 'pdf' ? 'PDF' : '图片' }}
+							</text>
+						</view>
+
+						<text class="article-attach-open">打开</text>
+					</view>
 				</view>
 
 				<view class="article-end">
@@ -38,16 +67,21 @@
 			</view>
 
 			<!-- 空态 -->
-			<view class="article-empty" v-else>
+			<view class="article-empty" v-else-if="storeState.ready">
 				<text class="empty-title">找不到这条笔记</text>
 				<text class="empty-desc">它可能已被删除，或者链接不完整。</text>
 				<view class="btn btn-ghost empty-btn" @click="goNotes">返回笔记仓库</view>
+			</view>
+
+			<view class="article-empty" v-else>
+				<text class="empty-title">载入中…</text>
+				<text class="empty-desc">正在读取本机保存的笔记。</text>
 			</view>
 		</view>
 
 		<!-- 底部工具条 -->
 		<view class="toolbar" v-if="note">
-			<text class="toolbar-item" @click="edit">✎ 编辑</text>
+			<text v-if="canEdit" class="toolbar-item" @click="edit">✎ 编辑</text>
 			<text class="toolbar-item" @click="share">↗ 分享</text>
 			<text class="toolbar-item" @click="ai">✧ AI 整理</text>
 		</view>
@@ -56,21 +90,65 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
-import { notes } from '../../src/data/demo.js'
+import { onLoad, onShow } from '@dcloudio/uni-app'
+import { notes, ensureNotesLoaded, storeState } from '../../src/core/notesStore.js'
+import { ensureUserLoaded } from '../../src/core/userStore.js'
+import { canEditNote } from '../../src/core/permissions.js'
+import { formatUpdatedAt } from '../../src/core/format.js'
+import { formatFileSize, openAttachment } from '../../src/core/fileImport.js'
 import { isDark } from '../../src/theme.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 const id = ref('')
 
-onLoad(options => {
-	id.value = options.id || ''
+onLoad(async options => {
+	id.value = options?.id ? safeDecode(options.id) : ''
+	ensureUserLoaded()
+	await ensureNotesLoaded()
 })
 
-const note = computed(() => notes.find(item => item._id === id.value))
+onShow(() => {
+	// 登录 / 退出后重新计算编辑权
+	ensureUserLoaded()
+})
+
+function safeDecode(value) {
+	try {
+		return decodeURIComponent(value)
+	} catch (error) {
+		return value
+	}
+}
+
+const note = computed(() => notes.find(item => item.id === id.value))
+
+const canEdit = computed(() => canEditNote(note.value))
+
+// 正文里如果开头就是摘要，避免详情页重复显示两次
+const body = computed(() => {
+	const content = String(note.value?.content || '')
+	const summary = String(note.value?.summary || '')
+
+	if (summary && content.startsWith(summary)) {
+		return content.slice(summary.length).trim()
+	}
+
+	// summary 被截断成「前 80 字 + …」时，正文仍然从完整内容开始
+	if (summary.endsWith('…')) {
+		const prefix = summary.slice(0, -1)
+		if (content.startsWith(prefix)) return content.slice(prefix.length).trim()
+	}
+
+	return content === summary ? '' : content
+})
 
 function edit() {
-	uni.navigateTo({ url: '/pages/editor/editor?id=' + id.value })
+	if (!canEdit.value) {
+		uni.showToast({ title: '这是别人的笔记，只能查看', icon: 'none' })
+		return
+	}
+
+	uni.navigateTo({ url: '/pages/editor/editor?id=' + encodeURIComponent(id.value) })
 }
 
 function share() {
@@ -210,6 +288,90 @@ function goNotes() {
 	font-size: 15px;
 	line-height: 2.1;
 	white-space: pre-wrap;
+}
+
+/* 附件 */
+.article-attachments {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-top: 34px;
+	padding-top: 24px;
+	border-top: 1px solid var(--line);
+}
+
+.article-attach-title {
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--faint);
+}
+
+.article-attach {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 14px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	cursor: pointer;
+	transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.article-attach-thumb {
+	width: 48px;
+	height: 48px;
+	flex-shrink: 0;
+	border-radius: var(--r-sm);
+}
+
+.article-attach-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 48px;
+	height: 48px;
+	flex-shrink: 0;
+	background: var(--blue-wash);
+	border-radius: var(--r-sm);
+	color: var(--blue);
+	font-family: var(--font-mono);
+	font-size: 9px;
+}
+
+.article-attach-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	flex: 1;
+	min-width: 0;
+}
+
+.article-attach-name {
+	overflow: hidden;
+	font-size: 13px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.article-attach-meta {
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 9px;
+}
+
+.article-attach-open {
+	flex-shrink: 0;
+	color: var(--blue);
+	font-size: 11px;
+}
+
+@media (hover: hover) {
+	.article-attach:hover {
+		background: var(--hover);
+		border-color: var(--line-strong);
+	}
 }
 
 /* 文末 */

@@ -61,7 +61,7 @@
 		<view class="shell">
 			<view class="rule"></view>
 
-			<!-- 中部背景：动态书页螺旋（内容待用户提供后添加） -->
+			<!-- 中部背景：动态书页螺旋 + 知识树功能叙述 -->
 			<view class="spiral-section">
 				<view class="spiral-art" aria-hidden="true">
 					<view class="page-spiral">
@@ -75,7 +75,14 @@
 				</view>
 
 				<view class="spiral-content">
-					<!-- 内容待补充 -->
+					<view class="section-title-wrap">
+						<text class="eyebrow">Knowledge Tree · 知识树</text>
+						<text class="section-title">把散落的想法，拖成一棵会生长的树。</text>
+					</view>
+
+					<text class="hero-desc">
+						像用 XMind 整理思路一样，未来在知序里，你可以把一条笔记、一个标签或一张卡片当作知识块，拖到任意一根树枝上；松手前它一直悬在枝头，等你决定它属于哪里。它会沿着你选中的路径归位，和已有节点连成清晰的脉络。笔记不再只是按时间排队的列表，而是一张可以随时重排、不断分叉的知识地图——先种下主干，再慢慢添枝加叶，这棵树会长成什么样，由你每一次拖动决定。
+					</text>
 				</view>
 			</view>
 
@@ -93,10 +100,10 @@
 					<view class="feature-deck">
 						<view
 							v-for="(note, index) in notes"
-							:key="note._id"
+							:key="note.id"
 							class="feature-card"
-							:class="[cardPosition(index), 'card-' + note._id]"
-							@click="openCard(note._id)"
+							:class="[cardPosition(index), 'card-' + note.id]"
+							@click="openCard(note.id)"
 						>
 							<text class="feature-index">{{ pad(index + 1) }}</text>
 
@@ -120,7 +127,7 @@
 					<view class="deck-dots">
 						<view
 							v-for="(note, index) in notes"
-							:key="note._id"
+							:key="note.id"
 							class="deck-dot"
 							:class="{ 'is-active': index === activeIndex }"
 							@click.stop="goCard(index)"
@@ -145,8 +152,8 @@
 					<view
 						class="note"
 						v-for="(note, index) in notes"
-						:key="note._id"
-						@click="detail(note._id)"
+						:key="note.id"
+						@click="detail(note.id)"
 					>
 						<text class="note-index">{{ pad(index + 1) }}</text>
 
@@ -156,7 +163,7 @@
 							<text class="note-title">{{ note.title }}</text>
 							<text class="note-desc">{{ note.summary }}</text>
 							<text class="note-meta"
-								>{{ note.category }}　·　{{ note.updatedAt }}</text
+								>{{ note.category }}　·　{{ formatUpdatedAt(note.updatedAt) }}</text
 							>
 						</view>
 
@@ -170,14 +177,22 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { notes, categories } from '../../src/data/demo.js'
+import { onShow } from '@dcloudio/uni-app'
+import { notes, ensureNotesLoaded, openNewNote } from '../../src/core/notesStore.js'
+import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+
+onShow(() => {
+	ensureNotesLoaded()
+})
 
 // 3D 卡片堆：0 是当前正面，1 是右侧下一张，2 是左侧上一张
 const activeIndex = ref(0)
 
 function cardPosition(index) {
+	if (!notes.length) return 'is-hidden'
+
 	const diff = (index - activeIndex.value + notes.length) % notes.length
 
 	if (diff === 0) return 'is-active'
@@ -188,6 +203,7 @@ function cardPosition(index) {
 }
 
 function shuffle(step) {
+	if (!notes.length) return
 	activeIndex.value = (activeIndex.value + step + notes.length) % notes.length
 }
 
@@ -304,17 +320,28 @@ function noteMeta(note) {
 }
 
 function noteLikes(note) {
-	return note._id === 'n1' ? '128' : '86'
+	return note.id === 'n1' ? '128' : '86'
 }
 
-// 首页右侧索引：各分类的笔记数量
+// 首页右侧索引：各分类的笔记数量。分类由用户自由填写，这里动态合并。
+const DEFAULT_CATEGORIES = ['学习方法', '读书摘录', '灵感', '工作记录']
+
+const categoryList = computed(() => {
+	const names = [...DEFAULT_CATEGORIES]
+
+	notes.forEach((note) => {
+		const name = String(note.category || '').trim()
+		if (name && !names.includes(name)) names.push(name)
+	})
+
+	return names
+})
+
 const categoryIndex = computed(() =>
-	categories
-		.filter((name) => name !== '全部')
-		.map((name) => ({
-			name,
-			count: notes.filter((note) => note.category === name).length,
-		})),
+	categoryList.value.map((name) => ({
+		name,
+		count: notes.filter((note) => note.category === name).length,
+	})),
 )
 
 function pad(value) {
@@ -330,11 +357,11 @@ function goShare() {
 }
 
 function detail(id) {
-	uni.navigateTo({ url: '/pages/detail/detail?id=' + id })
+	uni.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) })
 }
 
 function create() {
-	uni.navigateTo({ url: '/pages/editor/editor' })
+	openNewNote()
 }
 </script>
 
@@ -661,7 +688,7 @@ function create() {
 	background: var(--line);
 }
 
-/* 中部：动态书页螺旋背景（内容待补充） */
+/* 中部：动态书页螺旋背景 + 知识树叙述 */
 .spiral-section {
 	position: relative;
 	min-height: 520px;
@@ -772,7 +799,7 @@ function create() {
 	}
 }
 
-/* 内容区：等用户给出文案后填充 */
+/* 内容区：知识树功能叙述 */
 .spiral-content {
 	position: relative;
 	z-index: 3;

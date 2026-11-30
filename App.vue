@@ -1,9 +1,14 @@
 <script>
 import { initTheme } from './src/theme.js'
+import { ensureNotesLoaded } from './src/core/notesStore.js'
 
 export default {
 	onLaunch() {
 		initTheme()
+		// 提前预热 IndexedDB → 内存副本，页面首屏就不用各自等数据
+		ensureNotesLoaded().catch(error => {
+			console.warn('[app] 笔记初始化失败', error)
+		})
 		console.log('知序 · 笔记管理系统启动')
 	}
 }

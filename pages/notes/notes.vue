@@ -33,6 +33,18 @@
 				</text>
 			</scroll-view>
 
+			<view v-if="storeState.warning || storeState.error" class="local-warning">
+				<text>{{ storeState.warning || storeState.error }}</text>
+			</view>
+
+			<view
+				v-if="storeState.recoveryNotice"
+				class="local-warning recovery-note"
+				@click="storeState.recoveryNotice = ''"
+			>
+				<text>{{ storeState.recoveryNotice }}（点击关闭）</text>
+			</view>
+
 			<view class="list-head">
 				<text class="list-count">{{ filtered.length }} 条笔记</text>
 				<text class="list-create" @click="create">＋ 新建</text>
@@ -40,7 +52,7 @@
 
 			<!-- 笔记卡片 -->
 			<view class="note-grid" v-if="filtered.length > 0">
-				<view class="note-card" v-for="(note, index) in filtered" :key="note._id" @click="detail(note._id)">
+				<view class="note-card" v-for="(note, index) in filtered" :key="note.id" @click="detail(note.id)">
 					<view class="card-top">
 						<text class="tag">{{ note.category }}</text>
 						<text class="card-index">{{ pad(index + 1) }}</text>
@@ -51,7 +63,7 @@
 
 					<view class="card-foot">
 						<text class="card-tags">{{ note.tags.map(tag => '#' + tag).join('　') }}</text>
-						<text class="card-time">{{ note.updatedAt }}</text>
+						<text class="card-time">{{ formatUpdatedAt(note.updatedAt) }}</text>
 					</view>
 				</view>
 			</view>
@@ -79,15 +91,35 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { categories, notes } from '../../src/data/demo.js'
+import { onShow } from '@dcloudio/uni-app'
+import { notes, ensureNotesLoaded, openNewNote, storeState } from '../../src/core/notesStore.js'
+import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 const current = ref('全部')
 
+const DEFAULT_CATEGORIES = ['学习方法', '读书摘录', '灵感', '工作记录']
+
+// 分类改为用户自由填写后，筛选栏要跟着笔记里出现的分类动态增长
+const categories = computed(() => {
+	const names = [...DEFAULT_CATEGORIES]
+
+	notes.forEach(note => {
+		const name = String(note.category || '').trim()
+		if (name && !names.includes(name)) names.push(name)
+	})
+
+	return ['全部', ...names]
+})
+
+onShow(() => {
+	ensureNotesLoaded()
+})
+
 const filtered = computed(() =>
 	current.value === '全部'
-		? notes
+		? notes.slice()
 		: notes.filter(note => note.category === current.value)
 )
 
@@ -96,11 +128,11 @@ function pad(value) {
 }
 
 function create() {
-	uni.navigateTo({ url: '/pages/editor/editor' })
+	openNewNote()
 }
 
 function detail(id) {
-	uni.navigateTo({ url: '/pages/detail/detail?id=' + id })
+	uni.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) })
 }
 
 function search() {
@@ -232,6 +264,23 @@ function ai() {
 	font-size: 10px;
 	letter-spacing: 0.08em;
 	color: var(--faint);
+}
+
+.local-warning {
+	margin-top: 22px;
+	padding: 12px 14px;
+	border: 1px solid rgba(254, 40, 87, 0.24);
+	border-radius: var(--r-sm);
+	background: rgba(254, 40, 87, 0.06);
+	color: var(--clay);
+	font-size: 11px;
+	line-height: 1.7;
+}
+
+.recovery-note {
+	border-color: rgba(0, 125, 254, 0.24);
+	background: rgba(0, 125, 254, 0.06);
+	color: var(--blue);
 }
 
 .list-create {

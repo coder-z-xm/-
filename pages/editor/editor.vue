@@ -1,12 +1,12 @@
 <template>
 	<view class="page page-editor" :class="{ 'theme-dark': isDark }">
-		<app-header :back="true" action="保存" @action="save" />
+		<app-header :back="true" action="保存" :status="saveStatusText" @action="saveNow" />
 
 		<view class="shell">
 			<!-- 页头 -->
 			<view class="page-head">
 				<text class="eyebrow">Writer · Draft</text>
-				<text class="page-title">写一条笔记</text>
+				<text class="page-title">{{ isNewNote ? '写一条笔记' : '编辑笔记' }}</text>
 				<text class="page-desc">先记下来，之后再慢慢整理。</text>
 			</view>
 
@@ -17,31 +17,38 @@
 					<input
 						class="input input-title"
 						v-model="title"
+						:disabled="!loaded"
 						placeholder="给这条笔记起个标题"
 						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
 						maxlength="60"
+						@blur="flushSave"
 					/>
 				</view>
 
 				<view class="field-row">
 					<view class="field half">
 						<text class="label">分类 / Category</text>
-						<picker :range="categoryOptions" @change="pickCategory">
-							<view class="picker">
-								<text class="picker-value">{{ category }}</text>
-								<text class="picker-arrow">⌄</text>
-							</view>
-						</picker>
+						<input
+							class="input"
+							v-model="category"
+							:disabled="!loaded"
+							placeholder="自己填写，例如：学习方法、灵感"
+							:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+							maxlength="20"
+							@blur="flushSave"
+						/>
 					</view>
 
 					<view class="field half">
 						<text class="label">标签 / Tags</text>
 						<input
 							class="input"
-							v-model="tags"
+							v-model="tagsText"
+							:disabled="!loaded"
 							placeholder="用逗号分隔，例如：灵感, 阅读"
 							:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
 							maxlength="40"
+							@blur="flushSave"
 						/>
 					</view>
 				</view>
@@ -49,61 +56,601 @@
 				<view class="field field-body">
 					<view class="label-row">
 						<text class="label">正文 / Body</text>
-						<text class="counter">{{ content.length }} / 5000</text>
+						<text class="counter">{{ content.length }} 字</text>
 					</view>
 
 					<textarea
 						class="textarea"
 						v-model="content"
+						:disabled="!loaded"
 						placeholder="记录此刻的想法…"
 						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
-						maxlength="5000"
+						:maxlength="-1"
+						@blur="flushSave"
 					/>
+				</view>
+
+				<view class="field field-attach">
+					<view class="label-row">
+						<text class="label">附件 / Files</text>
+						<text class="attach-add" @click="importFile">
+							{{ importing ? '导入中…' : '＋ 导入文件' }}
+						</text>
+					</view>
+
+					<text class="attach-hint">{{ fileLimitText }}</text>
+
+					<view v-if="attachments.length" class="attach-list">
+						<view
+							v-for="file in attachments"
+							:key="file.id"
+							class="attach-item"
+							@click="openAttachment(file)"
+						>
+							<image
+								v-if="file.kind === 'image'"
+								class="attach-thumb"
+								:src="file.dataUrl"
+								mode="aspectFill"
+							/>
+							<view v-else class="attach-icon">
+								{{ file.kind === 'pdf' ? 'PDF' : 'FILE' }}
+							</view>
+
+							<view class="attach-copy">
+								<text class="attach-name">{{ file.name }}</text>
+								<text class="attach-meta">
+									{{ formatFileSize(file.size) }} ·
+									{{ file.kind === 'pdf' ? 'PDF' : '图片' }}
+								</text>
+							</view>
+
+							<text class="attach-remove" @click.stop="removeAttachment(file.id)">移除</text>
+						</view>
+					</view>
 				</view>
 
 				<view class="publish-row">
 					<view class="publish-copy">
 						<text class="publish-title">公开分享</text>
-						<text class="publish-desc">开启后会出现在共享广场（云端接入后生效）</text>
+						<text class="publish-desc">开启后会出现在共享广场（本地演示，云端接入后生效）</text>
 					</view>
 
-					<switch :checked="published" :color="isDark ? '#e0709f' : '#6b57ff'" @change="published = $event.detail.value" />
+					<switch
+						:checked="published"
+						:disabled="!loaded"
+						:color="isDark ? '#e0709f' : '#6b57ff'"
+						@change="published = $event.detail.value"
+					/>
 				</view>
 			</view>
 
 			<!-- 保存 -->
 			<view class="save-row">
-				<view class="btn btn-primary btn-block" @click="save">保存笔记</view>
-				<text class="save-note">图文上传、草稿撤销和小程序链接分享将在后续版本接入。</text>
+				<view class="btn btn-primary btn-block" @click="saveNow">保存笔记</view>
+				<text class="save-note">
+					内容会自动保存在本机浏览器（IndexedDB）。清除站点数据会丢失，暂未接入云端。
+				</text>
+				<text v-if="storeState.warning || storeState.error" class="save-warning">{{
+					storeState.warning || storeState.error
+				}}</text>
+				<text
+					v-if="storeState.recoveryNotice"
+					class="save-recovered"
+					@click="storeState.recoveryNotice = ''"
+				>{{ storeState.recoveryNotice }}（点击关闭）</text>
 			</view>
 		</view>
 	</view>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import { ensureNotesLoaded, getNoteById, saveNote, createNoteId, storeState } from '../../src/core/notesStore.js'
+import { ensureUserLoaded } from '../../src/core/userStore.js'
+import { canEditNote, currentAuthorName } from '../../src/core/permissions.js'
+import { writeDraft } from '../../src/core/draft.js'
+import {
+	pickFile,
+	validateFile,
+	readFileAsText,
+	readFileAsDataURL,
+	formatFileSize,
+	createAttachmentId,
+	openAttachment,
+	MAX_FILE_SIZE,
+	MAX_TOTAL_SIZE,
+	MAX_MARKDOWN_SIZE
+} from '../../src/core/fileImport.js'
+import { formatSavedAgo, parseTags, tagsToText } from '../../src/core/format.js'
 
-const categoryOptions = ['学习方法', '读书摘录', '灵感', '工作记录']
+// 防抖：停止输入 600ms 后写 IDB。关闭页面时另有 pagehide 同步兜底，不等这个定时器。
+const SAVE_DELAY = 600
 
 const title = ref('')
 const content = ref('')
-const category = ref('学习方法')
-const tags = ref('')
+const category = ref('')
+const tagsText = ref('')
 const published = ref(false)
+const attachments = ref([])
+const importing = ref(false)
 
-function pickCategory(event) {
-	category.value = categoryOptions[event.detail.value]
-}
+const fileLimitText = `支持 PDF / MD / PNG / JPG；附件 ≤ ${formatFileSize(
+	MAX_FILE_SIZE
+)}/个、${formatFileSize(MAX_TOTAL_SIZE)} 总计；MD 正文 ≤ ${formatFileSize(MAX_MARKDOWN_SIZE)}`
 
-function save() {
-	if (!title.value.trim()) {
-		uni.showToast({ title: '请先填写标题', icon: 'none' })
+const loaded = ref(false)
+const isNewNote = ref(true)
+const dirty = ref(false)
+const status = ref('idle') // idle | unsaved | saving | saved | error
+const lastSavedAt = ref(0)
+const now = ref(Date.now())
+const currentId = ref('')
+const baseRevision = ref(0)
+
+let currentAuthor = '我'
+let currentOwnerId = 'local'
+let currentColor = ''
+let currentCreatedAt = 0
+let denied = false
+
+let hydrating = false
+let disposed = false
+let finalized = false
+let editVersion = 0
+let saveToken = 0
+let saveTimer = null
+let retryTimer = null
+let tickTimer = null
+let domBound = false
+
+const saveStatusText = computed(() => {
+	if (!loaded.value) return '载入中…'
+	if (status.value === 'saving') return '保存中…'
+	if (status.value === 'error') return '保存失败，重试中'
+	if (status.value === 'unsaved') return '未保存'
+	if (status.value === 'saved' && lastSavedAt.value) {
+		return formatSavedAgo(lastSavedAt.value, now.value)
+	}
+	if (storeState.storage === 'localstorage') return '仅存本机 · 兼容模式'
+	return '仅存本机'
+})
+
+// 页面级生命周期：打开、显示、隐藏、卸载
+onLoad(async options => {
+	const requestedId = options && options.id ? safeDecode(options.id) : ''
+	const forcedNew = options && (options.new === '1' || options.new === 'true')
+
+	currentId.value = requestedId || createNoteId()
+	isNewNote.value = true
+
+	ensureUserLoaded()
+	await ensureNotesLoaded()
+	if (disposed) return
+
+	const loadedNote = getNoteById(currentId.value)
+
+	// 直接打开别人的笔记编辑 URL（包括 id + new=1）时，挡回只读详情页
+	if (loadedNote && !canEditNote(loadedNote)) {
+		denyEdit()
 		return
 	}
 
-	uni.showToast({ title: '演示框架暂未连接云端，内容未保存', icon: 'none' })
+	const existing = forcedNew ? null : loadedNote
+
+	// 先屏蔽 watcher，避免填充表单时触发一次“用户修改”
+	hydrating = true
+
+	if (existing) {
+		isNewNote.value = false
+		title.value = existing.title
+		content.value = existing.content
+		category.value = existing.category
+		tagsText.value = tagsToText(existing.tags)
+		published.value = existing.published
+		attachments.value = Array.isArray(existing.attachments)
+			? existing.attachments.map(item => ({ ...item }))
+			: []
+		currentAuthor = existing.author
+		currentOwnerId = existing.ownerId
+		currentColor = existing.color
+		currentCreatedAt = existing.createdAt
+		baseRevision.value = existing.revision
+		lastSavedAt.value = existing.savedAt || existing.updatedAt
+		status.value = 'saved'
+	} else {
+		title.value = ''
+		content.value = ''
+		category.value = ''
+		tagsText.value = ''
+		published.value = false
+		attachments.value = []
+		currentAuthor = currentAuthorName()
+		currentOwnerId = 'local'
+		currentColor = ''
+		currentCreatedAt = Date.now()
+		baseRevision.value = 0
+		lastSavedAt.value = 0
+		status.value = 'idle'
+	}
+
+	await nextTick()
+	hydrating = false
+	loaded.value = true
+
+	// 直接打开 /pages/editor/editor 时没有 id，把生成的 id 补进地址栏，
+	// 这样刷新后仍然打开同一条笔记，而不是又新建一条。
+	syncEditorUrl(currentId.value)
+	bindDomEvents()
+	startTicker()
+})
+
+onShow(() => {
+	// 从其他页面返回时确保数据层已经就绪；若期间退出登录，重新校验编辑权
+	ensureNotesLoaded()
+	ensureUserLoaded()
+
+	if (loaded.value && currentId.value) {
+		const note = getNoteById(currentId.value)
+		if (note && !canEditNote(note)) denyEdit()
+	}
+})
+
+// 切后台 / 切标签页 / 跳转离开：先同步写草稿，再尽力提交 IDB
+onHide(() => {
+	persistDraft()
+	flushSave()
+})
+
+// 页面销毁：写草稿 + 触发一次异步提交；真正兜底的是 localStorage
+onUnload(finalize)
+
+onBeforeUnmount(finalize)
+
+// 表单变化 → 标记 dirty → 600ms 后写 IDB
+watch([title, content, category, tagsText, published], () => {
+	if (hydrating || !loaded.value || disposed) return
+	markDirty()
+})
+
+function markDirty() {
+	editVersion += 1
+	dirty.value = true
+	status.value = 'unsaved'
+	scheduleSave()
+}
+
+function scheduleSave() {
+	if (saveTimer) clearTimeout(saveTimer)
+	saveTimer = setTimeout(() => {
+		flushSave()
+	}, SAVE_DELAY)
+}
+
+function buildSnapshot() {
+	return {
+		id: currentId.value,
+		title: title.value,
+		content: content.value,
+		category: category.value,
+		tags: parseTags(tagsText.value),
+		// IDB 不能克隆 Vue 响应式 Proxy，保存/草稿前转成普通数组
+		attachments: attachments.value.map(item => ({ ...item })),
+		published: published.value,
+		author: currentAuthor,
+		ownerId: currentOwnerId,
+		color: currentColor,
+		createdAt: currentCreatedAt,
+		// 内容快照时间：恢复对账时用它判断草稿和 IDB 谁更新
+		updatedAt: Date.now()
+	}
+}
+
+async function flushSave() {
+	if (saveTimer) {
+		clearTimeout(saveTimer)
+		saveTimer = null
+	}
+
+	if (!loaded.value || disposed || !dirty.value) return
+
+	const version = editVersion
+	const token = ++saveToken
+	const snapshot = buildSnapshot()
+
+	// 没有文字也没有附件才不建条目；保留 dirty，等用户继续输入
+	if (
+		!snapshot.title.trim() &&
+		!snapshot.content.trim() &&
+		(!Array.isArray(snapshot.attachments) || snapshot.attachments.length === 0)
+	) {
+		return
+	}
+
+	status.value = 'saving'
+
+	try {
+		const saved = await saveNote(snapshot)
+		if (disposed) return
+		if (!saved) {
+			status.value = 'unsaved'
+			return
+		}
+
+		// 有更新的 flush 在排队时，让更新的那次负责更新 UI
+		if (token !== saveToken) return
+
+		currentId.value = saved.id
+		baseRevision.value = saved.revision
+		lastSavedAt.value = saved.savedAt || saved.updatedAt
+		currentColor = saved.color
+		currentCreatedAt = saved.createdAt
+
+		if (version === editVersion) {
+			dirty.value = false
+			status.value = 'saved'
+		} else {
+			// 保存期间又输入了，继续等下一轮防抖
+			status.value = 'unsaved'
+			scheduleSave()
+		}
+
+		syncEditorUrl(saved.id)
+	} catch (error) {
+		console.warn('[editor] 保存失败', error)
+		if (token !== saveToken) return
+
+		status.value = 'error'
+		if (retryTimer) clearTimeout(retryTimer)
+		retryTimer = setTimeout(() => {
+			if (!disposed && dirty.value) flushSave()
+		}, 2000)
+	}
+}
+
+async function importFile() {
+	if (!loaded.value || importing.value) return
+
+	importing.value = true
+
+	try {
+		const file = await pickFile()
+		if (!file) return
+
+		const existingTotal = attachments.value.reduce(
+			(sum, item) => sum + (Number(item.size) || 0),
+			0
+		)
+		const checked = validateFile(file, existingTotal)
+
+		if (!checked.ok) {
+			uni.showToast({ title: checked.error, icon: 'none' })
+			return
+		}
+
+		if (checked.kind === 'markdown') {
+			const text = await readFileAsText(file)
+
+			if (!text.trim()) {
+				uni.showToast({ title: 'Markdown 文件是空的', icon: 'none' })
+				return
+			}
+
+			if (!title.value.trim()) {
+				title.value = file.name.replace(/\.md$/i, '')
+			}
+
+			content.value = [content.value.trimEnd(), text.trim()]
+				.filter(Boolean)
+				.join('\n\n')
+		} else {
+			const dataUrl = await readFileAsDataURL(file)
+
+			attachments.value = [
+				...attachments.value,
+				{
+					id: createAttachmentId(),
+					name: file.name,
+					type: file.type || '',
+					size: file.size,
+					kind: checked.kind,
+					dataUrl
+				}
+			]
+		}
+
+		// 附件不在 watch 数组里，手动标脏；随后立刻落库，避免关闭时草稿过大
+		markDirty()
+		await flushSave()
+		uni.showToast({ title: file.name + ' 已导入', icon: 'none' })
+	} catch (error) {
+		console.warn('[editor] 文件导入失败', error)
+		uni.showToast({ title: error?.message || '文件导入失败', icon: 'none' })
+	} finally {
+		importing.value = false
+	}
+}
+
+function removeAttachment(id) {
+	attachments.value = attachments.value.filter(file => file.id !== id)
+	markDirty()
+	flushSave()
+}
+
+function saveNow() {
+	if (!loaded.value) return
+
+	if (!title.value.trim() && !content.value.trim() && !attachments.value.length) {
+		uni.showToast({ title: '先写点什么或导入文件再保存', icon: 'none' })
+		return
+	}
+
+	if (!dirty.value) {
+		uni.showToast({ title: '内容已保存', icon: 'none' })
+		return
+	}
+
+	flushSave()
+}
+
+/**
+ * 同步写 localStorage 草稿。
+ * 只在页面要离开时调用；IDB 是异步的，关闭钩子里等不到它完成。
+ */
+function persistDraft() {
+	if (!loaded.value || !dirty.value || !currentId.value) return
+
+	writeDraft({
+		id: currentId.value,
+		title: title.value,
+		content: content.value,
+		category: category.value,
+		tags: parseTags(tagsText.value),
+		// IDB 不能克隆 Vue 响应式 Proxy，保存/草稿前转成普通数组
+		attachments: attachments.value.map(item => ({ ...item })),
+		published: published.value,
+		author: currentAuthor,
+		ownerId: currentOwnerId,
+		color: currentColor,
+		createdAt: currentCreatedAt,
+		updatedAt: Date.now(),
+		baseRevision: baseRevision.value,
+		dirty: true
+	})
+}
+
+function bindDomEvents() {
+	if (domBound || typeof window === 'undefined') return
+	domBound = true
+
+	window.addEventListener('pagehide', handlePageHide)
+	window.addEventListener('beforeunload', handlePageHide)
+
+	if (typeof document !== 'undefined') {
+		document.addEventListener('visibilitychange', handleVisibilityChange)
+	}
+}
+
+function unbindDomEvents() {
+	if (!domBound || typeof window === 'undefined') return
+	domBound = false
+
+	window.removeEventListener('pagehide', handlePageHide)
+	window.removeEventListener('beforeunload', handlePageHide)
+
+	if (typeof document !== 'undefined') {
+		document.removeEventListener('visibilitychange', handleVisibilityChange)
+	}
+}
+
+function handlePageHide() {
+	persistDraft()
+	flushSave()
+}
+
+function handleVisibilityChange() {
+	if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+		persistDraft()
+		flushSave()
+	}
+}
+
+function startTicker() {
+	if (tickTimer) clearInterval(tickTimer)
+	tickTimer = setInterval(() => {
+		now.value = Date.now()
+	}, 1000)
+}
+
+function finalize() {
+	if (finalized) return
+	finalized = true
+
+	// 先写草稿并启动保存，再把 disposed 置 true；
+	// 已经发出的 IDB 事务仍会完成，只是不再更新已卸载页面的 UI。
+	persistDraft()
+	flushSave()
+	unbindDomEvents()
+
+	if (saveTimer) clearTimeout(saveTimer)
+	if (retryTimer) clearTimeout(retryTimer)
+	if (tickTimer) clearInterval(tickTimer)
+
+	saveTimer = null
+	retryTimer = null
+	tickTimer = null
+	disposed = true
+}
+
+/**
+ * 把 id 补进地址栏。
+ * 兼容 HBuilderX H5 的 hash 路由（#/pages/editor/editor?id=...）和 history 路由。
+ */
+function denyEdit() {
+	if (denied) return
+	denied = true
+
+	uni.showToast({ title: '这是别人的笔记，只能查看', icon: 'none' })
+
+	setTimeout(() => {
+		const url = '/pages/detail/detail?id=' + encodeURIComponent(currentId.value)
+
+		try {
+			if (typeof uni !== 'undefined' && typeof uni.redirectTo === 'function') {
+				uni.redirectTo({ url })
+				return
+			}
+		} catch (error) {
+			// 继续走 navigateBack
+		}
+
+		if (typeof uni !== 'undefined' && typeof uni.navigateBack === 'function') {
+			uni.navigateBack()
+		}
+	}, 500)
+}
+
+function safeDecode(value) {
+	try {
+		return decodeURIComponent(value)
+	} catch (error) {
+		return value
+	}
+}
+
+function syncEditorUrl(id) {
+	if (!id || typeof window === 'undefined') return
+
+	try {
+		const href = window.location.href
+		const hashIndex = href.indexOf('#')
+
+		if (hashIndex >= 0) {
+			const before = href.slice(0, hashIndex)
+			const hash = href.slice(hashIndex + 1)
+			const [path, query = ''] = hash.split('?')
+			const params = new URLSearchParams(query)
+
+			if (params.get('id') === id && !params.has('new')) return
+
+			params.set('id', id)
+			params.delete('new')
+			window.history.replaceState(window.history.state, '', `${before}#${path}?${params.toString()}`)
+			return
+		}
+
+		const url = new URL(href)
+		if (url.searchParams.get('id') === id && !url.searchParams.has('new')) return
+
+		url.searchParams.set('id', id)
+		url.searchParams.delete('new')
+		window.history.replaceState(window.history.state, '', url.toString())
+	} catch (error) {
+		console.warn('[editor] 更新地址栏失败', error)
+	}
 }
 </script>
 
@@ -291,6 +838,111 @@ function save() {
 	color: var(--faint);
 	font-size: 10px;
 	line-height: 1.7;
+}
+
+.save-warning {
+	display: block;
+	margin-top: 10px;
+	color: var(--clay);
+	font-size: 10px;
+	line-height: 1.6;
+}
+
+.save-recovered {
+	display: block;
+	margin-top: 10px;
+	color: var(--blue);
+	font-size: 10px;
+	line-height: 1.6;
+}
+
+/* 附件 */
+.attach-add {
+	color: var(--blue);
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.attach-hint {
+	display: block;
+	margin-top: 8px;
+	color: var(--faint);
+	font-size: 10px;
+	line-height: 1.7;
+}
+
+.attach-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 14px;
+}
+
+.attach-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	cursor: pointer;
+	transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.attach-thumb {
+	width: 44px;
+	height: 44px;
+	flex-shrink: 0;
+	border-radius: var(--r-sm);
+}
+
+.attach-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	flex-shrink: 0;
+	background: var(--blue-wash);
+	border-radius: var(--r-sm);
+	color: var(--blue);
+	font-family: var(--font-mono);
+	font-size: 9px;
+}
+
+.attach-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	flex: 1;
+	min-width: 0;
+}
+
+.attach-name {
+	overflow: hidden;
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.attach-meta {
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 9px;
+}
+
+.attach-remove {
+	flex-shrink: 0;
+	color: var(--clay);
+	font-size: 10px;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.attach-item:hover {
+		background: var(--hover);
+		border-color: var(--line-strong);
+	}
 }
 
 @media (min-width: 900px) {

@@ -36,13 +36,13 @@
 
 			<!-- 公开笔记 -->
 			<view class="feed">
-				<view class="post" v-for="(note, index) in sharedNotes" :key="note._id" @click="detail(note._id)">
+				<view class="post" v-for="(note, index) in sharedNotes" :key="note.id" @click="detail(note.id)">
 					<view class="post-head">
 						<view class="avatar">{{ note.author.slice(0, 1) }}</view>
 
 						<view class="author">
 							<text class="author-name">{{ note.author }}</text>
-							<text class="author-meta">{{ note.category }} · {{ note.updatedAt }}</text>
+							<text class="author-meta">{{ note.category }} · {{ formatUpdatedAt(note.updatedAt) }}</text>
 						</view>
 
 						<text class="follow" @click.stop="tip('关注')">＋ 关注</text>
@@ -58,7 +58,7 @@
 					<view class="post-foot">
 						<view class="post-actions">
 							<text class="post-action" @click.stop="tip('点赞')">
-								♡ {{ note._id === 'n1' ? '128' : '86' }}
+								♡ {{ note.id === 'n1' ? '128' : '86' }}
 							</text>
 							<text class="post-action" @click.stop="tip('分享')">↗ 分享</text>
 							<text class="post-action" @click.stop="tip('收藏')">＋ 收藏</text>
@@ -74,22 +74,28 @@
 
 <script setup>
 import { computed } from 'vue'
-import { notes } from '../../src/data/demo.js'
+import { onShow } from '@dcloudio/uni-app'
+import { notes, ensureNotesLoaded, openNewNote } from '../../src/core/notesStore.js'
+import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
-const sharedNotes = computed(() => notes.filter(note => note.shared))
+onShow(() => {
+	ensureNotesLoaded()
+})
+
+const sharedNotes = computed(() => notes.filter(note => note.published))
 
 function pad(value) {
 	return value < 10 ? '0' + value : String(value)
 }
 
 function detail(id) {
-	uni.navigateTo({ url: '/pages/detail/detail?id=' + id })
+	uni.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) })
 }
 
 function create() {
-	uni.navigateTo({ url: '/pages/editor/editor' })
+	openNewNote()
 }
 
 function tip(name) {

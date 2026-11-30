@@ -13,21 +13,58 @@
 			<!-- 资料卡 -->
 			<view class="profile">
 				<view class="profile-main">
-					<view class="avatar">知</view>
+					<view class="avatar">{{ avatarText }}</view>
 
 					<view class="profile-copy">
-						<text class="profile-name">知序用户</text>
-						<text class="profile-hint">记录生活，也记录成长</text>
-						<text class="profile-id">ID · ZHIXU-0001</text>
+						<text class="profile-name">{{ profileName }}</text>
+						<text class="profile-hint">{{ profileHint }}</text>
+						<text class="profile-id">{{ profileId }}</text>
 					</view>
 
-					<text class="profile-edit" @click="tip('个人资料')">编辑资料</text>
+					<text class="profile-edit" @click="openAccount">{{ profileAction }}</text>
 				</view>
 
 				<view class="stats">
 					<view class="stat" v-for="item in stats" :key="item.label">
 						<text class="stat-value">{{ item.value }}</text>
 						<text class="stat-label">{{ item.label }}</text>
+					</view>
+				</view>
+			</view>
+
+			<!-- 账号 -->
+			<view class="group">
+				<text class="eyebrow group-title">Account</text>
+
+				<view class="group-card">
+					<view class="row" @click="openAccount">
+						<text class="row-index">A1</text>
+
+						<view class="row-copy">
+							<text class="row-title">{{ user.loggedIn ? '账号资料' : '登录 / 注册' }}</text>
+							<text class="row-desc">
+								{{
+									user.loggedIn
+										? user.account || '未填写账号'
+										: '登录后显示昵称与本机身份'
+								}}
+							</text>
+						</view>
+
+						<text class="row-action">{{ user.loggedIn ? '编辑' : '登录' }}</text>
+						<text class="row-arrow">→</text>
+					</view>
+
+					<view v-if="user.loggedIn" class="row" @click="confirmLogout">
+						<text class="row-index">A2</text>
+
+						<view class="row-copy">
+							<text class="row-title">退出登录</text>
+							<text class="row-desc">只清除本机身份，不删除笔记</text>
+						</view>
+
+						<text class="row-action">退出</text>
+						<text class="row-arrow">→</text>
 					</view>
 				</view>
 			</view>
@@ -77,30 +114,70 @@
 
 <script setup>
 import { computed } from 'vue'
-import { notes } from '../../src/data/demo.js'
+import { onShow } from '@dcloudio/uni-app'
+import { notes, ensureNotesLoaded } from '../../src/core/notesStore.js'
+import { user, ensureUserLoaded, logout } from '../../src/core/userStore.js'
+import { canEditNote } from '../../src/core/permissions.js'
 import { isDark } from '../../src/theme.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+
+onShow(() => {
+	ensureNotesLoaded()
+	ensureUserLoaded()
+})
 
 function pad(value) {
 	return value < 10 ? '0' + value : String(value)
 }
 
+// 「我的笔记」只统计当前身份有编辑权的笔记，不含演示里别人的笔记
+const myNotes = computed(() => notes.filter(canEditNote))
+
 const stats = computed(() => [
-	{ label: '我的笔记', value: pad(notes.length) },
-	{ label: '已分享', value: pad(notes.filter(note => note.shared).length) },
+	{ label: '我的笔记', value: pad(myNotes.value.length) },
+	{ label: '已分享', value: pad(myNotes.value.filter(note => note.published).length) },
 	{ label: '收藏', value: '—' }
 ])
 
-const contentRows = [
-	{ index: '01', title: '我的收藏', desc: '稍后阅读与喜欢的笔记', action: '—' },
-	{ index: '02', title: '分享管理', desc: '管理已经公开的笔记', action: '2 篇' },
-	{ index: '03', title: '导出到本地', desc: 'Markdown / PDF（预留）', action: '预留' }
-]
+const profileName = computed(() => (user.loggedIn ? user.name : '未登录'))
+const avatarText = computed(() => (user.loggedIn ? user.name.slice(0, 1) : '未'))
+const profileHint = computed(() =>
+	user.loggedIn ? '记录生活，也记录成长' : '登录后管理你的个人资料'
+)
+const profileId = computed(() => (user.loggedIn ? `ID · ${user.id}` : 'LOCAL · 未登录'))
+const profileAction = computed(() => (user.loggedIn ? '编辑资料' : '登录'))
+
+const contentRows = computed(() => {
+	const sharedCount = myNotes.value.filter(note => note.published).length
+
+	return [
+		{ index: '01', title: '我的收藏', desc: '稍后阅读与喜欢的笔记', action: '—' },
+		{ index: '02', title: '分享管理', desc: '管理已经公开的笔记', action: `${pad(sharedCount)} 篇` },
+		{ index: '03', title: '导出到本地', desc: 'Markdown / PDF（预留）', action: '预留' }
+	]
+})
 
 const systemRows = [
 	{ index: '04', title: '设置与帮助', desc: '外观、通知与使用说明', action: '' },
 	{ index: '05', title: '关于知序', desc: '版本信息与项目说明', action: 'v0.1' }
 ]
+
+function openAccount() {
+	uni.navigateTo({ url: '/pages/login/login' })
+}
+
+function confirmLogout() {
+	uni.showModal({
+		title: '退出登录',
+		content: '退出后只清除本机身份，不会删除你的笔记。',
+		success(result) {
+			if (!result.confirm) return
+
+			logout()
+			uni.showToast({ title: '已退出', icon: 'none' })
+		}
+	})
+}
 
 function tip(name) {
 	uni.showToast({ title: name + '功能待接入', icon: 'none' })

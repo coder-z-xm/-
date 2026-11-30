@@ -5,6 +5,103 @@
 
 ---
 
+## 2026-11-30 14:56 ｜ 首页中部填入知识树功能叙述
+
+- **修改内容概括**：把首页中部书页螺旋面板原本留空的 `.spiral-content` 填入「知识树」特色叙述：像 XMind 一样把笔记、标签或卡片当作知识块，拖到知识树上归位、连枝，长成可重排的知识地图。只放文案，不做拖拽功能。
+- **涉及文件**：`pages/index/index.vue`、`指令集/stage.md`、`指令集/problem.md`、`指令集/log.md`
+- **代码部分**：
+  - `.spiral-content` 内新增 `.section-title-wrap`（eyebrow + 标题）和 `.hero-desc` 叙述段；复用现有 class，没有新增 CSS、没有改布局。
+  - 更新中部相关注释与 `stage.md` / `problem.md` 中「文案待补充」的旧状态。
+- **思路 / 决策**：
+  - 用户明确「功能不着急做，只放内容」，因此只写叙事，不引入拖拽、树结构或数据模型。
+  - 文案用「未来在知序里」的将来时，表明是规划中的特色，避免让演示观众误以为已经可用。
+  - 复用 `.eyebrow` / `.section-title` / `.hero-desc`，不改动原有螺旋背景和响应式布局。
+- **验证**：SFC 模板 / script 编译通过；未做拖拽功能，未改 CSS。
+- **未做 / 边界**：知识块拖拽、知识树数据结构、节点连线均未实现；文案较长，移动端由 `.spiral-content` 自适应撑高。
+
+---
+
+## 2026-11-30 14:53 ｜ 本地文件导入：仅 PDF / MD / PNG / JPG
+
+- **修改内容概括**：编辑器新增「导入文件」，只放行 PDF / Markdown(.md) / PNG / JPG(.jpeg)。Markdown 读成正文追加；图片和 PDF 以 data URL 存为笔记附件，编辑页显示缩略图/文件卡，详情页可打开。其他格式直接拒绝。全程只存本机，不接云存储。
+- **涉及文件**：`src/core/fileImport.js`（新增）、`src/core/notesStore.js`、`pages/editor/editor.vue`、`pages/detail/detail.vue`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`AI_details/AI_LOG.md`
+- **代码部分**：
+  - `fileImport.js`：扩展名白名单 `pdf / md / png / jpg / jpeg`；`pickFile` 用 H5 隐藏 file input；`readFileAsText` / `readFileAsDataURL`；单文件 2MB、附件合计 4MB、MD 正文 512KB；`openAttachment` 图片走 `uni.previewImage`，PDF 把 data URL 转 blob URL 再新窗口打开。
+  - `notesStore`：笔记模型增加 `attachments`；normalize / seed / commit / 草稿恢复都带上；空笔记判断把「只有附件」也算有效内容；保存前把 Vue 响应式附件数组克隆成普通对象，避免 IDB `DataCloneError`。
+  - `editor.vue`：新增附件区与导入按钮；导入后 `markDirty` + 立刻 `flushSave`；附件不参与文字 watch，手动标脏；快照和 localStorage 草稿都带附件。
+  - `detail.vue`：正文下方渲染附件列表，图片显示缩略图，PDF 显示 PDF 文件卡，点击打开。
+- **思路 / 决策**：
+  - 用扩展名白名单做格式限制，避免把任意文件塞进笔记；MIME 只作辅助展示，不单独作为准入依据。
+  - Markdown 是文本，直接合并到正文；图片/PDF 是二进制，放 `attachments`，不混进正文里。
+  - 文件以 data URL 存本机 IDB，不接云存储；限制大小是为了给 localStorage 关闭草稿留配额。大文件可能写不进草稿，但会先落 IDB。
+  - PDF 打开用 blob URL：Chrome 会拦截顶层 `data:` 导航。
+- **验证**：Node 验证扩展名白名单、大小上限、总大小、格式化；Chrome E2E 用真实文件选择验证 MD 导入正文、PNG 附件、TXT 被拒、PDF 附件、刷新后正文/附件保留、详情页附件展示；权限、登录、分类、持久化回归全部通过。
+- **未做 / 边界**：没有云存储上传、病毒扫描、PDF 正文解析、图片压缩；只支持 H5 文件选择；扩展名校验可以被改名文件绕过；大附件在关闭瞬间的 localStorage 草稿可能写不下。
+
+---
+
+## 2026-11-30 14:43 ｜ 修复编辑权限：别人的笔记只读
+
+- **修改内容概括**：给笔记加 `ownerId` 归属标记：演示数据 n1 / n2 标记为 `demo-other`，只读；n3 和本机新建笔记为 `local`，可编辑。详情页对别人笔记隐藏「编辑」，不再渲染「只读 · 作者」按钮，只保留分享 / AI；直接打开别人的编辑 URL 会被挡回详情页；数据层 `saveNote` 与草稿恢复也加权限校验，防止绕过 UI 直接改。昵称只做展示，不作为授权依据，避免登录成同名作者就能篡改。
+- **涉及文件**：`src/core/permissions.js`（新增）、`src/core/notesStore.js`、`pages/editor/editor.vue`、`pages/detail/detail.vue`、`pages/mine/mine.vue`、`指令集/log.md`、`指令集/problem.md`、`AI_details/AI_LOG.md`
+- **代码部分**：
+  - `permissions.js`：`canEditNote(note)` 只认 `ownerId === 'local'`；`demo-other` 始终只读；旧数据没有 `ownerId` 时只认作者「我」。
+  - `notesStore`：`normalizeNote` / `buildSeedNotes` 补 `ownerId`；`saveNote` 在写库前检查已有笔记的编辑权，并禁止通过快照改写已有笔记的 `ownerId` / `author`；`recoverOne` 对无权限笔记不恢复草稿，也不凭空创建 `demo-other`。
+  - `editor.vue`：`onLoad` 用 `canEditNote` 拦截别人的笔记（含 `id + new=1`），`onShow` 重新校验；新笔记作者取当前登录昵称或「我」，`ownerId` 固定 `local`；快照和草稿带 `ownerId`。
+  - `detail.vue`：`canEdit` 控制页头「编辑」与底部「编辑」；无权限时二者都不渲染，只保留分享 / AI；`edit()` 再次校验。
+  - `mine.vue`：「我的笔记 / 已分享」只统计有编辑权的本地笔记。
+- **思路 / 决策**：
+  - 用 `ownerId` 而不是昵称授权：昵称可以随便填，任何人都能登录成「林间笔记」；只有本机创建的 `local` 笔记才可编辑，演示里的别人笔记始终只读。
+  - 不只改按钮：详情页 UI、编辑页入口、`saveNote` 数据层、草稿恢复四处都拦，避免通过直接调函数或改 URL 绕过。
+  - 不改现有 CSS；只读提示复用 `.toolbar-item` 等现有 class。
+- **验证**：SFC 编译通过；Node + `fake-indexeddb` 验证访客改 n1 被拒、本机笔记可编辑、登录同名作者仍不能改 n1；Chrome E2E 验证访客看 n1 无编辑 / 只读按钮、n3 可编辑、直接打开 n1 编辑 URL 被拦、访客「我的笔记」= 01、登录同名后仍只读且仍为 01；原有登录、分类、持久化 E2E 回归通过。
+- **边界**：这是前端交互与数据层校验，不是安全边界；开发者工具、直接改 IndexedDB / localStorage 仍可绕过。真正权限需 uni-id / 云函数。登录仍是本地身份，不是真实账号。
+
+---
+
+## 2026-11-30 11:28 ｜ 分类自由填写 + 本地登录页 + 我的页账号入口
+
+- **修改内容概括**：编辑器「分类」从下拉选项改为用户自由输入；新增本地身份登录页与账号接口；「我的」页去掉默认「知序用户 / ZHIXU-0001」，未登录显示登录入口，登录后显示昵称 / 账号 / 本地 ID，并支持退出登录。按用户要求，**没有改动「我的」页现有 `<style>`**，只复用现有 class 改模板与逻辑。
+- **涉及文件**：`pages/editor/editor.vue`、`pages/notes/notes.vue`、`pages/index/index.vue`、`pages/mine/mine.vue`、新增 `pages/login/login.vue`、新增 `src/core/userStore.js`、`pages.json`、`指令集/log.md`、`指令集/problem.md`、`AI_details/AI_LOG.md`
+- **代码部分**：
+  - 编辑器：删除 `categoryOptions` / `picker` / `pickCategory`，改为 `<input v-model="category">`；新笔记分类默认空，保存时为空则落 `未分类`。
+  - 分类动态化：笔记页筛选栏、首页右侧分类索引都从 `notesStore` 的实际分类合并默认分类，用户新填的分类会自动出现。
+  - `src/core/userStore.js`：`user` 响应式状态 + `ensureUserLoaded` / `login` / `logout`；localStorage `zhixu:user:v1` 只存昵称、账号、本地 ID、登录时间，不存密码。
+  - `pages/login/login.vue`：昵称 + 可选账号、本地身份说明、登录 / 保存资料、退出登录；页头返回。
+  - `pages/mine/mine.vue`：未登录显示「未登录 / 登录」；登录后显示昵称首字头像、`ID · ZHIXU-XXXXXX`、账号资料行、退出登录行；分享管理数量改为按本地已发布笔记计算。
+  - `pages.json`：新增 `pages/login/login` 路由（仅追加，不改现有页面与 tabBar）。
+- **思路 / 决策**：
+  - 分类是用户内容的一部分，不该被固定枚举限制；筛选栏动态合并，避免自由分类只能出现在「全部」里。
+  - 本轮没有真实账号后端，登录页做成「本地身份」接口：页面只依赖 `user / login / logout`，后续接 uni-id 或云函数时替换实现即可。
+  - 用户明确要求不改现有 CSS：`mine.vue` 的 `<style>` 完全未动，新页面自带 scoped 样式；所有新分组复用 `.group` / `.group-card` / `.row`。
+  - 退出登录只清本地身份，不删除笔记；清站点数据会同时丢失身份与笔记，登录页已写明「未接云端」。
+- **验证**：`pages.json` JSON 解析通过；8 个 SFC 模板 / `<script setup>` 编译通过；Node 测试 `userStore` 登录、持久化、重载、退出、空昵称拒绝；Chrome E2E 验证分类空值落 `未分类`、输入「项目复盘」保存成功、我的页未登录 / 登录 / 退出三态与账号显示。
+- **未做 / 边界**：没有真实密码校验、云端账号、头像上传、找回密码；本地身份与笔记一样只存本机；阶段清单未改（本轮只有 `UP`，未执行 `PUSH`）。
+
+---
+
+## 2026-11-30 10:58 ｜ 笔记本地优先持久化：IDB 主库 + localStorage 草稿
+
+- **修改内容概括**：把编辑页从「保存只弹提示」改为本地优先持久化：IndexedDB 存笔记、内存维护副本、localStorage 存关闭时的紧急草稿；列表 / 首页 / 详情 / 共享 / 我的统一读取同一份响应式数据；新增保存状态、草稿恢复、新笔记 URL 带 id、清站点数据提示。崩溃 / 强杀明确不兜底，正常关闭与刷新不丢。
+- **涉及文件**：`App.vue`、`components/app-header/app-header.vue`、`pages/editor/editor.vue`、`pages/notes/notes.vue`、`pages/detail/detail.vue`、`pages/index/index.vue`、`pages/share/share.vue`、`pages/mine/mine.vue`、新增 `src/core/idb.js`、`src/core/notesStore.js`、`src/core/draft.js`、`src/core/format.js`、`src/core/sync.js`
+- **代码部分**：
+  - `src/core/idb.js`：`zhixu-notes` 库、`notes` / `meta` store；`putNote` 在 readwrite 事务内读当前记录并 `revision + 1`；IDB 不可用时降级 localStorage 整表。
+  - `src/core/notesStore.js`：`reactive(notes)` 内存副本；首次运行播种 demo 数据；`saveNote` 用 Promise 链串行化；启动扫描草稿并按 `updatedAt` / `baseRevision` 对账恢复；云端 `syncAdapter.push` 仅保留调用点。
+  - `src/core/draft.js`：按笔记 id 分键写草稿，避免多标签不同笔记互相覆盖；超过 12 条淘汰最旧；配额满时清理后重试。
+  - `editor.vue`：600ms 防抖写 IDB；blur / `visibilitychange(hidden)` / `pagehide` / `beforeunload` / `onHide` / `onUnload` / 组件卸载时写同步草稿并 flush；右上角状态「保存中… / 已保存 X 秒前 / 未保存 / 保存失败，重试中 / 仅存本机」；正文取消 5000 字上限；URL id 解码加容错。
+  - 恢复提示同时落到笔记页 / 编辑页，可点击关闭；`idb.js` 单次写失败不再静默切空 localStorage，避免已有笔记看似消失。
+  - 页面：`_id` / `shared` / 展示用 `updatedAt` 统一为 `id` / `published` / epoch ms；`formatUpdatedAt` 负责展示；新建笔记统一走 `openNewNote()` 并把 id 写入 URL。
+- **思路 / 决策**：
+  - IDB 作主库是因为容量与异步写入；localStorage 只作关闭钩子的同步兜底，因为 `pagehide` 里等不到 IDB 事务。
+  - 崩溃 / 任务管理器强杀不承诺恢复；正常关闭用 `pagehide` 同步草稿兜底，运行中最多丢最后 600ms 防抖窗口。
+  - `updatedAt` 存「内容快照时间」，另存 `savedAt` 作为事务完成时间：否则关闭时旧快照的提交完成得更晚，会把更新的草稿误判为旧内容。
+  - 多标签按约定「最后保存者赢」，不做冲突合并；草稿按笔记 id 分键，减少不同笔记互相覆盖。
+  - 清空站点数据无法被纯前端识别；保留 `zhixu:installed:v1` 标记，IDB 为空但标记还在时提示「没有找到本地笔记」，不静默重新播种。
+- **验证**：`@vue/compiler-sfc` 编译 7 个 SFC 通过；Node + `fake-indexeddb` 验证播种、revision 递增、并发写、晚提交 vs 新草稿恢复；Chrome 端到端验证自动保存、刷新恢复、`pagehide` 草稿、无 id 新笔记刷新、1.2 万字保存（约 630ms）、关闭重开、清 IDB 保留标记时的提示。
+- **未做 / 边界**：未改 `manifest.json`、`pages.json`、`uniCloud-alipay` schema；未上传部署；未接云端；未处理断电 / 强杀 / 站点数据全清 / 多标签冲突。
+
+---
+
 ## 2026-11-29 20:43 ｜ 书页界限改为渐变过渡（撤销模糊）
 
 - **修改内容概括**：用户指出上一版「太糊了」，本意是「界限不要那么清晰」，并按 `几何参考.png` 的做法处理。于是撤销 `blur` 与裁切遮罩、去掉书页描边，改用 JetBrains 连续色阶，让相邻书页靠同族颜色渐变衔接，而不是靠描边或模糊分界。

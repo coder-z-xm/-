@@ -24,6 +24,7 @@
 			</view>
 
 			<view class="actions">
+				<text v-if="status" class="save-status">{{ status }}</text>
 				<text class="theme-toggle" @click="toggleTheme">{{ isDark ? '☀' : '☾' }}</text>
 				<text v-if="back" class="back" @click="goBack">← 返回</text>
 				<text v-if="action" class="action" @click="emit('action')">{{ action }}</text>
@@ -48,6 +49,11 @@ defineProps({
 	back: {
 		type: Boolean,
 		default: false
+	},
+	// 编辑器用：右上角显示「保存中… / 已保存 3 秒前」
+	status: {
+		type: String,
+		default: ''
 	}
 })
 
@@ -184,6 +190,15 @@ function goBack() {
 	margin-left: auto;
 }
 
+.save-status {
+	flex-shrink: 0;
+	color: var(--muted);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.04em;
+	white-space: nowrap;
+}
+
 .action {
 	padding: 9px 14px;
 	border: 1px solid var(--line-strong);
@@ -261,6 +276,12 @@ function goBack() {
 
 	.brand-sub {
 		display: none;
+	}
+
+	.save-status {
+		max-width: 96px;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 }
 </style>

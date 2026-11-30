@@ -36,6 +36,12 @@
 			"style": {
 				"navigationBarTitleText": "编辑笔记"
 			}
+		},
+		{
+			"path": "pages/login/login",
+			"style": {
+				"navigationBarTitleText": "登录"
+			}
 		}
 	],
 	"globalStyle": {
