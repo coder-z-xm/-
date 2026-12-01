@@ -1,5 +1,5 @@
 <template>
-	<view class="page page-home" :class="{ 'theme-dark': isDark }">
+	<view class="page page-home" :class="[{ 'theme-dark': isDark }, paletteClass]">
 		<app-header active="home" action="新建笔记" @action="create" />
 
 		<view class="hero-band">
@@ -86,12 +86,12 @@
 				</view>
 			</view>
 
-			<!-- 知识实验室 -->
+			<!-- 功能一览 -->
 			<view class="section">
 				<view class="section-head">
 					<view class="section-title-wrap">
-						<text class="eyebrow">Knowledge Lab</text>
-						<text class="section-title">知识实验室</text>
+						<text class="eyebrow">Feature Index</text>
+						<text class="section-title">功能一览</text>
 					</view>
 				</view>
 
@@ -114,6 +114,93 @@
 						<text class="lab-title">交互卡片</text>
 						<text class="lab-desc">改一改振幅和频率，公式、曲线和周期会一起变化。</text>
 						<text class="lab-link">打开卡片 →</text>
+					</view>
+
+					<view class="lab-card" @click="goTree">
+						<view class="lab-card-top">
+							<text class="lab-index">03</text>
+							<text class="lab-arrow">↗</text>
+						</view>
+						<text class="lab-title">知识树</text>
+						<text class="lab-desc">把笔记当作知识块，拖到树枝上归位、分叉与重排。</text>
+						<text class="lab-link">打开知识树 →</text>
+					</view>
+
+					<view class="lab-card lab-card-palette" @click="goMine">
+						<view class="lab-card-top">
+							<text class="lab-index">04</text>
+							<text class="lab-arrow">✦</text>
+						</view>
+						<text class="lab-title">知识换肤</text>
+						<text class="lab-desc">自动每 10 秒轮播四套配色，也可以手动指定一套。</text>
+
+						<view class="lab-palettes">
+							<view
+								class="lab-palette"
+								:class="{ 'is-active': paletteMode === 'auto' }"
+								@click.stop="choosePalette('auto')"
+							>
+								<text class="lab-palette-name">自动</text>
+							</view>
+
+							<view
+								v-for="item in paletteOptions"
+								:key="item.id"
+								class="lab-palette"
+								:class="{
+									'is-active': paletteMode === item.id,
+									'is-current': paletteMode === 'auto' && paletteInfo.id === item.id
+								}"
+								@click.stop="choosePalette(item.id)"
+							>
+								<text class="lab-palette-dot" :style="{ background: item.dot }"></text>
+								<text class="lab-palette-name">{{ item.name }}</text>
+							</view>
+						</view>
+
+						<text class="lab-link">
+							{{ paletteMode === 'auto' ? '自动轮播' : '手动' }} · {{ paletteInfo.name }} →
+						</text>
+					</view>
+
+					<view class="lab-card" @click="create">
+						<view class="lab-card-top">
+							<text class="lab-index">05</text>
+							<text class="lab-arrow">↗</text>
+						</view>
+						<text class="lab-title">本地文件导入</text>
+						<text class="lab-desc">PDF / MD / PNG / JPG 导入；MD 并入正文，图片与 PDF 存为本机附件。</text>
+						<text class="lab-link">新建并导入 →</text>
+					</view>
+
+					<view class="lab-card" @click="goLogin">
+						<view class="lab-card-top">
+							<text class="lab-index">06</text>
+							<text class="lab-arrow">↗</text>
+						</view>
+						<text class="lab-title">本地身份与权限</text>
+						<text class="lab-desc">本机登录身份；演示里的别人笔记只读，只有作者可编辑。</text>
+						<text class="lab-link">打开登录 →</text>
+					</view>
+
+					<view class="lab-card" @click="goShare">
+						<view class="lab-card-top">
+							<text class="lab-index">07</text>
+							<text class="lab-arrow">↗</text>
+						</view>
+						<text class="lab-title">点赞 · 收藏 · 关注</text>
+						<text class="lab-desc">共享广场的赞、收藏、关注在本机生效，收藏可回「我的收藏」。</text>
+						<text class="lab-link">去共享广场 →</text>
+					</view>
+
+					<view class="lab-card" @click="goNotes">
+						<view class="lab-card-top">
+							<text class="lab-index">08</text>
+							<text class="lab-arrow">↗</text>
+						</view>
+						<text class="lab-title">本地优先存储</text>
+						<text class="lab-desc">IndexedDB 主库 + 关闭草稿；刷新、重开浏览器可恢复，暂不跨设备。</text>
+						<text class="lab-link">打开笔记仓库 →</text>
 					</view>
 				</view>
 			</view>
@@ -218,6 +305,13 @@ import { notes, ensureNotesLoaded, openNewNote } from '../../src/core/notesStore
 import { ensureSocialLoaded, isLiked, likeCount, toggleLike } from '../../src/core/socialStore.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
+import {
+	PALETTES,
+	paletteClass,
+	paletteInfo,
+	paletteMode,
+	setPaletteMode
+} from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 onShow(() => {
@@ -402,6 +496,25 @@ function goLab() {
 	uni.navigateTo({ url: '/pages/lab/lab' })
 }
 
+function goTree() {
+	uni.navigateTo({ url: '/pages/tree/tree' })
+}
+
+// 首页换肤卡：点色点立即切换；「自动」回到靛蓝并每 10 秒轮播
+const paletteOptions = PALETTES.map(item => ({ id: item.id, name: item.name, dot: item.accent }))
+
+function choosePalette(id) {
+	setPaletteMode(id)
+}
+
+function goMine() {
+	uni.switchTab({ url: '/pages/mine/mine' })
+}
+
+function goLogin() {
+	uni.navigateTo({ url: '/pages/login/login' })
+}
+
 function detail(id) {
 	uni.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) })
 }
@@ -430,14 +543,25 @@ function create() {
 	position: relative;
 	overflow: hidden;
 	color: #ffffff;
-	background: linear-gradient(115deg, #0b1530 0%, #1e3a8a 55%, #6b57ff 100%);
+	background: linear-gradient(
+		115deg,
+		var(--hero-a, #0b1530) 0%,
+		var(--hero-b, #1e3a8a) 55%,
+		var(--hero-c, #6b57ff) 100%
+	);
 	border-radius: 0 0 28px 28px;
 }
 
 .hero-bands {
 	position: absolute;
 	inset: 0;
-	background: linear-gradient(115deg, #6b57ff 0%, #007dfe 45%, #8be9fd 80%, #e0f7ff 100%);
+	background: linear-gradient(
+		115deg,
+		var(--hero-bands-a, #6b57ff) 0%,
+		var(--hero-bands-b, #007dfe) 45%,
+		var(--hero-bands-c, #8be9fd) 80%,
+		var(--hero-bands-d, #e0f7ff) 100%
+	);
 	-webkit-mask-image: url('/static/hero-bands.svg');
 	-webkit-mask-size: cover;
 	-webkit-mask-position: right center;
@@ -451,12 +575,7 @@ function create() {
 	pointer-events: none;
 }
 
-.theme-dark .hero-band {
-	background: linear-gradient(115deg, #0b0910 0%, #1a0b2e 55%, #3b0a2a 100%);
-}
-
 .theme-dark .hero-bands {
-	background: linear-gradient(115deg, #47009e 0%, #a31b52 45%, #e8452c 75%, #f89e07 100%);
 	opacity: 0.7;
 }
 
@@ -971,10 +1090,10 @@ function create() {
 	transition: color 0.2s ease;
 }
 
-/* 知识实验室 */
+/* 功能一览 */
 .lab-grid {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
 	gap: 18px;
 }
 
@@ -1037,6 +1156,49 @@ function create() {
 	font-family: var(--font-mono);
 	font-size: 9px;
 	letter-spacing: 0.08em;
+}
+
+/* 换肤卡：直接点色点试色 */
+.lab-palettes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 14px;
+}
+
+.lab-palette {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 5px 8px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	color: var(--muted);
+	font-size: 10px;
+	cursor: pointer;
+	transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+
+.lab-palette.is-active {
+	background: var(--blue-wash);
+	border-color: var(--blue-line);
+	color: var(--ink);
+}
+
+.lab-palette.is-current:not(.is-active) {
+	border-color: var(--blue-line);
+	color: var(--ink);
+}
+
+.lab-palette-dot {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.lab-palette-name {
+	letter-spacing: 0.02em;
 }
 
 @media (hover: hover) {
@@ -1133,27 +1295,15 @@ function create() {
 }
 
 .card-n1 {
-	--card-bg: linear-gradient(135deg, #121211 0%, #1e3a8a 100%);
+	--card-bg: linear-gradient(135deg, var(--card1-a, #121211) 0%, var(--card1-b, #1e3a8a) 100%);
 }
 
 .card-n2 {
-	--card-bg: linear-gradient(135deg, #121211 0%, #6b57ff 100%);
+	--card-bg: linear-gradient(135deg, var(--card2-a, #121211) 0%, var(--card2-b, #6b57ff) 100%);
 }
 
 .card-n3 {
-	--card-bg: linear-gradient(135deg, #0f1f4d 0%, #007dfe 100%);
-}
-
-.theme-dark .card-n1 {
-	--card-bg: linear-gradient(135deg, #1a0b2e 0%, #3b0a2a 100%);
-}
-
-.theme-dark .card-n2 {
-	--card-bg: linear-gradient(135deg, #2a0f3b 0%, #a31b52 100%);
-}
-
-.theme-dark .card-n3 {
-	--card-bg: linear-gradient(135deg, #1a0b2e 0%, #47009e 100%);
+	--card-bg: linear-gradient(135deg, var(--card3-a, #0f1f4d) 0%, var(--card3-b, #007dfe) 100%);
 }
 
 .feature-card.is-active {

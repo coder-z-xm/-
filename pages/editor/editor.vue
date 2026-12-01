@@ -1,5 +1,5 @@
 <template>
-	<view class="page page-editor" :class="{ 'theme-dark': isDark }">
+	<view class="page page-editor" :class="[{ 'theme-dark': isDark }, paletteClass]">
 		<app-header :back="true" action="保存" :status="saveStatusText" @action="saveNow" />
 
 		<view class="shell">
@@ -119,7 +119,7 @@
 					<switch
 						:checked="published"
 						:disabled="!loaded"
-						:color="isDark ? '#e0709f' : '#6b57ff'"
+						:color="switchColor"
 						@change="published = $event.detail.value"
 					/>
 				</view>
@@ -148,6 +148,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'
+import { currentAccent, paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import { ensureNotesLoaded, getNoteById, saveNote, createNoteId, storeState } from '../../src/core/notesStore.js'
 import { ensureUserLoaded } from '../../src/core/userStore.js'
@@ -218,6 +219,9 @@ const saveStatusText = computed(() => {
 	if (storeState.storage === 'localstorage') return '仅存本机 · 兼容模式'
 	return '仅存本机'
 })
+
+// 公开分享开关跟随当前换肤强调色
+const switchColor = computed(() => currentAccent(isDark.value))
 
 // 页面级生命周期：打开、显示、隐藏、卸载
 onLoad(async options => {

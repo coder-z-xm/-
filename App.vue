@@ -1,9 +1,12 @@
 <script>
 import { initTheme } from './src/theme.js'
+import { initPalette } from './src/core/palette.js'
 import { ensureNotesLoaded } from './src/core/notesStore.js'
 
 export default {
 	onLaunch() {
+		// 先恢复换肤配色，再应用深浅主题，tabBar 强调色才会跟着当前配色
+		initPalette()
 		initTheme()
 		// 提前预热 IndexedDB → 内存副本，页面首屏就不用各自等数据
 		ensureNotesLoaded().catch(error => {
@@ -49,6 +52,68 @@ export default {
  *   - 深色主强调 #8473FF（官网深色主色），辅助蓝 #007DFE；
  *   - 品牌渐变 #FF9419 → #FF021D → #E600FF 只做细线点缀。
  */
+
+/*
+ * 换肤过渡：把颜色变量注册成可插值的 <color>，
+ * 自动轮播时由 CSS 在 20 秒内连续插值，页面始终处于缓慢渐变中。
+ */
+@property --page { syntax: "<color>"; inherits: true; initial-value: #ececea; }
+@property --paper { syntax: "<color>"; inherits: true; initial-value: #f7f7f5; }
+@property --card { syntax: "<color>"; inherits: true; initial-value: #fdfdfc; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #19191c; }
+@property --ink-2 { syntax: "<color>"; inherits: true; initial-value: #3a3a40; }
+@property --muted { syntax: "<color>"; inherits: true; initial-value: #6e6e75; }
+@property --faint { syntax: "<color>"; inherits: true; initial-value: #8c8c93; }
+@property --line { syntax: "<color>"; inherits: true; initial-value: rgba(25, 25, 28, 0.08); }
+@property --line-strong { syntax: "<color>"; inherits: true; initial-value: rgba(25, 25, 28, 0.18); }
+@property --fill { syntax: "<color>"; inherits: true; initial-value: #121211; }
+@property --onfill { syntax: "<color>"; inherits: true; initial-value: #f7f7f5; }
+@property --shadow-color { syntax: "<color>"; inherits: true; initial-value: rgba(25, 25, 28, 0.55); }
+@property --surface-top { syntax: "<color>"; inherits: true; initial-value: rgba(255, 255, 255, 0.98); }
+@property --surface-bottom { syntax: "<color>"; inherits: true; initial-value: rgba(250, 250, 248, 0.96); }
+@property --panel-top { syntax: "<color>"; inherits: true; initial-value: rgba(255, 255, 255, 0.96); }
+@property --panel-bottom { syntax: "<color>"; inherits: true; initial-value: rgba(250, 250, 248, 0.98); }
+@property --stack-top { syntax: "<color>"; inherits: true; initial-value: rgba(255, 255, 255, 0.72); }
+@property --stack-bottom { syntax: "<color>"; inherits: true; initial-value: rgba(236, 238, 242, 0.55); }
+@property --blue { syntax: "<color>"; inherits: true; initial-value: #6b57ff; }
+@property --blue-bright { syntax: "<color>"; inherits: true; initial-value: #007dfe; }
+@property --blue-wash { syntax: "<color>"; inherits: true; initial-value: #efecff; }
+@property --frame { syntax: "<color>"; inherits: true; initial-value: rgba(107, 87, 255, 0.14); }
+@property --frame-strong { syntax: "<color>"; inherits: true; initial-value: rgba(0, 125, 254, 0.22); }
+@property --tint-top { syntax: "<color>"; inherits: true; initial-value: #efecff; }
+@property --tint-bottom { syntax: "<color>"; inherits: true; initial-value: #e6f2ff; }
+@property --tint-soft-top { syntax: "<color>"; inherits: true; initial-value: #f3f0ff; }
+@property --tint-soft-bottom { syntax: "<color>"; inherits: true; initial-value: #eaf4ff; }
+@property --chip-top { syntax: "<color>"; inherits: true; initial-value: rgba(107, 87, 255, 0.1); }
+@property --chip-bottom { syntax: "<color>"; inherits: true; initial-value: rgba(0, 125, 254, 0.06); }
+@property --seal-top { syntax: "<color>"; inherits: true; initial-value: #6b57ff; }
+@property --seal-mid { syntax: "<color>"; inherits: true; initial-value: #4c3ad6; }
+@property --seal-bottom { syntax: "<color>"; inherits: true; initial-value: #007dfe; }
+@property --nav-active-top { syntax: "<color>"; inherits: true; initial-value: rgba(107, 87, 255, 0.14); }
+@property --nav-active-bottom { syntax: "<color>"; inherits: true; initial-value: rgba(107, 87, 255, 0.07); }
+@property --orb { syntax: "<color>"; inherits: true; initial-value: rgba(107, 87, 255, 0.14); }
+@property --blue-line { syntax: "<color>"; inherits: true; initial-value: rgba(107, 87, 255, 0.26); }
+@property --blue-glow { syntax: "<color>"; inherits: true; initial-value: rgba(107, 87, 255, 0.32); }
+@property --feature-glow { syntax: "<color>"; inherits: true; initial-value: rgba(107, 87, 255, 0.45); }
+@property --banner-glow { syntax: "<color>"; inherits: true; initial-value: rgba(107, 87, 255, 0.35); }
+@property --glass-bg { syntax: "<color>"; inherits: true; initial-value: rgba(247, 247, 245, 0.78); }
+@property --glass-border { syntax: "<color>"; inherits: true; initial-value: rgba(255, 255, 255, 0.7); }
+@property --hero-a { syntax: "<color>"; inherits: true; initial-value: #0b1530; }
+@property --hero-b { syntax: "<color>"; inherits: true; initial-value: #1e3a8a; }
+@property --hero-c { syntax: "<color>"; inherits: true; initial-value: #6b57ff; }
+@property --hero-bands-a { syntax: "<color>"; inherits: true; initial-value: #6b57ff; }
+@property --hero-bands-b { syntax: "<color>"; inherits: true; initial-value: #007dfe; }
+@property --hero-bands-c { syntax: "<color>"; inherits: true; initial-value: #8be9fd; }
+@property --hero-bands-d { syntax: "<color>"; inherits: true; initial-value: #e0f7ff; }
+@property --card1-a { syntax: "<color>"; inherits: true; initial-value: #121211; }
+@property --card1-b { syntax: "<color>"; inherits: true; initial-value: #1e3a8a; }
+@property --card2-a { syntax: "<color>"; inherits: true; initial-value: #121211; }
+@property --card2-b { syntax: "<color>"; inherits: true; initial-value: #6b57ff; }
+@property --card3-a { syntax: "<color>"; inherits: true; initial-value: #0f1f4d; }
+@property --card3-b { syntax: "<color>"; inherits: true; initial-value: #007dfe; }
+@property --geo-a { syntax: "<color>"; inherits: true; initial-value: rgba(107, 87, 255, 0.55); }
+@property --geo-b { syntax: "<color>"; inherits: true; initial-value: rgba(0, 125, 254, 0.35); }
+@property --geo-c { syntax: "<color>"; inherits: true; initial-value: rgba(203, 0, 243, 0.25); }
 
 page {
 	/* 纸张与文字：白天保持蓝 / 黑 / 白 */
@@ -142,8 +207,23 @@ page {
 	--blue-line: rgba(107, 87, 255, 0.26);
 	--jet-brand: linear-gradient(90deg, #ff9419 0%, #ff021d 48%, #e600ff 100%);
 
-	/* 页面背景填充色带 + 螺旋书页花瓣块 */
-	--geo-grad: linear-gradient(135deg, rgba(107, 87, 255, 0.55), rgba(0, 125, 254, 0.35) 55%, rgba(203, 0, 243, 0.25));
+	/* 页面背景色带 / 首页大色块 / 3D 卡片：拆成颜色变量，换肤时可插值 */
+	--geo-a: rgba(107, 87, 255, 0.55);
+	--geo-b: rgba(0, 125, 254, 0.35);
+	--geo-c: rgba(203, 0, 243, 0.25);
+	--hero-a: #0b1530;
+	--hero-b: #1e3a8a;
+	--hero-c: #6b57ff;
+	--hero-bands-a: #6b57ff;
+	--hero-bands-b: #007dfe;
+	--hero-bands-c: #8be9fd;
+	--hero-bands-d: #e0f7ff;
+	--card1-a: #121211;
+	--card1-b: #1e3a8a;
+	--card2-a: #121211;
+	--card2-b: #6b57ff;
+	--card3-a: #0f1f4d;
+	--card3-b: #007dfe;
 
 	/* 字体：JetBrains Sans / Inter，数字与标签用 JetBrains Mono */
 	--font-display: "JetBrains Sans", "Inter", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
@@ -198,8 +278,35 @@ button::after {
 	background-color: var(--page);
 	background-image:
 		radial-gradient(1200px 700px at 12% -10%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 60%),
-		radial-gradient(900px 600px at 100% 0%, rgba(107, 87, 255, 0.06), rgba(107, 87, 255, 0) 55%),
-		radial-gradient(800px 500px at 50% 108%, rgba(0, 125, 254, 0.05), rgba(0, 125, 254, 0) 60%);
+		radial-gradient(900px 600px at 100% 0%, var(--chip-top), rgba(0, 0, 0, 0) 55%),
+		radial-gradient(800px 500px at 50% 108%, var(--chip-bottom), rgba(0, 0, 0, 0) 60%);
+
+	/* 手动切色用 1.2s；自动轮播时由 html.zhixu-auto-palette 拉到 20s */
+	--palette-fade: 1.2s;
+	transition-property: --page, --paper, --card, --ink, --ink-2, --muted, --faint,
+		--line, --line-strong, --fill, --onfill, --shadow-color,
+		--surface-top, --surface-bottom, --panel-top, --panel-bottom, --stack-top, --stack-bottom,
+		--blue, --blue-bright, --blue-wash, --frame, --frame-strong,
+		--tint-top, --tint-bottom, --tint-soft-top, --tint-soft-bottom,
+		--chip-top, --chip-bottom, --seal-top, --seal-mid, --seal-bottom,
+		--nav-active-top, --nav-active-bottom, --orb, --blue-line, --blue-glow,
+		--feature-glow, --banner-glow, --glass-bg, --glass-border,
+		--hero-a, --hero-b, --hero-c,
+		--hero-bands-a, --hero-bands-b, --hero-bands-c, --hero-bands-d,
+		--card1-a, --card1-b, --card2-a, --card2-b, --card3-a, --card3-b,
+		--geo-a, --geo-b, --geo-c;
+	transition-duration: var(--palette-fade, 1.2s);
+	transition-timing-function: linear;
+}
+
+/* 自动轮播：每次换色用 20 秒缓慢插值，与轮播间隔一致 */
+html.zhixu-auto-palette .page {
+	--palette-fade: 20s;
+}
+
+/* 手动切换深浅主题时临时改用短过渡，避免深色切换也等 20 秒 */
+html.zhixu-theme-switching .page {
+	--palette-fade: 0.6s;
 }
 
 /* 每个页面右上角的大色块：与首页同一套填充色带，不用细线稿 */
@@ -211,7 +318,7 @@ button::after {
 	z-index: -1;
 	width: min(680px, 58vw);
 	height: min(560px, 48vw);
-	background: var(--geo-grad);
+	background: linear-gradient(135deg, var(--geo-a) 0%, var(--geo-b) 55%, var(--geo-c) 100%);
 	-webkit-mask-image: url("/static/hero-bands.svg");
 	-webkit-mask-repeat: no-repeat;
 	-webkit-mask-position: right top;
@@ -354,12 +461,337 @@ button::after {
 	--banner-bg: linear-gradient(135deg, #1a0b2e 0%, #2a0f3b 55%, #3b0a2a 100%);
 	--banner-glow: rgba(163, 27, 82, 0.35);
 	--blue-line: rgba(163, 27, 82, 0.35);
-	--geo-grad: linear-gradient(135deg, rgba(203, 0, 243, 0.62), rgba(163, 27, 82, 0.55) 55%, rgba(255, 49, 140, 0.38));
+	--geo-a: rgba(203, 0, 243, 0.62);
+	--geo-b: rgba(163, 27, 82, 0.55);
+	--geo-c: rgba(255, 49, 140, 0.38);
+	--hero-a: #0b0910;
+	--hero-b: #1a0b2e;
+	--hero-c: #3b0a2a;
+	--hero-bands-a: #47009e;
+	--hero-bands-b: #a31b52;
+	--hero-bands-c: #e8452c;
+	--hero-bands-d: #f89e07;
+	--card1-a: #1a0b2e;
+	--card1-b: #3b0a2a;
+	--card2-a: #2a0f3b;
+	--card2-b: #a31b52;
+	--card3-a: #1a0b2e;
+	--card3-b: #47009e;
 	background-color: var(--page);
 	background-image:
-		radial-gradient(1200px 700px at 12% -10%, rgba(163, 27, 82, 0.12), rgba(163, 27, 82, 0) 60%),
-		radial-gradient(900px 600px at 100% 0%, rgba(71, 0, 158, 0.22), rgba(71, 0, 158, 0) 55%),
-		linear-gradient(160deg, #0b0910 0%, #120e18 40%, #1a0b2e 70%, #0a0710 100%);
+		radial-gradient(1200px 700px at 12% -10%, var(--orb), rgba(0, 0, 0, 0) 60%),
+		radial-gradient(900px 600px at 100% 0%, var(--blue-wash), rgba(0, 0, 0, 0) 55%),
+		linear-gradient(160deg, var(--page) 0%, var(--paper) 40%, var(--card) 70%, var(--page) 100%);
+}
+
+/*
+ * 知识换肤 · 四套配色
+ * 由 src/core/palette.js 按笔记关键词自动选择，也可在「我的 → 知识换肤」手动指定。
+ * palette-indigo 沿用上面的默认蓝紫，不单独覆盖；
+ * 其余三套只覆盖强调色、浅底、框线、光晕与首页大色块，纸感 / 圆角 / 阴影结构不变。
+ */
+
+.page.palette-moss {
+	--blue: #198754;
+	--blue-bright: #0d7a68;
+	--blue-wash: #e8f5ee;
+	--frame: rgba(25, 135, 84, 0.16);
+	--frame-strong: rgba(13, 122, 104, 0.26);
+	--tint-top: #e9f6ee;
+	--tint-bottom: #e2f3f1;
+	--tint-soft-top: #eef8f1;
+	--tint-soft-bottom: #e6f4f2;
+	--chip-top: rgba(25, 135, 84, 0.1);
+	--chip-bottom: rgba(13, 122, 104, 0.06);
+	--seal-top: #2f9e6b;
+	--seal-mid: #198754;
+	--seal-bottom: #0d7a68;
+	--nav-active-top: rgba(25, 135, 84, 0.14);
+	--nav-active-bottom: rgba(25, 135, 84, 0.07);
+	--orb: rgba(25, 135, 84, 0.14);
+	--blue-line: rgba(25, 135, 84, 0.26);
+	--blue-glow: rgba(25, 135, 84, 0.3);
+	--geo-a: rgba(25, 135, 84, 0.5);
+	--geo-b: rgba(19, 166, 130, 0.35);
+	--geo-c: rgba(240, 235, 25, 0.2);
+	--feature-glow: rgba(25, 135, 84, 0.42);
+	--banner-bg: linear-gradient(180deg, #0f3d2e 0%, #082a20 100%);
+	--banner-glow: rgba(25, 135, 84, 0.35);
+	--shadow-md: 0 1px 2px rgba(25, 25, 28, 0.05), 0 18px 36px -20px rgba(25, 25, 28, 0.28), 0 36px 72px -48px rgba(25, 135, 84, 0.24);
+	--shadow-lg: 0 2px 4px rgba(25, 25, 28, 0.05), 0 28px 56px -26px rgba(25, 25, 28, 0.32), 0 56px 112px -64px rgba(25, 135, 84, 0.28);
+	--hero-a: #06251b;
+	--hero-b: #0f4a37;
+	--hero-c: #198754;
+	--hero-bands-a: #198754;
+	--hero-bands-b: #0d9488;
+	--hero-bands-c: #86efac;
+	--hero-bands-d: #e8fff4;
+	--card1-a: #0b1f16;
+	--card1-b: #198754;
+	--card2-a: #0d2b22;
+	--card2-b: #0d9488;
+	--card3-a: #14351f;
+	--card3-b: #4d7c0f;
+}
+
+.page.theme-dark.palette-moss {
+	--page: #0a100c;
+	--paper: #0d1511;
+	--card: #16211b;
+	--ink-2: #d3e3d8;
+	--muted: #a3b8ab;
+	--faint: #8fa597;
+	--surface-top: #1a2a21;
+	--surface-bottom: #15221b;
+	--panel-top: #1c2d24;
+	--panel-bottom: #15221b;
+	--stack-top: #21352a;
+	--stack-bottom: #18281f;
+	--glass-bg: rgba(10, 16, 12, 0.85);
+	--blue: #66d9a5;
+	--blue-bright: #2dd4bf;
+	--blue-wash: rgba(25, 135, 84, 0.18);
+	--frame: rgba(56, 180, 125, 0.3);
+	--frame-strong: rgba(45, 212, 191, 0.34);
+	--tint-top: #12291f;
+	--tint-bottom: #102620;
+	--tint-soft-top: #122220;
+	--tint-soft-bottom: #0f2724;
+	--chip-top: rgba(25, 135, 84, 0.22);
+	--chip-bottom: rgba(45, 212, 191, 0.12);
+	--glass-border: rgba(56, 180, 125, 0.22);
+	--seal-top: #0f3d2e;
+	--seal-mid: #198754;
+	--seal-bottom: #2dd4bf;
+	--nav-active-top: rgba(25, 135, 84, 0.24);
+	--nav-active-bottom: rgba(25, 135, 84, 0.1);
+	--orb: rgba(25, 135, 84, 0.2);
+	--blue-line: rgba(56, 180, 125, 0.35);
+	--blue-glow: rgba(25, 135, 84, 0.38);
+	--feature-glow: rgba(25, 135, 84, 0.4);
+	--feature-bg: linear-gradient(135deg, #0a1f18 0%, #0f2d22 55%, #103a2a 100%);
+	--banner-bg: linear-gradient(135deg, #0a1f18 0%, #0f2d22 55%, #103a2a 100%);
+	--banner-glow: rgba(25, 135, 84, 0.35);
+	--geo-a: rgba(45, 212, 191, 0.55);
+	--geo-b: rgba(25, 135, 84, 0.5);
+	--geo-c: rgba(163, 230, 53, 0.28);
+	--shadow-md: 0 1px 2px rgba(0, 0, 0, 0.6), 0 18px 36px -20px rgba(0, 0, 0, 0.85), 0 36px 72px -48px rgba(0, 0, 0, 0.95), 0 0 42px rgba(25, 135, 84, 0.12);
+	--shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.6), 0 28px 56px -26px rgba(0, 0, 0, 0.9), 0 56px 112px -64px rgba(0, 0, 0, 0.95), 0 0 56px rgba(25, 135, 84, 0.16);
+	--hero-a: #050c09;
+	--hero-b: #0a1f18;
+	--hero-c: #0f3d2e;
+	--hero-bands-a: #0f3d2e;
+	--hero-bands-b: #198754;
+	--hero-bands-c: #2dd4bf;
+	--hero-bands-d: #a3e635;
+	--card1-a: #0a1f18;
+	--card1-b: #0f3d2e;
+	--card2-a: #0b231a;
+	--card2-b: #198754;
+	--card3-a: #0a1f18;
+	--card3-b: #0d9488;
+}
+
+.page.palette-coral {
+	--blue: #c2185b;
+	--blue-bright: #e0457b;
+	--blue-wash: #fcebf1;
+	--frame: rgba(194, 24, 91, 0.14);
+	--frame-strong: rgba(224, 69, 123, 0.24);
+	--tint-top: #fdeef4;
+	--tint-bottom: #fceaf2;
+	--tint-soft-top: #fdf1f6;
+	--tint-soft-bottom: #fbe9f0;
+	--chip-top: rgba(194, 24, 91, 0.1);
+	--chip-bottom: rgba(224, 69, 123, 0.06);
+	--seal-top: #e0457b;
+	--seal-mid: #c2185b;
+	--seal-bottom: #8e0e3f;
+	--nav-active-top: rgba(194, 24, 91, 0.14);
+	--nav-active-bottom: rgba(194, 24, 91, 0.07);
+	--orb: rgba(194, 24, 91, 0.14);
+	--blue-line: rgba(194, 24, 91, 0.26);
+	--blue-glow: rgba(194, 24, 91, 0.3);
+	--geo-a: rgba(224, 69, 123, 0.55);
+	--geo-b: rgba(194, 24, 91, 0.4);
+	--geo-c: rgba(255, 148, 25, 0.25);
+	--feature-glow: rgba(194, 24, 91, 0.42);
+	--banner-bg: linear-gradient(180deg, #4a1030 0%, #2b0919 100%);
+	--banner-glow: rgba(194, 24, 91, 0.35);
+	--shadow-md: 0 1px 2px rgba(25, 25, 28, 0.05), 0 18px 36px -20px rgba(25, 25, 28, 0.28), 0 36px 72px -48px rgba(194, 24, 91, 0.22);
+	--shadow-lg: 0 2px 4px rgba(25, 25, 28, 0.05), 0 28px 56px -26px rgba(25, 25, 28, 0.32), 0 56px 112px -64px rgba(194, 24, 91, 0.26);
+	--hero-a: #2b0919;
+	--hero-b: #7a1038;
+	--hero-c: #c2185b;
+	--hero-bands-a: #c2185b;
+	--hero-bands-b: #e0457b;
+	--hero-bands-c: #fbbf24;
+	--hero-bands-d: #fff1f5;
+	--card1-a: #1f0a14;
+	--card1-b: #c2185b;
+	--card2-a: #33101f;
+	--card2-b: #e0457b;
+	--card3-a: #2b0a1a;
+	--card3-b: #f59e0b;
+}
+
+.page.theme-dark.palette-coral {
+	--page: #0f0910;
+	--paper: #140c13;
+	--card: #1f131d;
+	--ink-2: #e3cfd9;
+	--muted: #bfa2b0;
+	--faint: #a78b99;
+	--surface-top: #291824;
+	--surface-bottom: #1f131d;
+	--panel-top: #2c1a27;
+	--panel-bottom: #1f131d;
+	--stack-top: #32202c;
+	--stack-bottom: #241520;
+	--glass-bg: rgba(15, 9, 16, 0.85);
+	--blue: #f27aa8;
+	--blue-bright: #ff4d8d;
+	--blue-wash: rgba(194, 24, 91, 0.18);
+	--frame: rgba(242, 122, 168, 0.3);
+	--frame-strong: rgba(255, 77, 141, 0.34);
+	--tint-top: #2a1220;
+	--tint-bottom: #33131f;
+	--tint-soft-top: #25131c;
+	--tint-soft-bottom: #2c1420;
+	--chip-top: rgba(194, 24, 91, 0.22);
+	--chip-bottom: rgba(255, 77, 141, 0.12);
+	--glass-border: rgba(242, 122, 168, 0.22);
+	--seal-top: #4a1030;
+	--seal-mid: #c2185b;
+	--seal-bottom: #ff4d8d;
+	--nav-active-top: rgba(194, 24, 91, 0.24);
+	--nav-active-bottom: rgba(194, 24, 91, 0.1);
+	--orb: rgba(194, 24, 91, 0.2);
+	--blue-line: rgba(242, 122, 168, 0.35);
+	--blue-glow: rgba(194, 24, 91, 0.38);
+	--feature-glow: rgba(194, 24, 91, 0.4);
+	--feature-bg: linear-gradient(135deg, #1f0a14 0%, #33101f 55%, #3b0a1e 100%);
+	--banner-bg: linear-gradient(135deg, #1f0a14 0%, #33101f 55%, #3b0a1e 100%);
+	--banner-glow: rgba(194, 24, 91, 0.35);
+	--geo-a: rgba(255, 77, 141, 0.55);
+	--geo-b: rgba(194, 24, 91, 0.5);
+	--geo-c: rgba(255, 148, 25, 0.28);
+	--shadow-md: 0 1px 2px rgba(0, 0, 0, 0.6), 0 18px 36px -20px rgba(0, 0, 0, 0.85), 0 36px 72px -48px rgba(0, 0, 0, 0.95), 0 0 42px rgba(194, 24, 91, 0.12);
+	--shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.6), 0 28px 56px -26px rgba(0, 0, 0, 0.9), 0 56px 112px -64px rgba(0, 0, 0, 0.95), 0 0 56px rgba(194, 24, 91, 0.16);
+	--hero-a: #0e0710;
+	--hero-b: #1f0a14;
+	--hero-c: #4a1030;
+	--hero-bands-a: #4a1030;
+	--hero-bands-b: #c2185b;
+	--hero-bands-c: #ff4d8d;
+	--hero-bands-d: #ffb703;
+	--card1-a: #1f0a14;
+	--card1-b: #4a1030;
+	--card2-a: #2a1220;
+	--card2-b: #c2185b;
+	--card3-a: #1f0a14;
+	--card3-b: #ff4d8d;
+}
+
+.page.palette-amber {
+	--blue: #b45309;
+	--blue-bright: #d97706;
+	--blue-wash: #fdf3e2;
+	--frame: rgba(180, 83, 9, 0.16);
+	--frame-strong: rgba(217, 119, 6, 0.24);
+	--tint-top: #fdf4e3;
+	--tint-bottom: #fcefd9;
+	--tint-soft-top: #fdf6e8;
+	--tint-soft-bottom: #fbf0dd;
+	--chip-top: rgba(180, 83, 9, 0.1);
+	--chip-bottom: rgba(217, 119, 6, 0.06);
+	--seal-top: #f59e0b;
+	--seal-mid: #b45309;
+	--seal-bottom: #78350f;
+	--nav-active-top: rgba(180, 83, 9, 0.14);
+	--nav-active-bottom: rgba(180, 83, 9, 0.07);
+	--orb: rgba(180, 83, 9, 0.14);
+	--blue-line: rgba(180, 83, 9, 0.28);
+	--blue-glow: rgba(180, 83, 9, 0.3);
+	--geo-a: rgba(245, 158, 11, 0.5);
+	--geo-b: rgba(217, 119, 6, 0.38);
+	--geo-c: rgba(120, 53, 15, 0.28);
+	--feature-glow: rgba(180, 83, 9, 0.42);
+	--banner-bg: linear-gradient(180deg, #4a2a08 0%, #2a1804 100%);
+	--banner-glow: rgba(180, 83, 9, 0.35);
+	--shadow-md: 0 1px 2px rgba(25, 25, 28, 0.05), 0 18px 36px -20px rgba(25, 25, 28, 0.28), 0 36px 72px -48px rgba(180, 83, 9, 0.2);
+	--shadow-lg: 0 2px 4px rgba(25, 25, 28, 0.05), 0 28px 56px -26px rgba(25, 25, 28, 0.32), 0 56px 112px -64px rgba(180, 83, 9, 0.24);
+	--hero-a: #1f1305;
+	--hero-b: #4a2a08;
+	--hero-c: #b45309;
+	--hero-bands-a: #b45309;
+	--hero-bands-b: #d97706;
+	--hero-bands-c: #fbbf24;
+	--hero-bands-d: #fff8e6;
+	--card1-a: #1f1608;
+	--card1-b: #b45309;
+	--card2-a: #2b1e0d;
+	--card2-b: #d97706;
+	--card3-a: #33230b;
+	--card3-b: #78350f;
+}
+
+.page.theme-dark.palette-amber {
+	--page: #0f0b06;
+	--paper: #130e08;
+	--card: #1e1710;
+	--ink-2: #e4d6bf;
+	--muted: #c0ac8b;
+	--faint: #a69170;
+	--surface-top: #281f14;
+	--surface-bottom: #1e1710;
+	--panel-top: #2b2115;
+	--panel-bottom: #1e1710;
+	--stack-top: #312519;
+	--stack-bottom: #241b10;
+	--glass-bg: rgba(15, 11, 6, 0.85);
+	--blue: #f6b45c;
+	--blue-bright: #fbbf24;
+	--blue-wash: rgba(180, 83, 9, 0.18);
+	--frame: rgba(246, 180, 92, 0.28);
+	--frame-strong: rgba(251, 191, 36, 0.32);
+	--tint-top: #2b1e0d;
+	--tint-bottom: #2f220f;
+	--tint-soft-top: #251b0e;
+	--tint-soft-bottom: #2a2010;
+	--chip-top: rgba(180, 83, 9, 0.22);
+	--chip-bottom: rgba(251, 191, 36, 0.12);
+	--glass-border: rgba(246, 180, 92, 0.2);
+	--seal-top: #4a2a08;
+	--seal-mid: #b45309;
+	--seal-bottom: #fbbf24;
+	--nav-active-top: rgba(180, 83, 9, 0.24);
+	--nav-active-bottom: rgba(180, 83, 9, 0.1);
+	--orb: rgba(180, 83, 9, 0.18);
+	--blue-line: rgba(246, 180, 92, 0.34);
+	--blue-glow: rgba(180, 83, 9, 0.36);
+	--feature-glow: rgba(180, 83, 9, 0.4);
+	--feature-bg: linear-gradient(135deg, #1f1608 0%, #2b1e0d 55%, #33230b 100%);
+	--banner-bg: linear-gradient(135deg, #1f1608 0%, #2b1e0d 55%, #33230b 100%);
+	--banner-glow: rgba(180, 83, 9, 0.35);
+	--geo-a: rgba(251, 191, 36, 0.55);
+	--geo-b: rgba(180, 83, 9, 0.5);
+	--geo-c: rgba(120, 53, 15, 0.3);
+	--shadow-md: 0 1px 2px rgba(0, 0, 0, 0.6), 0 18px 36px -20px rgba(0, 0, 0, 0.85), 0 36px 72px -48px rgba(0, 0, 0, 0.95), 0 0 42px rgba(180, 83, 9, 0.12);
+	--shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.6), 0 28px 56px -26px rgba(0, 0, 0, 0.9), 0 56px 112px -64px rgba(0, 0, 0, 0.95), 0 0 56px rgba(180, 83, 9, 0.16);
+	--hero-a: #100b04;
+	--hero-b: #1f1608;
+	--hero-c: #4a2a08;
+	--hero-bands-a: #4a2a08;
+	--hero-bands-b: #b45309;
+	--hero-bands-c: #f59e0b;
+	--hero-bands-d: #fde68a;
+	--card1-a: #1f1608;
+	--card1-b: #4a2a08;
+	--card2-a: #2b1e0d;
+	--card2-b: #b45309;
+	--card3-a: #1f1608;
+	--card3-b: #f59e0b;
 }
 
 ::selection {

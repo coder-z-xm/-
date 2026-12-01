@@ -56,6 +56,12 @@
 			}
 		},
 		{
+			"path": "pages/tree/tree",
+			"style": {
+				"navigationBarTitleText": "知识树"
+			}
+		},
+		{
 			"path": "pages/favorites/favorites",
 			"style": {
 				"navigationBarTitleText": "我的收藏"

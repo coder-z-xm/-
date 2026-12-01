@@ -1,5 +1,5 @@
 <template>
-	<view class="page page-notes" :class="{ 'theme-dark': isDark }">
+	<view class="page page-notes" :class="[{ 'theme-dark': isDark }, paletteClass]">
 		<app-header active="notes" action="新建笔记" @action="create" />
 
 		<view class="shell">
@@ -93,13 +93,13 @@
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { notes, ensureNotesLoaded, openNewNote, storeState } from '../../src/core/notesStore.js'
+import { DEFAULT_CATEGORIES } from '../../src/core/categories.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
+import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 const current = ref('全部')
-
-const DEFAULT_CATEGORIES = ['学习方法', '读书摘录', '灵感', '工作记录']
 
 // 分类改为用户自由填写后，筛选栏要跟着笔记里出现的分类动态增长
 const categories = computed(() => {
@@ -241,12 +241,12 @@ function ai() {
 }
 
 .theme-dark .tab.is-active {
-	background: linear-gradient(69deg, #5b0f3a 0%, #a31b52 100%);
-	border-color: rgba(163, 27, 82, 0.5);
+	background: linear-gradient(69deg, var(--seal-top) 0%, var(--seal-mid) 100%);
+	border-color: var(--frame);
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.14),
 		0 2px 6px rgba(0, 0, 0, 0.4),
-		0 10px 22px -12px rgba(163, 27, 82, 0.5);
+		0 10px 22px -12px var(--blue-glow);
 	color: #ffffff;
 }
 

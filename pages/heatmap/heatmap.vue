@@ -1,5 +1,5 @@
 <template>
-	<view class="page page-heatmap" :class="{ 'theme-dark': isDark }">
+	<view class="page page-heatmap" :class="[{ 'theme-dark': isDark }, paletteClass]">
 		<app-header :back="true" />
 
 		<view class="shell">
@@ -66,6 +66,7 @@ import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, notes } from '../../src/core/notesStore.js'
 import { isDark } from '../../src/theme.js'
+import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 // 位置是百分比，圆圈大小由权重决定；参考力扣的知识气泡布局

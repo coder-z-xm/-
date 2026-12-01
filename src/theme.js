@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { activePaletteId, paletteAccent, registerPaletteSync } from './core/palette.js'
 
 const STORAGE_KEY = 'zhixu-theme'
 const TAB_ROUTES = [
@@ -28,7 +29,7 @@ export function syncTabBar(dark) {
 	try {
 		uni.setTabBarStyle({
 			color: dark ? '#a994b8' : '#8c8c87',
-			selectedColor: dark ? '#e0709f' : '#6b57ff',
+			selectedColor: paletteAccent(activePaletteId.value, dark),
 			backgroundColor: dark ? '#0b0910' : '#fbfbfa',
 			borderStyle: dark ? 'black' : 'white'
 		})
@@ -54,6 +55,16 @@ export function applyTheme(dark) {
 }
 
 export function toggleTheme() {
+	// #ifdef H5
+	// 自动轮播时颜色过渡是 20s；手动切深浅主题临时缩短，避免等太久
+	if (typeof document !== 'undefined') {
+		document.documentElement.classList.add('zhixu-theme-switching')
+		setTimeout(() => {
+			document.documentElement.classList.remove('zhixu-theme-switching')
+		}, 900)
+	}
+	// #endif
+
 	applyTheme(!isDark.value)
 }
 
@@ -62,3 +73,9 @@ export function initTheme() {
 
 	applyTheme(saved === 'dark')
 }
+
+// 换肤后同步原生 tabBar 与 H5 文档底色；页面内的 CSS 变量由 paletteClass 驱动
+registerPaletteSync(() => {
+	syncTabBar(isDark.value)
+	syncDocument(isDark.value)
+})

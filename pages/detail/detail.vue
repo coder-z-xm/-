@@ -1,5 +1,5 @@
 <template>
-	<view class="page page-detail" :class="{ 'theme-dark': isDark }">
+	<view class="page page-detail" :class="[{ 'theme-dark': isDark }, paletteClass]">
 		<app-header :back="true" :action="canEdit ? '编辑' : ''" @action="edit" />
 
 		<view class="shell">
@@ -10,6 +10,9 @@
 						<text class="article-category">{{ note.category }}</text>
 						<text class="article-dot">·</text>
 						<text class="article-date">{{ formatUpdatedAt(note.updatedAt) }}</text>
+						<text class="article-theme">
+							{{ paletteMode === 'auto' ? '自动轮播' : '手动配色' }} · {{ paletteInfo.name }}
+						</text>
 					</view>
 
 					<text class="article-title">{{ note.title }}</text>
@@ -120,6 +123,11 @@ import { copyNoteLink } from '../../src/core/share.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { formatFileSize, openAttachment } from '../../src/core/fileImport.js'
 import { isDark } from '../../src/theme.js'
+import {
+	paletteClass,
+	paletteInfo,
+	paletteMode
+} from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 const id = ref('')
@@ -207,6 +215,8 @@ function goNotes() {
 .article-meta {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
+	row-gap: 6px;
 	gap: 10px;
 }
 
@@ -218,6 +228,7 @@ function goNotes() {
 	color: var(--blue);
 	font-size: 10px;
 	letter-spacing: 0.04em;
+	white-space: nowrap;
 }
 
 .article-dot {
@@ -231,6 +242,26 @@ function goNotes() {
 	font-size: 9px;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.article-theme {
+	margin-left: auto;
+	padding: 3px 8px;
+	background: var(--blue-wash);
+	border: 1px solid var(--blue-line);
+	border-radius: var(--r-sm);
+	color: var(--blue);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.06em;
+	white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+	.article-theme {
+		margin-left: 0;
+	}
 }
 
 .article-title {

@@ -1,5 +1,5 @@
 <template>
-	<view class="page page-login" :class="{ 'theme-dark': isDark }">
+	<view class="page page-login" :class="[{ 'theme-dark': isDark }, paletteClass]">
 		<app-header :back="true" />
 
 		<view class="shell">
@@ -73,6 +73,7 @@
 import { ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'
+import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import { user, ensureUserLoaded, login, logout } from '../../src/core/userStore.js'
 

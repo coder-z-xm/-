@@ -1,5 +1,5 @@
 <template>
-	<view class="page page-share" :class="{ 'theme-dark': isDark }">
+	<view class="page page-share" :class="[{ 'theme-dark': isDark }, paletteClass]">
 		<app-header active="share" action="新建笔记" @action="create" />
 
 		<view class="shell">
@@ -103,6 +103,7 @@ import {
 } from '../../src/core/socialStore.js'
 import { copyNoteLink } from '../../src/core/share.js'
 import { isDark } from '../../src/theme.js'
+import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 onShow(() => {

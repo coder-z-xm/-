@@ -1,5 +1,5 @@
 <template>
-	<view class="page page-mine" :class="{ 'theme-dark': isDark }">
+	<view class="page page-mine" :class="[{ 'theme-dark': isDark }, paletteClass]">
 		<app-header active="mine" />
 
 		<view class="shell">
@@ -69,6 +69,45 @@
 				</view>
 			</view>
 
+			<!-- 外观 · 知识换肤 -->
+			<view class="group">
+				<text class="eyebrow group-title">Appearance</text>
+
+				<view class="group-card palette-card">
+					<view class="palette-head">
+						<view class="row-copy">
+							<text class="row-title">知识换肤</text>
+							<text class="row-desc">自动每 10 秒轮播四套配色，也可以手动指定一套。</text>
+						</view>
+
+						<text class="palette-current">
+							{{ paletteMode === 'auto' ? '自动轮播' : '手动' }} · {{ paletteInfo.name }}
+						</text>
+					</view>
+
+					<view class="palette-options">
+						<view
+							v-for="item in paletteOptions"
+							:key="item.id"
+							class="palette-chip"
+							:class="{
+								'is-active': paletteMode === item.id,
+								'is-current': paletteMode === 'auto' && paletteInfo.id === item.id
+							}"
+							@click="choosePalette(item.id)"
+						>
+							<text class="palette-dot" :style="{ background: item.dot }"></text>
+							<text class="palette-name">{{ item.name }}</text>
+						</view>
+					</view>
+
+					<view class="palette-preview">
+						<text class="palette-preview-label">{{ paletteInfo.desc }}</text>
+						<view class="palette-preview-bar"></view>
+					</view>
+				</view>
+			</view>
+
 			<!-- 内容 -->
 			<view class="group">
 				<text class="eyebrow group-title">Content</text>
@@ -125,6 +164,13 @@ import { user, ensureUserLoaded, logout } from '../../src/core/userStore.js'
 import { canEditNote } from '../../src/core/permissions.js'
 import { ensureSocialLoaded, favoriteCount } from '../../src/core/socialStore.js'
 import { isDark } from '../../src/theme.js'
+import {
+	PALETTES,
+	paletteClass,
+	paletteInfo,
+	paletteMode,
+	setPaletteMode
+} from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 onShow(() => {
@@ -165,9 +211,23 @@ const contentRows = computed(() => {
 })
 
 const systemRows = [
-	{ index: '04', title: '设置与帮助', desc: '外观、通知与使用说明', action: '' },
+	{ index: '04', title: '设置与帮助', desc: '通知与使用说明', action: '' },
 	{ index: '05', title: '关于知序', desc: '版本信息与项目说明', action: 'v0.1' }
 ]
+
+// 「自动」排在最前，其余按 palette.js 的四套知识配色展开
+const paletteOptions = [
+	{
+		id: 'auto',
+		name: '自动',
+		dot: 'linear-gradient(135deg, #6b57ff 0%, #198754 33%, #c2185b 66%, #b45309 100%)'
+	},
+	...PALETTES.map(item => ({ id: item.id, name: item.name, dot: item.accent }))
+]
+
+function choosePalette(id) {
+	setPaletteMode(id)
+}
 
 function goPage(url) {
 	uni.navigateTo({ url })
@@ -361,6 +421,96 @@ function tip(name) {
 	box-shadow: var(--shadow-sm), var(--edge-highlight);
 }
 
+/* 知识换肤 */
+.palette-card {
+	padding: 20px;
+}
+
+.palette-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+}
+
+.palette-current {
+	flex-shrink: 0;
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.08em;
+	color: var(--blue);
+}
+
+.palette-options {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 18px;
+}
+
+.palette-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 8px 12px;
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	border: 1px solid var(--line);
+	border-radius: var(--r-sm);
+	box-shadow: var(--shadow-xs), var(--edge-highlight);
+	color: var(--muted);
+	font-size: 11px;
+	cursor: pointer;
+	transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.palette-chip.is-active {
+	border-color: var(--blue-line);
+	color: var(--ink);
+	box-shadow: var(--shadow-sm), 0 0 0 1px var(--frame);
+}
+
+.palette-chip.is-current:not(.is-active) {
+	border-color: var(--blue-line);
+	color: var(--ink);
+}
+
+.palette-dot {
+	width: 10px;
+	height: 10px;
+	flex-shrink: 0;
+	border-radius: 50%;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.palette-name {
+	letter-spacing: 0.02em;
+}
+
+.palette-preview {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 16px;
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+}
+
+.palette-preview-label {
+	flex-shrink: 0;
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 9px;
+	letter-spacing: 0.05em;
+}
+
+.palette-preview-bar {
+	flex: 1;
+	height: 6px;
+	border-radius: 999px;
+	background: linear-gradient(90deg, var(--blue) 0%, var(--blue-bright) 55%, var(--tint-top) 100%);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
 .row {
 	display: flex;
 	align-items: center;
@@ -443,6 +593,11 @@ function tip(name) {
 	.row:hover .row-arrow {
 		color: var(--blue);
 		transform: translateX(3px);
+	}
+
+	.palette-chip:hover {
+		border-color: var(--line-strong);
+		transform: translateY(-1px);
 	}
 }
 

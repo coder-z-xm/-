@@ -5,6 +5,63 @@
 
 ---
 
+## 2026-12-01 16:14 ｜ 首页功能一览 8 卡 + 自动换肤改为 20 秒连续渐变轮播
+
+- **修改内容概括**：首页原「知识实验室」扩为 8 张卡并改名「功能一览」：热力图 / 交互卡片 / 知识树 / 知识换肤 / 本地文件导入 / 本地身份与权限 / 点赞收藏关注 / 本地优先存储。自动换肤从「10 秒一跳」改为「点自动先回靛蓝，之后每 20 秒轮换下一套，颜色用 20 秒线性插值」，页面始终缓慢渐变；手动选色 1.2 秒过渡并停止轮播；深浅主题切换临时用 0.6 秒，避免等 20 秒。
+- **涉及文件**：`pages/index/index.vue`、`pages/mine/mine.vue`、`pages/detail/detail.vue`、`pages/editor/editor.vue`、`App.vue`、`src/core/palette.js`、`src/theme.js`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`指令集/README.md`、`CLAUDE.md`、`AI_details/AI_LOG.md`
+- **代码部分**：
+  - `palette.js`：`AUTO_CYCLE_MS = 20000`；`cyclePaletteOnce` 按 靛蓝 → 苔绿 → 珊瑚 → 琥珀 → 靛蓝 前进；`setPaletteMode('auto')` 立即回靛蓝并启动计时器，手动模式停止；`syncAutoClass` 在 H5 给 `<html>` 挂 `zhixu-auto-palette`；隐藏标签页跳过 tick；`analyzeNote` / `applyNotePalette` 保留，但页面不再调用，关键词分析不再自动驱动配色。
+  - `App.vue`：用 `@property` 把 50+ 个颜色变量注册为 `<color>`，在 `.page` 上统一声明 `transition-property`；`--palette-fade` 默认 1.2s、自动 class 下 20s、主题切换 0.6s。页面背景、geo 色带、首页 hero、3D 卡片全部拆成颜色变量，渐变会随变量插值；移除 View Transitions 交叉淡入淡出。
+  - `index.vue`：8 张功能卡；换肤卡「自动 / 四色」色点，自动模式高亮目标色点；hero 与卡片使用 `--hero-*` / `--card*-a/b` 变量。`mine.vue` 同步文案与色点；`detail.vue` 徽标改为「自动轮播 / 手动配色」。`editor.vue` 移除自动分析调用。
+  - `theme.js`：手动切深浅主题时给 `<html>` 加 `zhixu-theme-switching` 900ms，把颜色过渡临时缩到 0.6s。
+- **思路 / 决策**：
+  - 10 秒一跳 + 1.2 秒交叉淡化仍像「硬切」；先试 View Transitions，整页截图交叉淡出在 20 秒长过渡下会冻结旧画面、影响滚动，因此放弃。
+  - 改用 CSS `@property` 注册颜色变量 + 自定义属性过渡：浏览器直接对变量做线性插值，渐变、卡片和文字颜色都连续变化，交互与滚动不受影响。
+  - 过渡时长与轮播间隔都取 20 秒，第二套开始后页面一直处于渐变中；手动选择用 1.2 秒快速到位，并停止计时器。
+  - 关键词分析代码保留，作为后续「按内容推荐」的备用能力；自动模式不再依赖笔记内容。
+- **验证**：13 个 SFC 编译通过；H5 构建通过；单测 30 项通过；Chrome + Puppeteer 走查 30 项通过（加载即靛蓝、20s 过渡、20/30/40 秒颜色插值与目标轮换、手动 1.2s 渐变并停止、刷新保持手动、点自动回靛蓝并恢复 20s、深色苔绿、详情/我的文案、无 console 错误）；截图确认 30 秒时 hero 为蓝绿中间色、深色苔绿背景为深绿。
+- **未做 / 边界**：`@property` 依赖较新的 Chrome / Edge / Safari；旧浏览器会退回直接换色。自动模式色点显示的是「目标色」，颜色会在随后 20 秒内渐入。分享页横幅、深色专题渐变仍使用整段渐变变量，换色时会直接跳；App / 小程序未真机；未处理 `prefers-reduced-motion`；隐藏标签页只跳过 tick，计时器仍运行。
+
+---
+
+## 2026-12-01 15:48 ｜ 知识树简化版 + 首页功能卡补全
+
+- **修改内容概括**：新增「知识树」页面：默认分类作为树枝、笔记作为知识块，拖动笔记块到另一根枝松手即归位；可新增空枝（分叉）、左右调整枝顺序、重置本机视图。可编辑笔记拖动会改写真实分类；只读笔记只调整本机视图，不改别人的数据。首页「知识实验室」扩为 4 张卡：知识热力图 / 交互卡片 / 知识树 / 知识换肤，换肤卡内嵌色点可直接切色；默认分类抽到 `src/core/categories.js`，笔记页与知识树共用。
+- **涉及文件**：新增 `pages/tree/tree.vue`、`src/core/categories.js`；修改 `pages.json`、`pages/index/index.vue`、`pages/notes/notes.vue`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`指令集/README.md`、`AI_details/AI_LOG.md`
+- **代码部分**：
+  - `tree.vue`：`DEFAULT_CATEGORIES` + 笔记归属 + 手动新枝合并成 `branches`；`pointerdown` 跟手拖拽、`elementFromPoint` 命中枝、松手 `moveNote`；可编辑笔记走 `saveNote` 改真实 `category`，只读笔记写 `zhixu-tree-parents` 本机覆盖；新增枝写 `zhixu-tree-extra`，枝顺序写 `zhixu-tree-order`；`resetView` 清本机视图；H5 DOM 测量根节点与各枝位置，生成 SVG data URI 连接线，并跟随配色强调色。
+  - `categories.js`：默认分类单一来源；`notes.vue` 首次运行播种的分类筛选仍会动态增长。
+  - `index.vue`：知识实验室第 3 / 4 张卡（知识树、知识换肤）；换肤卡提供「自动 / 靛蓝 / 苔绿 / 珊瑚 / 琥珀」色点，点色点即时换肤，点卡片其余区域进入「我的」；`.lab-grid` 改为 `auto-fit`，桌面 4 列、窄屏逐级换行。
+- **思路 / 决策**：
+  - 简化版用「分类枝 + 笔记叶」而不是自由父子节点：默认枝常驻，保证空枝也能作为落点；「分叉」= 新增空枝，「重排」= 左右按钮，避免拖拽枝本身带来的误触。
+  - 权限优先：可编辑笔记的拖动直接改真实分类；演示里的别人笔记只改本机视图并持久化，保证不绕过 `saveNote` 的权限校验。
+  - 连接线不用原生 `<svg>` 标签，继续用已验证的 SVG data URI 背景，避免 uni-app 跨端标签兼容问题。
+  - 首页卡片区按「已落地的知识功能」补齐四项；换肤卡内嵌色点，演示时不必跳页。
+- **验证**：13 个 SFC 编译通过；H5 构建通过；知识树 E2E 26 项通过（默认四枝、拖 n3 改真实分类并跨刷新保留、拖 n1 / n2 只改本机视图且详情页真实分类不变、新增「项目」枝、枝顺序右移、重置视图、320px 无横向溢出、无 console 错误）；首页 4 张卡渲染、换肤卡点「苔绿」与「自动」即时生效且不跳页；换肤 E2E 回归通过。
+- **未做 / 边界**：拖拽基于 H5 pointer 事件，App / 小程序未真机；知识树没有删除 / 重命名枝、没有 XMind 级缩放与富文本；只读笔记的归位只在本机；重置视图不会撤销可编辑笔记已改的真实分类；连接线只在 H5 测量生成。
+
+---
+
+## 2026-12-01 15:37 ｜ 知识换肤：四套配色 + 按笔记重点自动换肤
+
+- **修改内容概括**：新增「知识换肤」：靛蓝 / 苔绿 / 珊瑚 / 琥珀四套配色；按笔记标题、标签、分类、摘要、正文的关键词加权投票自动选色；「我的 → 知识换肤」可手动指定或切回自动；详情页显示当前配色模式与色名；打开已有笔记、导入 Markdown 时触发分析。配色只切换页面 `palette-*` 类与 CSS 变量，浅色 / 深色两套都覆盖。
+- **涉及文件**：新增 `src/core/palette.js`；修改 `App.vue`、`src/theme.js`、`pages/index/index.vue`、`pages/notes/notes.vue`、`pages/detail/detail.vue`、`pages/editor/editor.vue`、`pages/mine/mine.vue`、`pages/share/share.vue`、`pages/favorites/favorites.vue`、`pages/heatmap/heatmap.vue`、`pages/lab/lab.vue`、`pages/login/login.vue`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`AI_details/AI_LOG.md`
+- **代码部分**：
+  - `palette.js`：`PALETTES` 四套配色（名称 / 描述 / 浅深强调色 / 关键词表）；`analyzeNote` 按标题 5、标签 4、分类 3、摘要 2、正文 1 加权投票，同一关键词最多计 3 次，无命中不换肤；`applyNotePalette` 只在自动模式生效；`setPaletteMode` / `initPalette` 用 localStorage 记住手动模式和上次自动结果；`registerPaletteSync` 在切色后同步原生 tabBar。
+  - `App.vue`：`.palette-moss` / `.palette-coral` / `.palette-amber` 覆盖强调色、框线、浅底、光晕、阴影与浅色背景；`.theme-dark.palette-*` 覆盖深色纸面、卡片表面、文字灰阶、背景与首页大色块；`initPalette()` 在 `initTheme()` 之前恢复配色。
+  - `index.vue`：hero 深色带、彩色曲线带、3D 卡片背景改为 `--hero-*` / `--card-n*-bg` 变量，默认值保持原蓝紫。
+  - 各页面根节点追加 `paletteClass`；`detail.vue` 增加「自动 / 手动配色 · 色名」小徽标并自适应换行；`editor.vue` 打开已有笔记、导入文件后触发分析，公开开关取当前强调色；`mine.vue` 新增外观分组与「自动 / 靛蓝 / 苔绿 / 珊瑚 / 琥珀」切换；`lab.vue` 滑块取当前强调色。
+  - `theme.js`：tabBar 选中色改取当前配色强调色，并注册 `registerPaletteSync`。
+- **思路 / 决策**：
+  - 不引入图表或语义模型：用可解释的关键词词典 + 字段权重，演示时能说清「为什么是苔绿」；无命中保持原配色，避免随机跳色。
+  - 自动只在「打开笔记 / 导入文件」时分析，不在每次自动保存时刷新，避免打字过程中配色频繁变化。
+  - 手动模式优先级高于自动；切回自动时按最近更新的笔记重新分析；选择与结果存 localStorage，属于本机偏好。
+  - 四套配色取自 `color.md` / `color2.md`，浅色主色选 ≥ 4.5:1 对比度的深色值；深色另给亮色强调，并同步染深色卡片表面。
+- **验证**：`@vue/compiler-sfc` 编译 12 个 SFC 全部通过；`palette.js` Node 单测 23 项通过（三篇示例笔记分别命中琥珀 / 苔绿 / 珊瑚、空笔记不换肤、手动不被覆盖、冷启动恢复、非法 id 忽略）；用 HBuilderX 自带 `uniapp-cli-vite 5.34` 在临时副本构建 H5，Chrome + Puppeteer 走查：首页默认靛蓝、n2 / n1 / n3 详情自动苔绿 / 琥珀 / 珊瑚、我的页手动苔绿跨刷新保持、自动按最新笔记回到琥珀、深色琥珀强调色与暖棕表面、手动模式在详情不被覆盖、320px 无横向溢出、无 console 错误。
+- **未做 / 边界**：PDF 只作为附件，未解析正文，不参与自动选色；图片附件不参与；关键词是规则匹配，不是语义理解，多主题混写可能选错；设置与上次结果只存本机；深色下首页螺旋画与品牌渐变保持固定 JetBrains 配色；只在 H5 验证，App / 小程序未真机确认。
+
+---
+
 ## 2026-11-30 15:51 ｜ 点赞 / 收藏 / 关注 / 资料编辑等基础功能
 
 - **修改内容概括**：把原先只弹 toast 的点赞、收藏、关注改成可用的本地功能；新增「我的收藏」页面；资料编辑增加简介字段；详情 / 共享的「分享」改为复制详情链接。社交状态存 localStorage，本机生效，不接云端。

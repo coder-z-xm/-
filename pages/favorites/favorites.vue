@@ -1,5 +1,5 @@
 <template>
-	<view class="page page-favorites" :class="{ 'theme-dark': isDark }">
+	<view class="page page-favorites" :class="[{ 'theme-dark': isDark }, paletteClass]">
 		<app-header :back="true" />
 
 		<view class="shell">
@@ -45,6 +45,7 @@ import { notes, ensureNotesLoaded } from '../../src/core/notesStore.js'
 import { ensureSocialLoaded, isFavorite } from '../../src/core/socialStore.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
+import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 onShow(() => {

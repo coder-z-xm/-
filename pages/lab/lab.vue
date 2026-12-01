@@ -1,5 +1,5 @@
 <template>
-	<view class="page page-lab" :class="{ 'theme-dark': isDark }">
+	<view class="page page-lab" :class="[{ 'theme-dark': isDark }, paletteClass]">
 		<app-header :back="true" />
 
 		<view class="shell">
@@ -102,6 +102,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { isDark } from '../../src/theme.js'
+import { currentAccent, paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 const amplitude = ref(2)
@@ -111,7 +112,7 @@ const formulaInput = ref('2*cos(6.28*t)')
 
 const omega = computed(() => (2 * Math.PI * frequency.value).toFixed(2))
 const period = computed(() => (1 / frequency.value).toFixed(2))
-const sliderColor = computed(() => (isDark.value ? '#e0709f' : '#19191c'))
+const sliderColor = computed(() => (isDark.value ? currentAccent(true) : '#19191c'))
 
 const formulaText = computed(
 	() => `x(t) = ${amplitude.value.toFixed(1)} ${waveType.value}(${omega.value}t)`
