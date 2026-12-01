@@ -17,7 +17,7 @@ import {
 	cloudUpdateNote,
 	hasCloudSession
 } from './cloud.js'
-import { fromCloudNote, toCloudPayload } from './cloudModel.js'
+import { fromCloudNote, toCloudPayload, validateCloudNote } from './cloudModel.js'
 import { user } from './userStore.js'
 
 const QUEUE_KEY = 'zhixu:sync-queue:v1'
@@ -41,16 +41,19 @@ let queue = readQueue()
 let tombstones = readTombstones()
 let flushPromise = null
 let flushTimer = null
+const invalidNotified = new Set()
 
 const handlers = {
 	getNote: null,
 	applyCloudNote: null,
+	applyCloudMeta: null,
 	notify: null
 }
 
 export function registerSyncHandlers(next = {}) {
 	if (typeof next.getNote === 'function') handlers.getNote = next.getNote
 	if (typeof next.applyCloudNote === 'function') handlers.applyCloudNote = next.applyCloudNote
+	if (typeof next.applyCloudMeta === 'function') handlers.applyCloudMeta = next.applyCloudMeta
 	if (typeof next.notify === 'function') handlers.notify = next.notify
 }
 
@@ -67,6 +70,18 @@ export const syncAdapter = {
 			return { ok: false, skipped: true, reason: 'read-only-note' }
 		}
 
+		// 云端有字段上限；本地照常保存，超出时只提示、不静默截断
+		const validation = validateCloudNote(note)
+		if (!validation.ok) {
+			syncState.lastError = validation.message
+			if (!invalidNotified.has(note.id)) {
+				invalidNotified.add(note.id)
+				notify(validation.message)
+			}
+			return { ok: false, skipped: true, reason: 'invalid-cloud-note' }
+		}
+
+		invalidNotified.delete(note.id)
 		enqueue(note)
 		scheduleFlush()
 
@@ -243,8 +258,7 @@ function enqueue(note) {
 	if (index >= 0) queue.splice(index, 1, item)
 	else queue.push(item)
 
-	if (queue.length > MAX_QUEUE) queue.splice(0, queue.length - MAX_QUEUE)
-
+	trimQueue()
 	persistQueue()
 }
 
@@ -263,6 +277,25 @@ function removeIfSame(item) {
 		queue.splice(index, 1)
 		persistQueue()
 	}
+}
+
+/**
+ * 队列超限时优先保留删除操作：
+ * 保存失败的内容还在本机，删除操作一旦丢了，云端副本可能永远留着。
+ */
+function trimQueue() {
+	if (queue.length <= MAX_QUEUE) return
+
+	const deletes = queue.filter(item => item.type === 'delete')
+	const saves = queue.filter(item => item.type !== 'delete')
+	const keepSaves = Math.max(0, MAX_QUEUE - deletes.length)
+	const dropped = saves.length > keepSaves ? saves.length - keepSaves : 0
+
+	if (dropped > 0) {
+		notify(`待同步队列已满，较早的 ${dropped} 条保存未推送；本地内容仍保留`)
+	}
+
+	queue = [...deletes, ...saves.slice(-keepSaves)]
 }
 
 function scheduleFlush(delay = FLUSH_DELAY) {
@@ -295,9 +328,8 @@ async function runFlush() {
 	const snapshot = queue.slice()
 
 	for (const item of snapshot) {
-		// 换账号后，旧账号的待推送内容直接丢弃
+		// 换账号后，旧账号的待推送内容保留在队列里，等原账号登录再继续
 		if (item.uid && user.id && item.uid !== user.id) {
-			removeIfSame(item)
 			continue
 		}
 
@@ -326,15 +358,24 @@ async function runFlush() {
 					? await cloudUpdateNote(item.id, item.payload, item.baseVersion)
 					: await cloudCreateNote(item.payload)
 
-			// 等待网络期间可能有更新的保存；有就不回写旧的远端结果
-			const latest = handlers.getNote ? handlers.getNote(item.id) : null
-			removeIfSame(item)
-
-			if (latest && Number(latest.updatedAt) > Number(item.updatedAt)) {
-				enqueue(latest)
+			// 请求期间退出 / 切换账号：不要把这批内容回写到当前身份下
+			if (item.uid && (!user.cloud || !user.id || user.id !== item.uid)) {
 				continue
 			}
 
+			// 等待网络期间可能有更新的保存；有就不回写旧正文，只合并云端元信息后再排队
+			const latest = handlers.getNote ? handlers.getNote(item.id) : null
+
+			if (latest && Number(latest.updatedAt) > Number(item.updatedAt)) {
+				if (handlers.applyCloudMeta) await handlers.applyCloudMeta(remote, item.id)
+				const refreshed = handlers.getNote ? handlers.getNote(item.id) : latest
+				enqueue(refreshed || latest)
+				removeIfSame(item)
+				scheduleFlush(200)
+				continue
+			}
+
+			removeIfSame(item)
 			if (handlers.applyCloudNote) await handlers.applyCloudNote(remote, item.id)
 			pushed += 1
 		} catch (error) {
@@ -446,6 +487,14 @@ async function handlePushError(error, item, local) {
 	if (code === 'FORBIDDEN' || code === 'ID_CONFLICT') {
 		removeIfSame(item)
 		syncState.lastError = error.message
+		return 'continue'
+	}
+
+	// 数据本身超限 / 不合法：重试也不会成功，丢弃队列但保留本机内容
+	if (code === 'CONTENT_TOO_LONG' || code === 'FIELD_TOO_LONG' || code === 'INVALID_PARAM') {
+		removeIfSame(item)
+		syncState.lastError = error.message
+		notify(error.message)
 		return 'continue'
 	}
 

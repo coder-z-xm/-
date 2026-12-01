@@ -5,3 +5,10 @@ node_modules/
 .env
 .env.*
 .claude/settings.local.json
+
+# 仅本地使用，永远不提交到 GitHub
+/gpt协作
+/gpt协作.md
+/claude协作
+/claude协作.md
+/token使用账单/

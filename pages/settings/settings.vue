@@ -17,7 +17,7 @@
 					<view class="row">
 						<view class="row-copy">
 							<text class="row-title">深色模式</text>
-							<text class="row-desc">纸感底色与文字灰阶一起切换，全站生效。</text>
+							<text class="row-desc">纸感底色与文字灰阶一起切换；自动规则在「我的」页设置。</text>
 						</view>
 
 						<switch :checked="isDark" color="#6b57ff" @change="onThemeChange" />

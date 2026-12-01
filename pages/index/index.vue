@@ -1,9 +1,12 @@
 <template>
 	<view class="page page-home" :class="[{ 'theme-dark': isDark }, paletteClass]">
+		<view class="home-geometry-rail" aria-hidden="true"></view>
+		<view class="home-left-fold" aria-hidden="true"></view>
 		<app-header active="home" action="新建笔记" @action="create" />
 
 		<view class="hero-band">
 			<view class="hero-bands"></view>
+			<geometry-art kind="crest" class="hero-corner" />
 
 			<view class="shell">
 				<!-- 首屏 -->
@@ -28,6 +31,7 @@
 
 					<view class="hero-side">
 						<view class="search-card" @click="goNotesSearch">
+							<geometry-art kind="lens" class="search-art" />
 							<text class="eyebrow">Search</text>
 							<view class="search-line">
 								<text class="search-icon">⌕</text>
@@ -87,7 +91,8 @@
 			</view>
 
 			<!-- 功能一览 -->
-			<view class="section">
+			<view class="section feature-index-section">
+				<geometry-art kind="ribbon" class="feature-ribbon" />
 				<view class="section-head">
 					<view class="section-title-wrap">
 						<text class="eyebrow">Feature Index</text>
@@ -97,16 +102,18 @@
 
 				<view class="lab-grid">
 					<view class="lab-card" @click="goHeatmap">
+						<geometry-art kind="loops" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">01</text>
 							<text class="lab-arrow">↗</text>
 						</view>
 						<text class="lab-title">知识热力图</text>
-						<text class="lab-desc">知识点变成会呼吸的圆圈，圈越大，关联的笔记越多。</text>
+						<text class="lab-desc">知识点变成会呼吸的圆圈，大小综合基础权重与关联笔记数（视觉原型）。</text>
 						<text class="lab-link">打开热力图 →</text>
 					</view>
 
 					<view class="lab-card" @click="goLab">
+						<geometry-art kind="sweep" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">02</text>
 							<text class="lab-arrow">↗</text>
@@ -117,6 +124,7 @@
 					</view>
 
 					<view class="lab-card" @click="goTree">
+						<geometry-art kind="prism" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">03</text>
 							<text class="lab-arrow">↗</text>
@@ -127,6 +135,7 @@
 					</view>
 
 					<view class="lab-card lab-card-palette" @click="goMine">
+						<geometry-art kind="petals" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">04</text>
 							<text class="lab-arrow">✦</text>
@@ -164,6 +173,7 @@
 					</view>
 
 					<view class="lab-card" @click="create">
+						<geometry-art kind="cone" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">05</text>
 							<text class="lab-arrow">↗</text>
@@ -174,16 +184,18 @@
 					</view>
 
 					<view class="lab-card" @click="goLogin">
+						<geometry-art kind="portal" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">06</text>
 							<text class="lab-arrow">↗</text>
 						</view>
 						<text class="lab-title">云端账号与权限</text>
-						<text class="lab-desc">账号 + 密码登录云端；私有笔记仅作者可改，公开笔记进共享广场。</text>
+						<text class="lab-desc">账号 + 密码与作者权限代码已接入；云函数尚未部署，待真实环境验证。</text>
 						<text class="lab-link">打开登录 →</text>
 					</view>
 
 					<view class="lab-card" @click="goShare">
+						<geometry-art kind="knot" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">07</text>
 							<text class="lab-arrow">↗</text>
@@ -194,19 +206,24 @@
 					</view>
 
 					<view class="lab-card" @click="goNotes">
+						<geometry-art kind="steps" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">08</text>
 							<text class="lab-arrow">↗</text>
 						</view>
 						<text class="lab-title">本地优先 · 云端同步</text>
-						<text class="lab-desc">先写 IndexedDB，再后台同步到云端；断网保留待同步队列。</text>
+						<text class="lab-desc">先写 IndexedDB，再后台推送；云函数待部署，未部署时保持本地模式。</text>
 						<text class="lab-link">打开笔记仓库 →</text>
 					</view>
 				</view>
 			</view>
 
+			<!-- 仅这一处采用横向贯穿内容区的曲线，其他位置保持局部构图。 -->
+			<view class="geometry-crossflow" aria-hidden="true"></view>
+
 			<!-- 本周精选 -->
-			<view class="section">
+			<view class="section featured-section">
+				<geometry-art kind="facets" class="featured-prism" />
 				<view class="section-head">
 					<view class="section-title-wrap">
 						<text class="eyebrow">Featured</text>
@@ -229,6 +246,7 @@
 							<view class="feature-body">
 								<view class="feature-top">
 									<text class="pill pill-light">{{ note.category }}</text>
+									<geometry-art v-if="index < 3" :kind="['sine', 'helix', 'tiles'][index]" class="feature-card-art" />
 									<text class="feature-dots">•••</text>
 								</view>
 
@@ -262,7 +280,8 @@
 			</view>
 
 			<!-- 最近更新 -->
-			<view class="section">
+			<view class="section recent-section">
+				<geometry-art kind="folds" class="recent-folds" />
 				<view class="section-head">
 					<view class="section-title-wrap">
 						<text class="eyebrow">Recent</text>
@@ -294,6 +313,7 @@
 					</view>
 				</view>
 			</view>
+			<view class="geometry-afterword" aria-hidden="true"></view>
 		</view>
 	</view>
 </template>
@@ -301,7 +321,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { notes, ensureNotesLoaded, openNewNote } from '../../src/core/notesStore.js'
+import { ensureNotesLoaded, openNewNote, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { ensureSocialLoaded, isLiked, likeCount, toggleLike } from '../../src/core/socialStore.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { requestSearchFocus } from '../../src/core/search.js'
@@ -314,6 +334,7 @@ import {
 	setPaletteMode
 } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import GeometryArt from '../../components/geometry-art/geometry-art.vue'
 
 onShow(() => {
 	ensureNotesLoaded()
@@ -536,6 +557,74 @@ function create() {
 	padding-bottom: 110px;
 }
 
+/* 标题及内容在前景，独立背景图形位于它们的下层。 */
+.page-home > .shell {
+	position: relative;
+	z-index: 1;
+}
+
+.hero-title,
+.section-title-wrap {
+	position: relative;
+	z-index: 2;
+}
+
+.home-left-fold {
+	position: absolute;
+	top: clamp(620px, 80vh, 860px);
+	left: clamp(-140px, -9vw, -70px);
+	z-index: 0;
+	width: clamp(260px, 34vw, 440px);
+	aspect-ratio: 3 / 7;
+	pointer-events: none;
+	background: url('/static/geometry-left-band.svg') center / contain no-repeat;
+	opacity: 0.88;
+}
+
+.geometry-afterword {
+	height: 120px;
+	margin-top: 36px;
+	pointer-events: none;
+	background: linear-gradient(105deg, var(--hero-bands-a), var(--hero-bands-b), var(--hero-bands-c));
+	-webkit-mask: url('/static/geometry-drape.svg') center / 100% 100% no-repeat;
+	mask: url('/static/geometry-drape.svg') center / 100% 100% no-repeat;
+	opacity: 0.58;
+}
+
+/* 单幅纵向波浪贯穿整页，不使用周期平铺。 */
+.home-geometry-rail {
+	position: absolute;
+	inset: 100px 0 0;
+	z-index: 0;
+	pointer-events: none;
+	background: linear-gradient(135deg, var(--geo-a), var(--geo-b) 48%, var(--geo-c));
+	-webkit-mask: url('/static/geometry-rhythm.svg') center top / 100% 100% no-repeat;
+	mask: url('/static/geometry-rhythm.svg') center top / 100% 100% no-repeat;
+	opacity: 0.3;
+}
+
+.theme-dark .home-geometry-rail {
+	opacity: 0.4;
+}
+
+.geometry-crossflow {
+	height: 96px;
+	margin-top: 34px;
+	pointer-events: none;
+	background: linear-gradient(100deg, var(--hero-bands-a), var(--hero-bands-b) 58%, var(--hero-bands-c));
+	-webkit-mask: url('/static/geometry-crossflow-thin.svg') center / 100% 100% no-repeat;
+	mask: url('/static/geometry-crossflow-thin.svg') center / 100% 100% no-repeat;
+	opacity: 0.46;
+}
+
+@supports not ((mask-image: url('/static/geometry-rhythm.svg')) or (-webkit-mask-image: url('/static/geometry-rhythm.svg'))) {
+	.home-geometry-rail,
+	.geometry-crossflow,
+	.geometry-afterword {
+		display: none;
+	}
+}
+
 /* 首屏：柔光球 + 纸张叠层，制造前后关系 */
 .hero {
 	position: relative;
@@ -548,6 +637,7 @@ function create() {
 /* 大胆背景：全宽深色带 + 大曲线几何 */
 .hero-band {
 	position: relative;
+	z-index: 1;
 	overflow: hidden;
 	color: #ffffff;
 	background: linear-gradient(
@@ -584,6 +674,63 @@ function create() {
 
 .theme-dark .hero-bands {
 	opacity: 0.7;
+}
+
+.hero-corner {
+	left: 0;
+	bottom: 0;
+	width: 350px;
+	height: 230px;
+	opacity: 0.13;
+}
+
+.feature-index-section,
+.featured-section,
+.recent-section {
+	position: relative;
+	isolation: isolate;
+}
+
+.feature-index-section > .section-head,
+.feature-index-section > .lab-grid,
+.featured-section > .section-head,
+.featured-section > .feature-stage,
+.recent-section > .section-head,
+.recent-section > .note-list {
+	position: relative;
+	z-index: 1;
+}
+
+.feature-ribbon {
+	top: 8px;
+	right: 0;
+	width: 350px;
+	height: 245px;
+	opacity: 0.38;
+}
+
+.recent-folds {
+	right: 0;
+	top: -12px;
+	width: 330px;
+	height: 190px;
+	opacity: 0.18;
+}
+
+.theme-dark .feature-ribbon {
+	opacity: 0.48;
+}
+
+.theme-dark .recent-folds {
+	opacity: 0.22;
+}
+
+.featured-prism {
+	top: 8px;
+	right: 0;
+	width: 330px;
+	height: 170px;
+	opacity: 0.24;
 }
 
 .hero-band .shell {
@@ -753,6 +900,8 @@ function create() {
 }
 
 .search-card {
+	position: relative;
+	overflow: hidden;
 	padding: 20px 22px;
 	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
 	border: 1px solid var(--surface-border);
@@ -763,6 +912,14 @@ function create() {
 		border-color 0.2s ease,
 		transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
 		box-shadow 0.25s ease;
+}
+
+.search-art {
+	top: 14px;
+	right: 22px;
+	width: 74px;
+	height: 28px;
+	opacity: 0.65;
 }
 
 .search-line {
@@ -1105,6 +1262,9 @@ function create() {
 }
 
 .lab-card {
+	position: relative;
+	overflow: hidden;
+	isolation: isolate;
 	display: flex;
 	flex-direction: column;
 	min-height: 176px;
@@ -1117,7 +1277,23 @@ function create() {
 	transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
 }
 
+.lab-art {
+	top: 18px;
+	right: 38px;
+	width: 118px;
+	height: 66px;
+	opacity: 0.82;
+	--geometry-stroke: 10px;
+}
+
+/* 图形独占卡片上方留白；标题、描述和入口从该区域下方开始。 */
+.lab-card > :not(.geometry-art) {
+	position: relative;
+	z-index: 1;
+}
+
 .lab-card-top {
+	min-height: 66px;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -1392,6 +1568,23 @@ function create() {
 	justify-content: space-between;
 }
 
+.feature-top .pill {
+	max-width: 45%;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.feature-card-art {
+	position: relative;
+	flex: 1 1 118px;
+	min-width: 48px;
+	max-width: 130px;
+	height: 62px;
+	margin: 0 16px 0 auto;
+	opacity: 0.7;
+}
+
 .pill {
 	display: inline-block;
 	padding: 5px 9px;
@@ -1633,6 +1826,79 @@ function create() {
 }
 
 @media (max-width: 899px) {
+	.home-left-fold {
+		top: 880px;
+		left: -115px;
+		width: 260px;
+	}
+
+	.geometry-afterword {
+		height: 82px;
+		margin-top: 24px;
+	}
+
+	.home-geometry-rail {
+		opacity: 0.22;
+	}
+
+	.geometry-crossflow {
+		height: 68px;
+		margin-top: 24px;
+	}
+
+	.theme-dark .home-geometry-rail {
+		opacity: 0.3;
+	}
+
+	.featured-prism {
+		top: 20px;
+		width: 140px;
+		height: 130px;
+		opacity: 0.18;
+	}
+
+	.lab-art {
+		width: 104px;
+		height: 58px;
+	}
+
+	.lab-card-top {
+		min-height: 58px;
+	}
+
+	.feature-card-art {
+		max-width: 90px;
+		height: 48px;
+	}
+
+	.hero-corner {
+		width: 200px;
+		height: 160px;
+		opacity: 0.09;
+	}
+
+	.feature-ribbon {
+		top: 16px;
+		width: 140px;
+		height: 170px;
+		opacity: 0.24;
+	}
+
+	.theme-dark .feature-ribbon {
+		opacity: 0.3;
+	}
+
+	.recent-folds {
+		top: 4px;
+		width: 175px;
+		height: 150px;
+		opacity: 0.09;
+	}
+
+	.theme-dark .recent-folds {
+		opacity: 0.13;
+	}
+
 	.hero-band .hero {
 		padding: 46px 0 44px;
 	}

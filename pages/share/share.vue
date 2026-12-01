@@ -89,7 +89,7 @@
 <script setup>
 import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { notes, ensureNotesLoaded, openNewNote } from '../../src/core/notesStore.js'
+import { ensureNotesLoaded, openNewNote, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import {
 	ensureSocialLoaded,

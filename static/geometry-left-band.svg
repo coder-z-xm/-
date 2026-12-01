@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1400" preserveAspectRatio="xMidYMid meet">
+  <!-- 单条原创等宽曲线：固定 86 单位描画宽度，等比例显示，不含字形。 -->
+  <defs>
+    <linearGradient id="face" x1="120" y1="70" x2="400" y2="1330" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6951cf"/>
+      <stop offset=".36" stop-color="#5366ce"/>
+      <stop offset=".72" stop-color="#428eae"/>
+      <stop offset="1" stop-color="#8dbbb8"/>
+    </linearGradient>
+    <radialGradient id="fold">
+      <stop stop-color="#26365e" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#26365e" stop-opacity="0"/>
+    </radialGradient>
+    <path id="centerline" d="M338 82C473 211 153 245 158 433C162 600 416 604 404 811C394 1013 180 1031 159 1287"/>
+    <mask id="band" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="1400">
+      <use href="#centerline" fill="none" stroke="#fff" stroke-width="86" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <use href="#centerline" fill="none" stroke="url(#face)" stroke-width="86" stroke-linecap="round" stroke-linejoin="round"/>
+  <g mask="url(#band)">
+    <ellipse cx="184" cy="445" rx="100" ry="90" fill="url(#fold)"/>
+    <ellipse cx="386" cy="819" rx="100" ry="100" fill="url(#fold)"/>
+  </g>
+</svg>

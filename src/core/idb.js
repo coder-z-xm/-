@@ -35,10 +35,12 @@ function readFallbackNotes() {
 }
 
 function writeFallbackNotes(list) {
+	// 必须把失败抛给调用方：否则编辑器会以为已保存，刷新后内容消失
 	try {
 		localStorage.setItem(FALLBACK_NOTES_KEY, JSON.stringify(list))
 	} catch (error) {
 		console.warn('[idb] 写入 localStorage 兜底笔记失败', error)
+		throw error
 	}
 }
 
@@ -57,6 +59,7 @@ function writeFallbackMeta(meta) {
 		localStorage.setItem(FALLBACK_META_KEY, JSON.stringify(meta))
 	} catch (error) {
 		console.warn('[idb] 写入 localStorage 兜底元数据失败', error)
+		throw error
 	}
 }
 

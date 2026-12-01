@@ -7,6 +7,52 @@
 
 export const CLOUD_NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{6,64}$/
 
+// 与 notes.schema.json / zhixu-notes 云对象保持一致
+export const CLOUD_LIMITS = {
+	title: 120,
+	content: 20000,
+	summary: 500,
+	category: 40,
+	tags: 10,
+	tag: 20
+}
+
+/** 本地保存不限制长度；只在上云前提示，超出时保留本机内容、不静默截断 */
+export function validateCloudNote(note) {
+	const title = String(note?.title ?? '').trim()
+	const content = String(note?.content ?? '')
+	const summary = String(note?.summary ?? '')
+	const category = String(note?.category ?? '')
+	const tags = Array.isArray(note?.tags) ? note.tags.map(tag => String(tag)) : []
+
+	if (!title && !content.trim()) {
+		return { ok: false, message: '标题和正文不能同时为空' }
+	}
+	if (content.length > CLOUD_LIMITS.content) {
+		return {
+			ok: false,
+			message: `正文 ${content.length} 字符，超过云端 ${CLOUD_LIMITS.content} 字符上限；内容已保留在本机，未同步`
+		}
+	}
+	if (title.length > CLOUD_LIMITS.title) {
+		return { ok: false, message: `标题超过云端 ${CLOUD_LIMITS.title} 字符上限，未同步` }
+	}
+	if (summary.length > CLOUD_LIMITS.summary) {
+		return { ok: false, message: `摘要超过云端 ${CLOUD_LIMITS.summary} 字符上限，未同步` }
+	}
+	if (category.length > CLOUD_LIMITS.category) {
+		return { ok: false, message: `分类超过云端 ${CLOUD_LIMITS.category} 字符上限，未同步` }
+	}
+	if (tags.length > CLOUD_LIMITS.tags) {
+		return { ok: false, message: `标签最多 ${CLOUD_LIMITS.tags} 个，未同步` }
+	}
+	if (tags.some(tag => tag.length > CLOUD_LIMITS.tag)) {
+		return { ok: false, message: `单个标签最多 ${CLOUD_LIMITS.tag} 字符，未同步` }
+	}
+
+	return { ok: true }
+}
+
 function toMillis(value) {
 	if (value === null || value === undefined || value === '') return 0
 	if (value instanceof Date) return value.getTime()

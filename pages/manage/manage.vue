@@ -48,7 +48,7 @@
 <script setup>
 import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { ensureNotesLoaded, notes, saveNote } from '../../src/core/notesStore.js'
+import { ensureNotesLoaded, saveNote, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { canEditNote } from '../../src/core/permissions.js'
 import { copyNoteLink } from '../../src/core/share.js'
 import { formatUpdatedAt } from '../../src/core/format.js'

@@ -5,7 +5,7 @@
  * 这样列表 / 首页 / 详情 / 编辑器共享同一份数据，不会出现各页面各读 demo 数据。
  */
 
-import { reactive } from 'vue'
+import { reactive, watchEffect } from 'vue'
 import { deleteNote as deleteNoteFromIdb, getAllNotes, putNote, isFallbackMode } from './idb.js'
 import { readDraft, readAllDrafts, clearDraft } from './draft.js'
 import { normalizeTitle, summaryFromContent } from './format.js'
@@ -13,7 +13,7 @@ import { isNoteDeleted, registerSyncHandlers, syncAdapter } from './sync.js'
 import { cloudListMine, cloudListPublic, hasCloudSession } from './cloud.js'
 import { fromCloudNote, shouldAcceptRemote } from './cloudModel.js'
 import { ensureUserLoaded, user } from './userStore.js'
-import { canEditNote } from './permissions.js'
+import { canEditNote, canReadNote } from './permissions.js'
 import { forgetNote } from './socialStore.js'
 import { notes as demoNotes } from '../data/demo.js'
 
@@ -25,8 +25,20 @@ function cloneAttachments(list) {
 	return Array.isArray(list) ? list.map(item => ({ ...item })) : []
 }
 
-/** 页面直接使用的响应式数组；加载完成后原地替换内容 */
+/** 原始响应式数组；数据层内部使用，页面展示请用 visibleNotes */
 export const notes = reactive([])
+
+/**
+ * 当前身份可读的笔记（响应式数组，页面可继续用 slice / filter / length）。
+ * 退出 / 换账号后，上一账号缓存在本机的私有笔记会从这里消失；
+ * 公开笔记与本机笔记（未登录云端时）仍然可见。
+ */
+export const visibleNotes = reactive([])
+
+watchEffect(() => {
+	const next = notes.filter(note => canReadNote(note))
+	visibleNotes.splice(0, visibleNotes.length, ...next)
+})
 
 export const storeState = reactive({
 	ready: false,
@@ -422,15 +434,38 @@ export function syncNotesFromCloud() {
 	return syncPromise
 }
 
+/** 按 hasMore 循环拉取，避免新设备只能看到第一页 */
+async function fetchAllPages(fetcher, pageSize, maxPages) {
+	const all = []
+	let skip = 0
+
+	for (let page = 0; page < maxPages; page += 1) {
+		const result = await fetcher({ limit: pageSize, skip })
+		const batch = Array.isArray(result?.notes) ? result.notes : []
+
+		all.push(...batch)
+		if (!result?.hasMore || !batch.length) break
+
+		skip += batch.length
+	}
+
+	return all
+}
+
 async function runCloudSync() {
 	storeState.syncing = true
 	storeState.syncError = ''
 
 	try {
 		const [mine, shared] = await Promise.all([
-			cloudListMine({ limit: 100 }),
-			cloudListPublic({ limit: 50 }).catch(() => [])
+			fetchAllPages(cloudListMine, 100, 10),
+			fetchAllPages(cloudListPublic, 50, 5).catch(() => [])
 		])
+
+		// 拉取期间退出 / 换账号：不要把上一账号的内容合并回本机页面
+		if (!hasCloudSession() || !user.cloud) {
+			return { ok: false, reason: 'session-changed' }
+		}
 
 		await mergeCloudNotes([...mine, ...shared])
 		await queueUnsyncedNotes()
@@ -506,6 +541,33 @@ async function queueUnsyncedNotes() {
 	}
 }
 
+/**
+ * 只合并云端元信息（归属 / 作者 / 版本），保留本地更新的正文。
+ * 用于「创建 / 更新请求在途时用户又改了内容」的场景，避免旧正文覆盖新正文。
+ */
+async function applyCloudMetaToLocal(remoteDoc, localId) {
+	const remote = fromCloudNote(remoteDoc)
+	const existing = getNoteById(localId || remote?.id)
+	if (!remote || !existing) return
+
+	const saved = await putNote(
+		{
+			...existing,
+			// existing 来自响应式数组，tags / attachments 是 Proxy，不能直接进 IDB
+			tags: Array.isArray(existing.tags) ? existing.tags.map(tag => String(tag)) : [],
+			attachments: cloneAttachments(existing.attachments),
+			ownerId: remote.ownerId || existing.ownerId,
+			author: remote.author || existing.author,
+			cloudVersion: remote.cloudVersion,
+			synced: true
+		},
+		{ preserveUpdatedAt: true }
+	)
+
+	upsertMemory(saved)
+	return saved
+}
+
 /** sync.js 推送成功后回写 owner / 作者 / 云端版本 */
 async function applyCloudNoteToLocal(remoteDoc, localId) {
 	const remote = fromCloudNote(remoteDoc)
@@ -548,6 +610,7 @@ export async function deleteNote(id) {
 registerSyncHandlers({
 	getNote: getNoteById,
 	applyCloudNote: applyCloudNoteToLocal,
+	applyCloudMeta: applyCloudMetaToLocal,
 	notify: showToast
 })
 

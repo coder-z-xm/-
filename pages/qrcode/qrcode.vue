@@ -55,6 +55,11 @@
 			</view>
 
 			<!-- 笔记不存在 -->
+			<view v-else-if="loadingRemote" class="empty">
+				<text class="empty-title">载入中…</text>
+				<text class="empty-desc">正在从云端读取这条笔记。</text>
+			</view>
+
 			<view v-else-if="storeState.ready" class="empty">
 				<text class="empty-mark">◌</text>
 				<text class="empty-title">找不到这条笔记</text>
@@ -78,7 +83,10 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { ensureNotesLoaded, notes, storeState } from '../../src/core/notesStore.js'
+import { ensureNotesLoaded, storeState, visibleNotes as notes } from '../../src/core/notesStore.js'
+import { cloudGetNote } from '../../src/core/cloud.js'
+import { fromCloudNote } from '../../src/core/cloudModel.js'
+import { canReadNote } from '../../src/core/permissions.js'
 import {
 	buildQrShare,
 	MAX_QR_LINK_BYTES,
@@ -94,18 +102,42 @@ import AppHeader from '../../components/app-header/app-header.vue'
 
 const id = ref('')
 const zoom = ref(false)
+const remoteNote = ref(null)
+const loadingRemote = ref(false)
 const limit = MAX_QR_LINK_BYTES
 
-onLoad(options => {
+onLoad(async options => {
 	id.value = options?.id ? safeDecode(options.id) : ''
-	ensureNotesLoaded()
+	await ensureNotesLoaded()
+	await loadRemoteIfNeeded()
 })
 
 onShow(() => {
 	ensureNotesLoaded()
+	loadRemoteIfNeeded()
 })
 
-const note = computed(() => notes.find(item => item.id === id.value) || null)
+const note = computed(() => {
+	return notes.find(item => item.id === id.value) || remoteNote.value || null
+})
+
+/** 详情链接可能是从云端按 ID 打开的，本机没有缓存时也要能生成二维码 */
+async function loadRemoteIfNeeded() {
+	if (!storeState.ready || !id.value || loadingRemote.value || remoteNote.value) return
+	if (notes.some(item => item.id === id.value)) return
+
+	loadingRemote.value = true
+
+	try {
+		const remote = await cloudGetNote(id.value)
+		const mapped = fromCloudNote(remote)
+		if (mapped && canReadNote(mapped)) remoteNote.value = mapped
+	} catch (error) {
+		// 未部署 / 无权限 / 不存在：保持空态，不阻塞页面
+	} finally {
+		loadingRemote.value = false
+	}
+}
 const qr = computed(() => (note.value ? buildQrShare(note.value) : null))
 const qrImage = computed(() => (qr.value?.ok ? svgToDataUri(qr.value.svg) : ''))
 

@@ -28,3 +28,20 @@ export function canEditNote(note) {
 
 	return false
 }
+
+/**
+ * 阅读权限：退出 / 换账号后，上一账号缓存在本机的私有笔记不能继续显示。
+ * - 公开笔记（published）任何人可读；
+ * - ownerId === 'local' 的本机笔记只在未登录云端账号时可读；
+ * - 云端笔记只有当前登录的本人可读。
+ */
+export function canReadNote(note) {
+	if (!note) return false
+	if (note.published) return true
+	if (note.ownerId === 'local') return !user.cloud
+	if (note.ownerId === 'demo-other') return false
+
+	if (user.cloud && user.loggedIn && user.id && note.ownerId === user.id) return true
+
+	return false
+}

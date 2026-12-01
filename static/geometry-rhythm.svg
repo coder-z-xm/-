@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 3200" preserveAspectRatio="none">
+  <!-- 保留右侧独立构图；原左侧曲面已迁到 geometry-drape.svg。 -->
+  <g fill="#fff">
+    <path d="M1440 620L1210 900L1330 1190L1440 1080Z" opacity=".38"/>
+    <path d="M1440 2220C1190 2310 1120 2580 1260 2770C1360 2900 1310 3070 1170 3200H1440Z" opacity=".28"/>
+  </g>
+</svg>

@@ -51,19 +51,17 @@ async function findNote(id) {
 	return res && res.data && res.data[0] ? res.data[0] : null
 }
 
-function sanitizeTags(list) {
+function cleanTags(list) {
 	if (!Array.isArray(list)) return []
 
-	return list
-		.map(tag => String(tag || '').trim())
-		.filter(Boolean)
-		.slice(0, MAX_TAGS)
-		.map(tag => tag.slice(0, MAX_TAG_LENGTH))
+	return list.map(tag => String(tag || '').trim()).filter(Boolean)
 }
 
 /**
  * 只接收白名单字段；owner / author / 时间戳 / version 都由服务端决定。
  * shared 与 status 保持一致：公开即 published，私有即 draft。
+ *
+ * 超限时明确返回错误，不静默截断：截断后的正文一旦回写本机，会覆盖完整内容。
  */
 function normalizeInput(input, fallback = {}) {
 	const raw = input || {}
@@ -72,17 +70,49 @@ function normalizeInput(input, fallback = {}) {
 	const summary = String(raw.summary ?? fallback.summary ?? '').trim()
 	const category = String(raw.category ?? fallback.category ?? '未分类').trim() || '未分类'
 	const shared = Boolean(raw.shared ?? fallback.shared)
+	const tags =
+		raw.tags === undefined ? cleanTags(fallback.tags) : cleanTags(raw.tags)
 
-	if (!title && !content.trim()) return null
+	if (!title && !content.trim()) {
+		return { ok: false, code: 'INVALID_PARAM', message: '标题和正文不能同时为空' }
+	}
+
+	const finalTitle = title || '无标题'
+
+	if (finalTitle.length > MAX_TITLE) {
+		return { ok: false, code: 'FIELD_TOO_LONG', message: `标题最多 ${MAX_TITLE} 个字符` }
+	}
+	if (content.length > MAX_CONTENT) {
+		return {
+			ok: false,
+			code: 'CONTENT_TOO_LONG',
+			message: `正文最多 ${MAX_CONTENT} 个字符，请缩短后再同步`
+		}
+	}
+	if (summary.length > MAX_SUMMARY) {
+		return { ok: false, code: 'FIELD_TOO_LONG', message: `摘要最多 ${MAX_SUMMARY} 个字符` }
+	}
+	if (category.length > MAX_CATEGORY) {
+		return { ok: false, code: 'FIELD_TOO_LONG', message: `分类最多 ${MAX_CATEGORY} 个字符` }
+	}
+	if (tags.length > MAX_TAGS) {
+		return { ok: false, code: 'FIELD_TOO_LONG', message: `标签最多 ${MAX_TAGS} 个` }
+	}
+	if (tags.some(tag => tag.length > MAX_TAG_LENGTH)) {
+		return { ok: false, code: 'FIELD_TOO_LONG', message: `单个标签最多 ${MAX_TAG_LENGTH} 个字符` }
+	}
 
 	return {
-		title: (title || '无标题').slice(0, MAX_TITLE),
-		content: content.slice(0, MAX_CONTENT),
-		summary: summary.slice(0, MAX_SUMMARY),
-		category: category.slice(0, MAX_CATEGORY),
-		tags: raw.tags === undefined ? fallback.tags || [] : sanitizeTags(raw.tags),
-		shared,
-		status: shared ? 'published' : 'draft'
+		ok: true,
+		value: {
+			title: finalTitle,
+			content,
+			summary,
+			category,
+			tags,
+			shared,
+			status: shared ? 'published' : 'draft'
+		}
 	}
 }
 
@@ -184,8 +214,9 @@ module.exports = {
 		const id = String((note && note.id) || '')
 		if (!NOTE_ID_PATTERN.test(id)) return authCore.fail('INVALID_PARAM', '笔记 ID 不合法')
 
-		const payload = normalizeInput(note)
-		if (!payload) return authCore.fail('INVALID_PARAM', '标题和正文不能同时为空')
+		const normalized = normalizeInput(note)
+		if (!normalized.ok) return authCore.fail(normalized.code, normalized.message)
+		const payload = normalized.value
 
 		const existing = await findNote(id)
 		if (existing) {
@@ -227,31 +258,52 @@ module.exports = {
 		if (!current) return authCore.fail('NOT_FOUND', '笔记不存在或已删除')
 		if (current.owner_id !== auth.uid) return authCore.fail('FORBIDDEN', '只能修改自己的笔记')
 
+		const currentVersion = Number(current.version || 0)
 		const expected = Number(baseVersion)
-		if (expected > 0 && expected !== Number(current.version || 0)) {
+		if (expected > 0 && expected !== currentVersion) {
 			return {
 				...authCore.fail('VERSION_CONFLICT', '云端已有更新的版本'),
 				note: toClient(current)
 			}
 		}
 
-		const payload = normalizeInput(patch, current)
-		if (!payload) return authCore.fail('INVALID_PARAM', '标题和正文不能同时为空')
+		const normalized = normalizeInput(patch, current)
+		if (!normalized.ok) return authCore.fail(normalized.code, normalized.message)
+		const payload = normalized.value
 
 		const next = {
 			...payload,
-			version: Number(current.version || 0) + 1,
+			version: currentVersion + 1,
 			updated_at: new Date()
 		}
 
+		/*
+		 * 版本校验必须和写入放在同一条更新条件里：
+		 * 只读出来比较再按 _id 更新，两个并发请求会同时通过校验。
+		 */
 		try {
-			await notes.doc(id).update(next)
+			const result = await notes
+				.where({ _id: id, owner_id: auth.uid, version: currentVersion })
+				.update(next)
+
+			const updated = Number(result && result.updated) || 0
+			if (updated > 0) {
+				return authCore.ok({ note: toClient({ ...current, ...next }) })
+			}
 		} catch (error) {
 			console.error('[zhixu-notes] update failed', error)
 			return authCore.fail('DB_ERROR', '更新云端笔记失败，请稍后重试')
 		}
 
-		return authCore.ok({ note: toClient({ ...current, ...next }) })
+		// 条件未命中：说明期间被其他请求改过，返回最新版本
+		const fresh = await findNote(id)
+		if (!fresh) return authCore.fail('NOT_FOUND', '笔记不存在或已删除')
+		if (fresh.owner_id !== auth.uid) return authCore.fail('FORBIDDEN', '只能修改自己的笔记')
+
+		return {
+			...authCore.fail('VERSION_CONFLICT', '云端已有更新的版本'),
+			note: toClient(fresh)
+		}
 	},
 
 	async remove({ token, id } = {}) {

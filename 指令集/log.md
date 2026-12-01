@@ -5,6 +5,114 @@
 
 ---
 
+## 2026-12-01 20:46 ｜ 深浅色自动切换：夜间 / 低电量 + 「我的」页开关
+
+- **修改内容概括**：新增深浅色自动规则：夜间（19:00–07:00 或系统深色）或电量低于 20% 时自动切深色；「我的」页新增 `Theme` 分组，提供手动深色、夜间自动、低电量自动三个开关与当前状态行，两个自动开关默认开启。手动切换会记为人工选择，自动规则只在条件发生状态变化时接管；关闭开关后保留当前外观并转为人工选择，停止后续自动切换。未改任何 CSS 或艺术设计。
+- **涉及文件**：`src/theme.js`、`pages/mine/mine.vue`、`pages/settings/settings.vue`、`App.vue`、`claude协作.md`、`指令集/log.md`、`指令集/problem.md`、`AI_details/AI_LOG.md`
+- **代码部分与决策**：
+  - `theme.js`：新增 `autoTimeEnabled` / `autoBatteryEnabled`（默认读不到即开启）、`batterySupported` / `batteryLevel`、`themeSource` / `autoReason` / `autoStatus`；`applyTheme(dark, source)` 持久化外观来源；`evaluateAutoTheme()` 仅在夜间 / 低电量条件发生 `false ↔ true` 变化时切换，人工选择在条件未变化前不被定时检查覆盖。
+  - 监听：`prefers-color-scheme` 变化、Battery API 的 `levelchange` / `chargingchange`、H5 `visibilitychange`、页面可见时每 60 秒补查；`App.vue` 的 `onShow` 再评估一次。Battery API 不可用时开关置灰，其余规则正常。
+  - UI：`mine.vue` 新增 `Theme` 卡片四行，全部复用现有 `.group` / `.group-card` / `.row` / `.row-copy` 样式，未新增样式；`settings.vue` 只补一句「自动规则在『我的』页设置」。
+- **思路与决策**：两个自动开关默认开启，符合「用户不需要再关掉」；夜间判定取「本地时间 **或** 系统深色」，手动覆盖持续到下一次条件变化；低电量不区分是否充电，阈值严格小于 20%。所有偏好存本机 localStorage，键为 `zhixu-theme-auto-time` / `-auto-battery` / `-source` / `-last`。
+- **验证**：4 个改动文件的 `<script>` 与 `theme.js` 均通过 `node --check`；用假 `vue` / `uni` / `window` / `navigator` / 时钟做 27 项逻辑测试全部通过（默认开启、夜间、低电量、手动切浅不被轮询覆盖、关闭规则保留当前外观并转人工、切换无关开关不覆盖手动选择）；`git diff --check` 通过。**未做浏览器 / 真机视觉验收，未构建、未部署、未提交。**
+- **未做 / 边界**：夜间时段固定 19:00–07:00，不提供自定义；系统偏好按「或」参与，若系统常驻深色则应用全天深色；iOS Safari 无 Battery API，低电量开关不可用；手动切换后若希望固定一段时间不被自动规则接管，需要额外时间戳逻辑；未处理充电中豁免；该功能不涉及云端与 schema。
+
+---
+
+## 2026-12-01 20:34 ｜ 等宽左侧色带、顶部实心曲面与细波浪原版接入
+
+- **修改内容概括**：左侧改为严格等宽的原创色带，顶部同心圆换成实心曲面；回查首次写入记录，提取并重新接入中部细波浪原版资源。
+- **涉及文件**：`pages/index/index.vue`、`components/geometry-art/geometry-art.vue`、新增 `static/geometry-left-band.svg`、`static/geometry-crossflow-thin.svg`；删除临时 `static/geometry-left-fold.svg`；更新 `gpt协作.md`、`指令集/log.md`、`AI_details/AI_LOG.md`。
+- **代码部分与决策**：固定 stroke-width 86，SVG 与容器等比例显示；顶部改用 crest。细波浪直接提取首次记录的两条曲线路径，保留 96px / 68px 容器高度及 `.46` 透明度，以新资源 URL 排除沿用旧资源的影响。旧资源内容其实已与首次版本相同，不能将视觉差异未经验证归因于缓存。
+- **验证**：21 个 SFC、两份 CSS、相关 SVG XML、等宽参数、原版内容及资源引用检查通过。未做页面视觉验证，未构建、部署、提交或推送。
+
+---
+
+## 2026-12-01 20:29 ｜ 恢复中部横向细波浪，左侧改原创曲面
+
+- **修改内容概括**：恢复用户认可的中部贯通左右细波浪；左侧参考本地 iPad 图的质感，改为原创非文字宽曲面。保留卡片图形和旧曲面，后者移到页尾留白。
+- **涉及文件**：`pages/index/index.vue`、`static/geometry-crossflow.svg`、`static/geometry-rhythm.svg`、新增 `static/geometry-left-fold.svg`、`static/geometry-drape.svg`、`gpt协作.md`、`指令集/log.md`、`AI_details/AI_LOG.md`。
+- **代码部分与决策**：横向 SVG 恢复原始两条细曲线路径，保持原位置和透明度；新左侧用蓝紫青绿原创轮廓及局部明暗，临时拟字形 `mini-ribbon.svg` 已删除；明确标题和内容在上、装饰在下。旧左侧轮廓及原透明度存入独立 SVG，在页尾展示，不重复平铺。
+- **验证**：21 个 SFC 编译、四份相关 SVG XML 解析通过。未做页面视觉验证，未构建、部署、提交或推送。
+
+---
+
+## 2026-12-01 20:17 ｜ 降低左侧竖向色带透明度
+
+- **修改内容概括**：最左侧两层色带遮罩透明度由 `.54 / .32` 降为 `.22 / .10`，减弱大色块的存在感。
+- **涉及文件**：`static/geometry-rhythm.svg`、`gpt协作.md`、`指令集/log.md`、`AI_details/AI_LOG.md`。
+- **代码部分与决策**：只调左侧路径透明度，保留形状和主题渐变；右侧、横向及卡片图形不改。
+- **验证**：SVG XML 解析通过；按既定要求未做视觉验证，未构建或部署。
+
+---
+
+## 2026-12-01 20:06 ｜ 几何去重，左侧改为连续宽曲面
+
+- **修改内容概括**：按用户反馈取消所有新增背景平铺和卡片装饰循环复用，保留文字框内图形区；波浪沿用原首页的大色块渐变曲面风格。
+- **涉及文件**：`pages/index/index.vue`、`components/geometry-art/geometry-art.vue`、`static/geometry-rhythm.svg`、新增 `static/geometry-crossflow.svg`、`gpt协作.md`、`指令集/log.md`、`AI_details/AI_LOG.md`。
+- **代码部分**：整页遮罩改为单幅纵向构图与 no-repeat；8 张功能卡各一种图形；精选前三张图形不循环；搜索和标题旁各有独立构图；移除列表标记中的图案循环。只在区段之间增加一处横向宽曲面，其他位置不强制贯通。
+- **思路与决策**：保留用户认可的卡片内部位置、厚度、颜色和文字避让，通过独立构图替代机械重复；原有书页和首屏色带保留。图案去重不等同于删除单幅构图内部的层叠关系。
+- **验证**：21 个 SFC、两份 CSS、两份 SVG XML、差异空白及静态图形去重检查通过。未做视觉验证，未重跑生产构建、未部署、未提交或推送。
+
+---
+
+## 2026-12-01 19:55 ｜ 连续几何背景与卡片内部装饰
+
+- **修改内容概括**：在原有首页几何基础上提高设计密度，参考 iPad mini 的流动曲线方向及 JetBrains 的渐变几何方向，扩展至功能卡、精选卡和笔记标记。
+- **涉及文件**：`components/geometry-art/geometry-art.vue`、`static/geometry-rhythm.svg`、`pages/index/index.vue`、`gpt协作.md`、`指令集/log.md`、`AI_details/AI_LOG.md`。
+- **代码部分**：新增 loops / prism / sweep 三种可缩放几何；全页纵向重复 SVG 遮罩（桌面 480px / 窄屏 400px）；8 张功能卡图形占位，精选卡头部 flex 图形，笔记标记内部图形；补搜索卡、书页区和精选标题附近装饰。
+- **思路与决策**：用连续背景与每行卡片内图形衔接滚动节奏；为图形留独立位置，保持文字在前景。保留原有圆弧、折带、叠页、首屏色带及动态书页；沿用现有换肤变量，不增加动画循环或鼠标特效。视觉密度的最终判断交由用户。
+- **验证**：21 个 SFC 编译通过；两份样式编译、新 SVG XML 解析和本轮代码差异空白检查通过。按用户要求未做浏览器视觉验证，未重跑生产构建，未部署、未提交或推送。
+
+---
+
+## 2026-12-01 19:41 ｜ 首页几何背景补充：圆弧、折带与叠页
+
+- **修改内容概括**：对照根目录 `几何参考.png` 和已有几何背景，在原有首屏色带、书页螺旋及全局背景基础上新增三组首页装饰：首屏左下厚圆弧、功能一览右侧圆角折带、最近更新标题旁叠页折面。
+- **涉及文件**：新增 `components/geometry-art/geometry-art.vue`；修改 `pages/index/index.vue`、`指令集/log.md`、`AI_details/AI_LOG.md`、`gpt协作.md`。
+- **代码部分**：复用组件提供 arcs / ribbon / folds 三种纯 CSS 构图；沿用 `--hero-bands-*` 配色变量，跟随现有自动轮播和手动换肤；装饰层不接收输入并从无障碍树隐藏，内容层单独置于上方；899px 以下缩小尺寸并降低透明度。
+- **思路与决策**：保持参考图的大色块、圆角转折和层叠关系，保留原有动态书页；新增元素不增加动画循环或鼠标特效。初版页尾叠页被笔记列表遮住，实际预览后移到标题右侧留白，避免为了可见性覆盖正文。
+- **验证**：21 个 Vue SFC 编译检查通过；最终 H5 隔离生产构建通过；Chrome 实际查看桌面深浅主题及 390px 响应式预览，确认新增几何显示、配色轮播和文字可读性。未做 App / 小程序真机验证；未部署、未提交或推送。隔离预览服务与临时浏览器标签已关闭。
+
+---
+
+## 2026-12-01 19:27 ｜ GPT 接手卡片相位与深色修复、空枝删除；鼠标特效仅出计划
+
+- **修改内容概括**：修复简谐振动深色曲线 CSS URL 解析，新增初相位输入和滑块；知识树支持默认及自定义空枝确认删除、持久化和恢复。用户随后要求鼠标特效先做计划，因此撤回临时特效实现，新增根目录计划书。
+- **涉及文件**：`pages/lab/lab.vue`、`pages/tree/tree.vue`、`鼠标特效计划书.md`、`gpt协作.md`（原有忽略规则保留）、`指令集/log.md`。`App.vue` 临时接入已撤回，`src/core/pointerEffects.js` 临时文件已删除，最终无特效运行代码接入。
+- **代码部分**：图像 data URI 加引号；相位参与 cos/sin 曲线并保持无相位公式兼容；深色轨道颜色适配；空枝隐藏状态持久化、删除前后两次检查、重新添加及重置恢复。保留 Claude 的 `visibleNotes` 过滤。
+- **思路与决策**：删除枝不删除笔记，非空枝先移走笔记；鼠标效果按最新要求仅规划“特效1流动尾迹、特效2水波荡漾”，未确认参考站动态细节，已在计划书注明。
+- **验证**：20 个 SFC 编译检查通过；修改后 H5 隔离生产构建通过（发生在临时特效撤回前，撤回后只重跑 SFC 检查）；卡片脚本内存模拟 8 项、树脚本内存模拟 8 项通过。浏览器测试在 Windows ESM 导入阶段失败，未完成页面实测；未部署、未提交或推送。
+
+---
+
+## 2026-12-01 18:08 ｜ 按 GPT 协作报告修复阅读隔离 / 同步竞态 / 长度上限 / 原子锁等
+
+- **修改内容概括**：按根目录 `gpt协作.md` 的核查报告修复 GPT-01 至 GPT-11：账号退出后的私有笔记阅读隔离、首次创建与继续编辑的竞态、云端长度上限静默截断、公开状态二次转换、乐观锁非原子、localStorage 兜底写入失败仍报成功、队列丢弃删除操作、云列表只拉一页、详情链接不按 ID 取云端、热力图计数重复、首页云端文案超前。另修复「我的」页 `followCount()` 调用导致页面崩溃。`gpt协作.md` 已加入 `.gitignore`，永远不提交。
+- **涉及文件**：修改 `src/core/permissions.js`、`src/core/notesStore.js`、`src/core/sync.js`、`src/core/cloud.js`、`src/core/cloudModel.js`、`src/core/idb.js`、`uniCloud-alipay/cloudfunctions/zhixu-notes/index.js`、`pages/detail/detail.vue`、`pages/qrcode/qrcode.vue`、`pages/mine/mine.vue`、`pages/heatmap/heatmap.vue`、`pages/index/index.vue`、`pages/export/export.vue`、`pages/favorites/favorites.vue`、`pages/follows/follows.vue`、`pages/manage/manage.vue`、`pages/notes/notes.vue`、`pages/share/share.vue`、`pages/tree/tree.vue`、`.gitignore`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`AI_details/AI_LOG.md`、`CLAUDE.md`、桌面 `知序-待接入功能清单.md`
+- **代码部分**：
+  - GPT-01 阅读隔离：`permissions.canReadNote`（公开笔记任何人可读；本机笔记仅在未登录云端时可读；云端私有笔记仅本人可读）；`notesStore.visibleNotes` 为响应式数组，用 `watchEffect` 随 `notes` / `user` 刷新；首页、笔记、共享、收藏、关注、分享管理、导出、热力图、知识树、二维码、详情、我的统计全部改用 `visibleNotes`；详情按 ID 从云端取到内容后也要通过 `canReadNote`；同步请求返回后再次确认当前账号，避免退出 / 切换账号后回写旧内容。
+  - GPT-02 创建竞态：新增 `applyCloudMeta` 回调，只把归属 / 作者 / 云端版本合并到本地最新快照，不覆盖新正文；随后以新版本号走 update，创建只执行一次。
+  - GPT-03 长度上限：`cloudModel.validateCloudNote` 在入队前校验标题 / 正文 / 摘要 / 分类 / 标签；云对象 `normalizeInput` 超限时返回 `CONTENT_TOO_LONG` / `FIELD_TOO_LONG`，不再静默 `slice`；客户端遇到这类错误丢弃队列并提示，保留本机全文。
+  - GPT-04 公开状态：`cloud.js` 的 create / update 不再二次 `toCloudPayload`，直接发送 sync 已转换好的 `shared` 字段。
+  - GPT-05 原子锁：`zhixu-notes.update` 改为 `where({ _id, owner_id, version: currentVersion }).update(next)`，检查 `updated` 条数，未命中返回最新版本冲突。
+  - GPT-06：`idb.writeFallbackNotes` / `writeFallbackMeta` 写入失败时抛错，保存 / 删除不再返回假成功。
+  - GPT-07：队列超限时优先保留全部删除操作，只裁剪较早的保存并提示；换账号时旧账号队列保留，等原账号登录继续。
+  - GPT-08：`notesStore.fetchAllPages` 按 `hasMore` 循环分页（我的最多 10 页，公开最多 5 页）。
+  - GPT-09：详情页与二维码页本机没有可读副本时，用 `cloudGetNote` 按 ID 拉取，只放内存、不写库；详情对云端副本只读，避免误编辑。
+  - GPT-10：热力图的分类 / 标签 / 正文命中先按笔记去重，同一篇只计 1 次；首页与热力图文案改为「综合基础权重与关联笔记数（视觉原型）」。
+  - GPT-11：首页云端账号、同步卡片文案标注「代码已接入，云函数待部署验证」。
+  - 额外修复：`mine.vue` 的 `followCount` 是 computed，脚本里误写成 `followCount()`，构建走查时导致「我的」页 `TypeError`；改为 `followCount.value`。
+- **思路 / 决策**：
+  - 阅读隔离选择「统一可见集合」而不是退出时清库：保留本机数据与待同步队列，UI 立即收紧；退出 / 换账号时旧账号私有云笔记不再出现在任何入口。
+  - 公开笔记不因退出而隐藏；本机 `ownerId === 'local'` 的笔记只在未登录云端账号时显示，避免 B 登录后看到 A 留在设备上的本机笔记。
+  - 超限不截断、不硬塞：本地照常保存，云同步明确失败并提示；二维码分享同样按长度选择二维码或系统分享。
+  - 原子更新依赖 uniCloud `where().update()` 返回 `updated` 条数，这一点只能在真实云环境最终确认；本地用内存数据库验证「并发只有一次成功」。
+- **验证**：云对象单测 44 项通过（新增超限拒绝、并发更新一成功一冲突、最终版本 2）；客户端集成 45 项通过（新增公开状态上云、创建竞态只创建一次、退出后私有云笔记不可见、公开笔记仍可见）；兜底存储失败单测 4 项通过；二维码 10 项、导出 6 项、搜索 10 项通过；20 个 SFC 编译通过；H5 生产构建通过；Chrome E2E 四套全部通过（二维码、搜索、删除 / 导出 / 分享管理 / 设置 / 关于 / 关注、构建产物登录与我的页）；构建走查发现并修复「我的」页崩溃。
+- **未做 / 边界**：阅读隔离是 UI / 数据层可见性，退出后旧账号私有笔记仍留在本机 IndexedDB，开发者工具可直接读取；没有做按账号加密或物理清除。原子更新、详情按 ID 拉取、分页、多账号切换后的队列行为都需要真实云端部署后复测；`where().update()` 的返回值字段名如与实际环境不一致，需要按控制台结果调整。队列仍是全局单队列，只做到保留旧账号条目，没有按账号分库；超过 100 条保存且删除很少时，较早保存会被明确提示后裁剪。
+
+---
+
 ## 2026-12-01 17:44 ｜ 目标 1：短内容二维码分享 + 只读分享页 + 长内容系统分享
 
 - **修改内容概括**：实现目标 1 的二维码轻量化分享。短笔记把标题 / 正文编码进 URL 的 `d` 参数，生成二维码与分享链接；B 扫码打开 `share-view` 只读页，内容随 URL 传入，不登录、不读本地库、不写入本机。长笔记不显示二维码入口，改为系统分享（手机浏览器可调起微信 / QQ）或复制全文。二维码编码引入 MIT 许可的 `qrcode-generator`（vendored 单文件），分享页在启动时跳过 IndexedDB 预热。

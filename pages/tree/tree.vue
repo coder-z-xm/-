@@ -60,6 +60,7 @@
 							<view class="branch-actions">
 								<text class="branch-move" @click.stop="moveBranch(index, -1)">←</text>
 								<text class="branch-move" @click.stop="moveBranch(index, 1)">→</text>
+								<text class="branch-delete" @click.stop="removeBranch(branch.name)">删除</text>
 							</view>
 						</view>
 
@@ -119,7 +120,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { notes, ensureNotesLoaded, saveNote } from '../../src/core/notesStore.js'
+import { ensureNotesLoaded, saveNote, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { DEFAULT_CATEGORIES } from '../../src/core/categories.js'
 import { canEditNote } from '../../src/core/permissions.js'
 import { isDark } from '../../src/theme.js'
@@ -129,11 +130,13 @@ import AppHeader from '../../components/app-header/app-header.vue'
 const ORDER_KEY = 'zhixu-tree-order'
 const EXTRA_KEY = 'zhixu-tree-extra'
 const PARENT_KEY = 'zhixu-tree-parents'
+const HIDDEN_KEY = 'zhixu-tree-hidden'
 
 const newCategory = ref('')
 const order = ref(readJson(ORDER_KEY, []))
 const extraCategories = ref(readJson(EXTRA_KEY, []))
 const parents = ref(readJson(PARENT_KEY, {}))
+const hiddenBranches = ref(readJson(HIDDEN_KEY, []))
 
 const draggingId = ref('')
 const dragTitle = ref('')
@@ -176,8 +179,8 @@ function treeParentOf(note) {
 
 // 笔记分类 + 手动分叉出的空枝，按保存的顺序排列
 const branchNames = computed(() => {
-	// 默认枝常驻：即使暂时为空，也保留落点，方便把笔记拖动归位
-	const names = [...DEFAULT_CATEGORIES]
+	// 空枝可从本机视图删除；有笔记归入时重新显示，避免隐藏内容。
+	const names = DEFAULT_CATEGORIES.filter(name => !hiddenBranches.value.includes(name))
 
 	notes.forEach(note => {
 		const name = treeParentOf(note)
@@ -185,7 +188,7 @@ const branchNames = computed(() => {
 	})
 
 	extraCategories.value.forEach(name => {
-		if (name && !names.includes(name)) names.push(name)
+		if (name && !hiddenBranches.value.includes(name) && !names.includes(name)) names.push(name)
 	})
 
 	const saved = order.value.filter(name => names.includes(name))
@@ -228,7 +231,9 @@ function addBranch() {
 		return
 	}
 
-	extraCategories.value = [...extraCategories.value, name]
+	hiddenBranches.value = hiddenBranches.value.filter(item => item !== name)
+	writeJson(HIDDEN_KEY, hiddenBranches.value)
+	extraCategories.value = [...new Set([...extraCategories.value, name])]
 	order.value = branchNames.value.slice()
 	writeJson(EXTRA_KEY, extraCategories.value)
 	writeJson(ORDER_KEY, order.value)
@@ -238,13 +243,45 @@ function addBranch() {
 	nextTick(measureLinks)
 }
 
+function removeBranch(name) {
+	const branch = branches.value.find(item => item.name === name)
+	if (!branch) return
+	if (branch.notes.length) {
+		uni.showToast({ title: '请先移走这根枝上的笔记，再删除空枝', icon: 'none' })
+		return
+	}
+
+	uni.showModal({
+		title: '删除空枝',
+		content: `删除「${name}」？只移除本机空枝，不会删除笔记；重置本机视图可恢复默认枝。`,
+		success(result) {
+			if (!result.confirm) return
+			// 确认期间可能发生同步或拖动，删除前重新检查。
+			if (notes.some(note => treeParentOf(note) === name)) {
+				uni.showToast({ title: '这根枝已有笔记，请先移走笔记', icon: 'none' })
+				return
+			}
+			extraCategories.value = extraCategories.value.filter(item => item !== name)
+			order.value = order.value.filter(item => item !== name)
+			hiddenBranches.value = [...new Set([...hiddenBranches.value, name])]
+			writeJson(EXTRA_KEY, extraCategories.value)
+			writeJson(ORDER_KEY, order.value)
+			writeJson(HIDDEN_KEY, hiddenBranches.value)
+			uni.showToast({ title: '已删除空枝', icon: 'none' })
+			nextTick(measureLinks)
+		}
+	})
+}
+
 function resetView() {
 	parents.value = {}
 	order.value = []
 	extraCategories.value = []
+	hiddenBranches.value = []
 	writeJson(PARENT_KEY, {})
 	writeJson(ORDER_KEY, [])
 	writeJson(EXTRA_KEY, [])
+	writeJson(HIDDEN_KEY, [])
 
 	uni.showToast({ title: '已重置本机视图（改过的分类保留）', icon: 'none' })
 	nextTick(measureLinks)
@@ -567,6 +604,18 @@ watch([isDark, activePaletteId], () => nextTick(measureLinks))
 	border-color: var(--blue-line);
 	box-shadow: var(--shadow-md), 0 0 0 1px var(--frame);
 	transform: translateY(-2px);
+}
+
+.branch-delete {
+	padding: 4px 6px;
+	color: var(--muted);
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.branch-delete:hover {
+	color: var(--ink);
+	text-decoration: underline;
 }
 
 .branch-head {

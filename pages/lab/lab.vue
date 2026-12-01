@@ -27,12 +27,12 @@
 							v-model="formulaInput"
 							class="entry-input"
 							maxlength="48"
-							placeholder="例如 2*cos(6.28*t)"
+							placeholder="例如 2*cos(6.28*t+1.57)"
 							:placeholder-style="isDark ? 'color: #8e7f9a' : 'color: #8c8c8f'"
 						/>
 						<text class="entry-apply" @click="applyFormula">应用</text>
 					</view>
-					<text class="entry-hint">当前演示支持 A*cos(B*t) / A*sin(B*t)</text>
+					<text class="entry-hint">支持 A*cos(B*t+φ) / A*sin(B*t+φ)，φ 为初相位（rad），可省略</text>
 				</view>
 
 				<text class="formula-display">{{ formulaText }}</text>
@@ -42,7 +42,7 @@
 						class="graph"
 						role="img"
 						aria-label="简谐振动曲线"
-						:style="{ backgroundImage: `url(${graphSvg})` }"
+						:style="{ backgroundImage: `url(&quot;${graphSvg}&quot;)` }"
 					></view>
 				</view>
 
@@ -58,7 +58,7 @@
 						:step="0.1"
 						:block-size="20"
 						:activeColor="sliderColor"
-						backgroundColor="rgba(25, 25, 28, 0.12)"
+						:backgroundColor="sliderTrackColor"
 						@changing="onAmplitude"
 						@change="onAmplitude"
 					/>
@@ -76,9 +76,27 @@
 						:step="0.1"
 						:block-size="20"
 						:activeColor="sliderColor"
-						backgroundColor="rgba(25, 25, 28, 0.12)"
+						:backgroundColor="sliderTrackColor"
 						@changing="onFrequency"
 						@change="onFrequency"
+					/>
+				</view>
+
+				<view class="slider-block">
+					<view class="slider-head">
+						<text class="slider-label">初相位 φ</text>
+						<text class="slider-value">{{ phase.toFixed(2) }} rad</text>
+					</view>
+					<slider
+						:value="phase"
+						:min="-6.28"
+						:max="6.28"
+						:step="0.01"
+						:block-size="20"
+						:activeColor="sliderColor"
+						:backgroundColor="sliderTrackColor"
+						@changing="onPhase"
+						@change="onPhase"
 					/>
 				</view>
 
@@ -92,7 +110,7 @@
 			<view class="lab-foot">
 				<text class="lab-foot-title">这是一个小型仿真</text>
 				<text class="lab-foot-desc">
-					拖动滑块或改公式，曲线、周期与角频率会同步更新。后续可以把这张卡片作为笔记里的知识块。
+					拖动滑块或改公式，曲线、周期与角频率会同步更新。相位改变曲线的位置，不改变周期。后续可以把这张卡片作为笔记里的知识块。
 				</text>
 			</view>
 		</view>
@@ -108,20 +126,24 @@ import AppHeader from '../../components/app-header/app-header.vue'
 const amplitude = ref(2)
 const frequency = ref(1)
 const waveType = ref('cos')
+const phase = ref(0)
 const formulaInput = ref('2*cos(6.28*t)')
 
 const omega = computed(() => (2 * Math.PI * frequency.value).toFixed(2))
 const period = computed(() => (1 / frequency.value).toFixed(2))
 const sliderColor = computed(() => (isDark.value ? currentAccent(true) : '#19191c'))
+const sliderTrackColor = computed(() => isDark.value ? 'rgba(255, 255, 255, 0.22)' : 'rgba(25, 25, 28, 0.12)')
+const phaseTerm = computed(() => `${phase.value < 0 ? '-' : '+'}${Math.abs(phase.value).toFixed(2)}`)
 
 const formulaText = computed(
-	() => `x(t) = ${amplitude.value.toFixed(1)} ${waveType.value}(${omega.value}t)`
+	() => `x(t) = ${amplitude.value.toFixed(1)} ${waveType.value}(${omega.value}t ${phaseTerm.value})`
 )
 
 // 滑块变化时，把输入框同步成当前公式
-watch([amplitude, frequency, waveType], () => {
-	formulaInput.value = `${amplitude.value.toFixed(1)}*${waveType.value}(${omega.value}*t)`
-})
+function syncFormulaInput() {
+	formulaInput.value = `${amplitude.value.toFixed(1)}*${waveType.value}(${omega.value}*t${phaseTerm.value})`
+}
+watch([amplitude, frequency, waveType, phase], syncFormulaInput)
 
 const graphSvg = computed(() => buildGraphSvg())
 
@@ -132,12 +154,12 @@ function applyFormula() {
 		.replace(/×/g, '*')
 
 	const match = cleaned.match(
-		/^([+-]?(?:\d+\.?\d*|\.\d+))\*?(cos|sin)\(([+-]?(?:\d+\.?\d*|\.\d+))\*?t\)$/
+		/^([+-]?(?:\d+\.?\d*|\.\d+))\*?(cos|sin)\(([+-]?(?:\d+\.?\d*|\.\d+))\*?t([+-](?:\d+\.?\d*|\.\d+))?\)$/
 	)
 
 	if (!match) {
 		uni.showToast({
-			title: '当前仅支持 A*cos(B*t) 或 A*sin(B*t)',
+			title: '请输入 A*cos(B*t+φ) 或 A*sin(B*t+φ)',
 			icon: 'none'
 		})
 		return
@@ -145,17 +167,20 @@ function applyFormula() {
 
 	const nextAmplitude = Number(match[1])
 	const nextFrequency = Number(match[3]) / (2 * Math.PI)
+	const nextPhase = Number(match[4] || 0)
 
 	if (
 		!Number.isFinite(nextAmplitude) ||
 		!Number.isFinite(nextFrequency) ||
+		!Number.isFinite(nextPhase) ||
+		Math.abs(nextPhase) > 6.28 ||
 		nextAmplitude < 0.5 ||
 		nextAmplitude > 4 ||
 		nextFrequency < 0.2 ||
 		nextFrequency > 2
 	) {
 		uni.showToast({
-			title: '振幅需在 0.5–4，频率需在 0.2–2',
+			title: '振幅 0.5–4，频率 0.2–2，相位 ±6.28',
 			icon: 'none'
 		})
 		return
@@ -164,6 +189,8 @@ function applyFormula() {
 	amplitude.value = Number(nextAmplitude.toFixed(1))
 	frequency.value = Number(nextFrequency.toFixed(1))
 	waveType.value = match[2]
+	phase.value = Number(nextPhase.toFixed(2))
+	syncFormulaInput()
 
 	uni.showToast({ title: '公式已应用', icon: 'none' })
 }
@@ -176,6 +203,11 @@ function onAmplitude(event) {
 function onFrequency(event) {
 	const value = Number(event.detail.value)
 	if (Number.isFinite(value)) frequency.value = value
+}
+
+function onPhase(event) {
+	const value = Number(event.detail.value)
+	if (Number.isFinite(value)) phase.value = value
 }
 
 function buildGraphSvg() {
@@ -201,9 +233,9 @@ function buildGraphSvg() {
 
 	for (let index = 0; index <= 220; index += 1) {
 		const t = (2 * index) / 220
-		const phase = 2 * Math.PI * frequency.value * t
+		const angle = 2 * Math.PI * frequency.value * t + phase.value
 		const value =
-			amplitude.value * (waveType.value === 'sin' ? Math.sin(phase) : Math.cos(phase))
+			amplitude.value * (waveType.value === 'sin' ? Math.sin(angle) : Math.cos(angle))
 		points.push(`${x(t).toFixed(1)},${y(value).toFixed(1)}`)
 	}
 

@@ -83,6 +83,52 @@
 				</view>
 			</view>
 
+			<!-- 外观 · 深浅色 -->
+			<view class="group">
+				<text class="eyebrow group-title">Theme</text>
+
+				<view class="group-card">
+					<view class="row">
+						<view class="row-copy">
+							<text class="row-title">深色模式</text>
+							<text class="row-desc">手动切换深浅；自动规则在下方。</text>
+						</view>
+
+						<switch :checked="isDark" color="#6b57ff" @change="onThemeChange" />
+					</view>
+
+					<view class="row">
+						<view class="row-copy">
+							<text class="row-title">夜间自动深色</text>
+							<text class="row-desc">19:00–07:00 或系统为深色时自动切换。</text>
+						</view>
+
+						<switch :checked="autoTimeEnabled" color="#6b57ff" @change="onAutoTimeChange" />
+					</view>
+
+					<view class="row">
+						<view class="row-copy">
+							<text class="row-title">低电量自动深色</text>
+							<text class="row-desc">{{ batteryDesc }}</text>
+						</view>
+
+						<switch
+							:checked="autoBatteryEnabled"
+							:disabled="!batterySupported"
+							color="#6b57ff"
+							@change="onAutoBatteryChange"
+						/>
+					</view>
+
+					<view class="row">
+						<view class="row-copy">
+							<text class="row-title">当前状态</text>
+							<text class="row-desc">{{ autoStatus }}</text>
+						</view>
+					</view>
+				</view>
+			</view>
+
 			<!-- 外观 · 知识换肤 -->
 			<view class="group">
 				<text class="eyebrow group-title">Appearance</text>
@@ -180,14 +226,24 @@ import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import {
 	ensureNotesLoaded,
-	notes,
 	storeState,
-	syncNotesFromCloud
+	syncNotesFromCloud,
+	visibleNotes as notes
 } from '../../src/core/notesStore.js'
 import { user, ensureUserLoaded, logout } from '../../src/core/userStore.js'
 import { canEditNote } from '../../src/core/permissions.js'
 import { ensureSocialLoaded, favoriteCount, social } from '../../src/core/socialStore.js'
-import { isDark } from '../../src/theme.js'
+import {
+	autoBatteryEnabled,
+	autoStatus,
+	autoTimeEnabled,
+	batteryLevel,
+	batterySupported,
+	isDark,
+	setAutoBattery,
+	setAutoTime,
+	toggleTheme
+} from '../../src/theme.js'
 import {
 	PALETTES,
 	paletteClass,
@@ -263,7 +319,7 @@ const contentRows = computed(() => {
 		{ index: '01', title: '我的收藏', desc: '稍后阅读与喜欢的笔记', action: `${pad(favoriteCount())} 篇`, to: '/pages/favorites/favorites' },
 		{ index: '02', title: '分享管理', desc: '管理已经公开的笔记', action: `${pad(sharedCount)} 篇`, to: '/pages/manage/manage' },
 		{ index: '03', title: '导出到本地', desc: 'Markdown 下载 / 打印 PDF', action: '打开', to: '/pages/export/export' },
-		{ index: '04', title: '关注列表', desc: '已关注作者的公开笔记', action: `${pad(followCount())} 位`, to: '/pages/follows/follows' }
+		{ index: '04', title: '关注列表', desc: '已关注作者的公开笔记', action: `${pad(followCount.value)} 位`, to: '/pages/follows/follows' }
 	]
 })
 
@@ -296,6 +352,26 @@ const paletteOptions = [
 
 function choosePalette(id) {
 	setPaletteMode(id)
+}
+
+const batteryDesc = computed(() => {
+	if (!batterySupported.value) return '当前浏览器不支持电量检测，此开关不可用。'
+	if (batteryLevel.value === null) return '电量低于 20% 时自动切深色。'
+
+	return `电量低于 20% 时自动切深色；当前电量 ${Math.round(batteryLevel.value * 100)}%。`
+})
+
+function onThemeChange(event) {
+	const next = Boolean(event?.detail?.value)
+	if (next !== isDark.value) toggleTheme()
+}
+
+function onAutoTimeChange(event) {
+	setAutoTime(Boolean(event?.detail?.value))
+}
+
+function onAutoBatteryChange(event) {
+	setAutoBattery(Boolean(event?.detail?.value))
 }
 
 function goPage(url) {

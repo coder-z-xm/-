@@ -7,7 +7,7 @@
 				<text class="eyebrow">Knowledge Heatmap · 知识热力图</text>
 				<text class="page-title">知识，长成一片星云。</text>
 				<text class="page-desc">
-					圈越大，代表这个知识点关联的笔记越多。点击圆圈查看，像观察一张会呼吸的知识地图。
+					圈的大小综合知识点基础权重与关联笔记数；当前是视觉原型。点击圆圈查看，像观察一张会呼吸的知识地图。
 				</text>
 			</view>
 
@@ -64,7 +64,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { ensureNotesLoaded, notes } from '../../src/core/notesStore.js'
+import { ensureNotesLoaded, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
@@ -109,18 +109,20 @@ const topicCounts = computed(() => {
 	const counts = Object.create(null)
 
 	notes.forEach(note => {
+		// 同一篇笔记即使分类、标签、正文都命中同一个知识点，也只算 1 条
+		const matched = new Set()
 		const keys = [note.category, ...(note.tags || [])].filter(Boolean)
 
-		keys.forEach(key => {
-			counts[key] = (counts[key] || 0) + 1
-		})
+		keys.forEach(key => matched.add(key))
 
 		const text = `${note.title || ''} ${note.content || ''}`
 
 		baseNodes.forEach(node => {
-			if (text.includes(node.label)) {
-				counts[node.label] = (counts[node.label] || 0) + 1
-			}
+			if (text.includes(node.label)) matched.add(node.label)
+		})
+
+		matched.forEach(key => {
+			counts[key] = (counts[key] || 0) + 1
 		})
 	})
 

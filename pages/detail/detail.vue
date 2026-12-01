@@ -80,9 +80,16 @@
 			</view>
 
 			<!-- 空态 -->
+			<view class="article-empty" v-else-if="loadingRemote">
+				<text class="empty-title">载入中…</text>
+				<text class="empty-desc">正在从云端读取这条笔记。</text>
+			</view>
+
 			<view class="article-empty" v-else-if="storeState.ready">
-				<text class="empty-title">找不到这条笔记</text>
-				<text class="empty-desc">它可能已被删除，或者链接不完整。</text>
+				<text class="empty-title">{{ remoteError || '找不到这条笔记' }}</text>
+				<text class="empty-desc">
+					{{ remoteError ? '请确认链接是否正确，或换一个账号再试。' : '它可能已被删除，或者链接不完整。' }}
+				</text>
 				<view class="btn btn-ghost empty-btn" @click="goNotes">返回笔记仓库</view>
 			</view>
 
@@ -121,11 +128,14 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import {
 	deleteNote,
 	ensureNotesLoaded,
-	notes,
-	storeState
+	getNoteById,
+	storeState,
+	visibleNotes as notes
 } from '../../src/core/notesStore.js'
+import { cloudGetNote } from '../../src/core/cloud.js'
+import { fromCloudNote } from '../../src/core/cloudModel.js'
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
-import { canEditNote } from '../../src/core/permissions.js'
+import { canEditNote, canReadNote } from '../../src/core/permissions.js'
 import {
 	ensureSocialLoaded,
 	isFavorite,
@@ -151,17 +161,22 @@ import {
 import AppHeader from '../../components/app-header/app-header.vue'
 
 const id = ref('')
+const remoteNote = ref(null)
+const remoteError = ref('')
+const loadingRemote = ref(false)
 
 onLoad(async options => {
 	id.value = options?.id ? safeDecode(options.id) : ''
 	ensureUserLoaded()
 	await ensureNotesLoaded()
+	await loadRemoteIfNeeded()
 })
 
 onShow(() => {
-	// 登录 / 退出后重新计算编辑权
+	// 登录 / 退出后重新计算阅读权与编辑权
 	ensureUserLoaded()
 	ensureSocialLoaded()
+	loadRemoteIfNeeded()
 })
 
 function safeDecode(value) {
@@ -172,9 +187,39 @@ function safeDecode(value) {
 	}
 }
 
-const note = computed(() => notes.find(item => item.id === id.value))
+const localNote = computed(() => notes.find(item => item.id === id.value))
+const note = computed(() => localNote.value || remoteNote.value)
 
-const canEdit = computed(() => canEditNote(note.value))
+/**
+ * 本机没有可读副本时，按 ID 从云端取一次：
+ * 公开笔记可匿名读，私有笔记由服务端按 token 判断。
+ * 取到的内容只放内存，不写入本机库。
+ */
+async function loadRemoteIfNeeded() {
+	if (!storeState.ready || !id.value || localNote.value || remoteNote.value || loadingRemote.value) {
+		return
+	}
+
+	const raw = getNoteById(id.value)
+	if (raw && canReadNote(raw)) return
+
+	loadingRemote.value = true
+	remoteError.value = ''
+
+	try {
+		const remote = await cloudGetNote(id.value)
+		const mapped = fromCloudNote(remote)
+		if (mapped && canReadNote(mapped)) remoteNote.value = mapped
+	} catch (error) {
+		if (error?.code === 'FORBIDDEN') remoteError.value = '没有权限查看这条笔记'
+		else if (error?.code === 'NOT_FOUND') remoteError.value = '这条笔记不存在或已删除'
+	} finally {
+		loadingRemote.value = false
+	}
+}
+
+// 仅从云端拉取的只读副本不直接进编辑器，避免在本机没有完整记录时误覆盖
+const canEdit = computed(() => Boolean(localNote.value) && canEditNote(note.value))
 
 // 短内容生成二维码；长内容不显示二维码入口，改用系统分享
 const qrShare = computed(() => (note.value ? buildQrShare(note.value) : null))

@@ -116,7 +116,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { notes, ensureNotesLoaded, openNewNote, storeState } from '../../src/core/notesStore.js'
+import { ensureNotesLoaded, openNewNote, storeState, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { DEFAULT_CATEGORIES } from '../../src/core/categories.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { consumeSearchFocus, searchNotes } from '../../src/core/search.js'

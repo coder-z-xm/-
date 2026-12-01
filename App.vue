@@ -1,5 +1,5 @@
 <script>
-import { initTheme } from './src/theme.js'
+import { evaluateAutoTheme, initTheme } from './src/theme.js'
 import { initPalette } from './src/core/palette.js'
 import { ensureNotesLoaded } from './src/core/notesStore.js'
 
@@ -23,6 +23,11 @@ export default {
 		}
 
 		console.log('知序 · 笔记管理系统启动')
+	},
+
+	onShow() {
+		// 回到前台时重新评估夜间 / 低电量规则，覆盖后台过夜的情况
+		evaluateAutoTheme()
 	}
 }
 </script>

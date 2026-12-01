@@ -7,8 +7,6 @@
  * - 未部署云函数、断网、未登录时给出可识别的错误码，本地模式继续可用。
  */
 
-import { toCloudPayload } from './cloudModel.js'
-
 const SESSION_KEY = 'zhixu:cloud-session:v1'
 
 // localStorage 不可用（隐私模式 / 配额满）时，至少让当前页面会话可用
@@ -217,12 +215,12 @@ export async function cloudListMine({ limit, skip } = {}) {
 		skip
 	})
 
-	return result.notes || []
+	return { notes: result.notes || [], hasMore: Boolean(result.hasMore) }
 }
 
 export async function cloudListPublic({ limit, skip } = {}) {
 	const result = await invoke(getNotes(), 'listPublic', { limit, skip })
-	return result.notes || []
+	return { notes: result.notes || [], hasMore: Boolean(result.hasMore) }
 }
 
 export async function cloudGetNote(id) {
@@ -234,22 +232,26 @@ export async function cloudGetNote(id) {
 	return result.note
 }
 
-export async function cloudCreateNote(note) {
+/**
+ * 注意：入参已经是 `toCloudPayload` 处理后的云端字段（shared / title...）。
+ * 这里不能再转换一次，否则 `shared` 会被当成 `published` 读取，公开状态丢失。
+ */
+export async function cloudCreateNote(payload) {
 	const session = requireSession()
 	const result = await invoke(getNotes(), 'create', {
 		token: session.token,
-		note: toCloudPayload(note)
+		note: payload
 	})
 
 	return result.note
 }
 
-export async function cloudUpdateNote(id, note, baseVersion) {
+export async function cloudUpdateNote(id, payload, baseVersion) {
 	const session = requireSession()
 	const result = await invoke(getNotes(), 'update', {
 		token: session.token,
 		id,
-		patch: toCloudPayload(note),
+		patch: payload,
 		baseVersion
 	})
 
