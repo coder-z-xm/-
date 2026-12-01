@@ -1,41 +1,472 @@
 /**
- * 云端同步接口占位。
+ * 本地优先 + 云端同步。
  *
- * 本轮只做本地优先：不联网、不排队、不上传。
- * 后续接后端时，在 push / pull 里实现「本地先落库 → outbox 保序推送 → 失败重试」，
- * 冲突策略用服务端 version 做 last-write-wins，并保留历史版本。
+ * 写入顺序：IndexedDB 先落库 → 入 outbox → 后台按顺序推送。
+ * - 未登录 / 未部署云函数：push 直接跳过，本地功能不受影响。
+ * - 断网：outbox 留在 localStorage，下次启动或下一次保存继续推。
+ * - 冲突：update 带 baseVersion；远端时间更晚则采用远端，本地更晚才用新版本号重试（最多 2 次）。
  *
- * 现在保持这个形状，是为了让 notesStore 将来只依赖接口，不改调用方。
+ * sync.js 不直接 import notesStore（避免循环依赖），
+ * 由 notesStore 注册 getNote / applyCloudNote 两个回调。
  */
 
-export const SYNC_MODE = 'local-only'
+import { reactive } from 'vue'
+import {
+	cloudCreateNote,
+	cloudRemoveNote,
+	cloudUpdateNote,
+	hasCloudSession
+} from './cloud.js'
+import { fromCloudNote, toCloudPayload } from './cloudModel.js'
+import { user } from './userStore.js'
+
+const QUEUE_KEY = 'zhixu:sync-queue:v1'
+const TOMBSTONE_KEY = 'zhixu:deleted-ids:v1'
+const MAX_QUEUE = 100
+const MAX_TOMBSTONES = 200
+const FLUSH_DELAY = 800
+const MAX_ATTEMPTS = 2
+
+export const SYNC_MODE = 'local-first-cloud'
+
+export const syncState = reactive({
+	mode: SYNC_MODE,
+	pending: 0,
+	syncing: false,
+	lastError: '',
+	lastSyncedAt: 0
+})
+
+let queue = readQueue()
+let tombstones = readTombstones()
+let flushPromise = null
+let flushTimer = null
+
+const handlers = {
+	getNote: null,
+	applyCloudNote: null,
+	notify: null
+}
+
+export function registerSyncHandlers(next = {}) {
+	if (typeof next.getNote === 'function') handlers.getNote = next.getNote
+	if (typeof next.applyCloudNote === 'function') handlers.applyCloudNote = next.applyCloudNote
+	if (typeof next.notify === 'function') handlers.notify = next.notify
+}
 
 export const syncAdapter = {
 	mode: SYNC_MODE,
 
-	/**
-	 * 推送一条本地笔记。
-	 * @param {object} note 已落库的笔记（含 id / revision / updatedAt）
-	 * @returns {Promise<{ ok: boolean, skipped?: boolean, reason?: string }>}
-	 */
+	/** 入队并安排一次后台推送；调用方不需要等待 */
 	async push(note) {
-		return {
-			ok: false,
-			skipped: true,
-			reason: 'cloud-sync-not-configured'
+		if (!canSync() || !note || !note.id) {
+			return { ok: false, skipped: true, reason: 'cloud-sync-not-ready' }
 		}
+
+		if (note.ownerId === 'demo-other') {
+			return { ok: false, skipped: true, reason: 'read-only-note' }
+		}
+
+		enqueue(note)
+		scheduleFlush()
+
+		return { ok: true, queued: true }
 	},
 
 	/**
-	 * 拉取服务端更新。
-	 * @param {{ since?: number }} _options
-	 * @returns {Promise<{ ok: boolean, notes: object[], skipped?: boolean }>}
+	 * 删除笔记：本地删完后调用。
+	 * cloud 为 true 时写 tombstone 并排队云端删除；否则只清掉同 id 的待推送保存。
 	 */
-	async pull(_options = {}) {
-		return {
-			ok: false,
-			notes: [],
-			skipped: true
+	async remove(id, { cloud = true } = {}) {
+		if (!id) return { ok: false, reason: 'missing-id' }
+
+		const hadSave = queue.some(item => item.id === id && (item.type || 'save') === 'save')
+		queue = queue.filter(item => item.id !== id)
+
+		if (cloud) {
+			markTombstone(id)
+			queue.push({
+				type: 'delete',
+				id,
+				uid: user.id,
+				queuedAt: Date.now(),
+				attempts: 0
+			})
+		} else {
+			clearTombstone(id)
 		}
+
+		persistQueue()
+		if (cloud && canSync()) scheduleFlush()
+
+		return { ok: true, queued: Boolean(cloud), discardedSave: hadSave }
+	},
+
+	/** 只丢弃某个 id 的待推送保存（本机笔记删除时用） */
+	discard(id) {
+		if (!id) return
+		queue = queue.filter(item => item.id !== id)
+		persistQueue()
+	},
+
+	/** 拉取由 notesStore 直接调用 cloudListMine / cloudListPublic，这里保留接口形状 */
+	async pull() {
+		return { ok: false, notes: [], skipped: true, reason: 'use notesStore.syncNotesFromCloud' }
+	},
+
+	async flush() {
+		return flushQueue()
+	},
+
+	clear() {
+		queue = []
+		persistQueue()
+		syncState.pending = 0
 	}
 }
+
+function canSync() {
+	return Boolean(user.cloud && hasCloudSession())
+}
+
+function getStorage() {
+	try {
+		return typeof localStorage !== 'undefined' ? localStorage : null
+	} catch (error) {
+		return null
+	}
+}
+
+function readQueue() {
+	const storage = getStorage()
+	if (!storage) return []
+
+	try {
+		const raw = storage.getItem(QUEUE_KEY)
+		const parsed = raw ? JSON.parse(raw) : []
+		if (!Array.isArray(parsed)) return []
+
+		return parsed.filter(
+			item =>
+				item &&
+				typeof item.id === 'string' &&
+				(item.type === 'delete' || item.payload)
+		)
+	} catch (error) {
+		return []
+	}
+}
+
+function readTombstones() {
+	const storage = getStorage()
+	if (!storage) return new Set()
+
+	try {
+		const raw = storage.getItem(TOMBSTONE_KEY)
+		const parsed = raw ? JSON.parse(raw) : []
+		if (!Array.isArray(parsed)) return new Set()
+
+		return new Set(parsed.filter(id => typeof id === 'string'))
+	} catch (error) {
+		return new Set()
+	}
+}
+
+function persistTombstones() {
+	const storage = getStorage()
+	if (!storage) return
+
+	try {
+		const list = Array.from(tombstones).slice(-MAX_TOMBSTONES)
+		if (!list.length) storage.removeItem(TOMBSTONE_KEY)
+		else storage.setItem(TOMBSTONE_KEY, JSON.stringify(list))
+	} catch (error) {
+		console.warn('[sync] 保存删除标记失败', error)
+	}
+}
+
+function markTombstone(id) {
+	const value = String(id || '')
+	if (!value) return
+
+	tombstones.add(value)
+	persistTombstones()
+}
+
+function clearTombstone(id) {
+	tombstones.delete(String(id || ''))
+	persistTombstones()
+}
+
+/** 合并云端笔记时跳过尚未完成云端删除的 id，避免删掉又冒出来 */
+export function isNoteDeleted(id) {
+	return tombstones.has(String(id || ''))
+}
+
+function persistQueue() {
+	const storage = getStorage()
+	if (!storage) return
+
+	try {
+		if (!queue.length) storage.removeItem(QUEUE_KEY)
+		else storage.setItem(QUEUE_KEY, JSON.stringify(queue))
+	} catch (error) {
+		console.warn('[sync] 保存待同步队列失败', error)
+	}
+
+	syncState.pending = queue.length
+}
+
+function enqueue(note) {
+	if (!note || !note.id) return
+
+	// demo 数据与别人的笔记不进队列
+	if (note.ownerId === 'demo-other') return
+
+	const item = {
+		type: 'save',
+		id: note.id,
+		uid: user.id,
+		updatedAt: Number(note.updatedAt) || Date.now(),
+		baseVersion: Number(note.cloudVersion) || 0,
+		attempts: 0,
+		payload: toCloudPayload(note)
+	}
+
+	// 同 id 又被保存，说明不是删除状态（例如恢复 / 重建），清掉 tombstone
+	if (tombstones.has(item.id)) {
+		tombstones.delete(item.id)
+		persistTombstones()
+	}
+
+	const index = queue.findIndex(entry => entry.id === item.id)
+	if (index >= 0) queue.splice(index, 1, item)
+	else queue.push(item)
+
+	if (queue.length > MAX_QUEUE) queue.splice(0, queue.length - MAX_QUEUE)
+
+	persistQueue()
+}
+
+/** 只移除「同一类型且同一份或更旧」的条目，避免把推送期间新入队的更新 / 删除删掉 */
+function removeIfSame(item) {
+	const index = queue.findIndex(entry => entry.id === item.id)
+	if (index < 0) return
+
+	const current = queue[index]
+	const currentType = current.type || 'save'
+	const itemType = item.type || 'save'
+
+	if (currentType !== itemType) return
+
+	if (itemType === 'delete' || Number(current.updatedAt) <= Number(item.updatedAt)) {
+		queue.splice(index, 1)
+		persistQueue()
+	}
+}
+
+function scheduleFlush(delay = FLUSH_DELAY) {
+	if (typeof setTimeout !== 'function') return
+
+	if (flushTimer) clearTimeout(flushTimer)
+	flushTimer = setTimeout(() => {
+		flushTimer = null
+		flushQueue().catch(error => console.warn('[sync] 后台推送失败', error))
+	}, delay)
+}
+
+export async function flushQueue() {
+	if (flushPromise) return flushPromise
+	if (!canSync()) return { ok: false, reason: 'no-session' }
+	if (!queue.length) return { ok: true, pushed: 0 }
+
+	flushPromise = runFlush().finally(() => {
+		flushPromise = null
+	})
+
+	return flushPromise
+}
+
+async function runFlush() {
+	syncState.syncing = true
+	syncState.lastError = ''
+
+	let pushed = 0
+	const snapshot = queue.slice()
+
+	for (const item of snapshot) {
+		// 换账号后，旧账号的待推送内容直接丢弃
+		if (item.uid && user.id && item.uid !== user.id) {
+			removeIfSame(item)
+			continue
+		}
+
+		if ((item.type || 'save') === 'delete') {
+			const result = await flushDelete(item)
+			if (result === 'stop') break
+			pushed += 1
+			continue
+		}
+
+		const local = handlers.getNote ? handlers.getNote(item.id) : null
+		if (!local) {
+			removeIfSame(item)
+			continue
+		}
+
+		// 入队之后本地又改过：用最新内容替换当前条目
+		if (Number(local.updatedAt) > Number(item.updatedAt)) {
+			enqueue(local)
+			continue
+		}
+
+		try {
+			const remote =
+				item.baseVersion > 0
+					? await cloudUpdateNote(item.id, item.payload, item.baseVersion)
+					: await cloudCreateNote(item.payload)
+
+			// 等待网络期间可能有更新的保存；有就不回写旧的远端结果
+			const latest = handlers.getNote ? handlers.getNote(item.id) : null
+			removeIfSame(item)
+
+			if (latest && Number(latest.updatedAt) > Number(item.updatedAt)) {
+				enqueue(latest)
+				continue
+			}
+
+			if (handlers.applyCloudNote) await handlers.applyCloudNote(remote, item.id)
+			pushed += 1
+		} catch (error) {
+			const handled = await handlePushError(error, item, local)
+			if (handled === 'stop') break
+		}
+	}
+
+	syncState.syncing = false
+	syncState.pending = queue.length
+	if (!queue.length) syncState.lastSyncedAt = Date.now()
+
+	return { ok: true, pushed, pending: queue.length }
+}
+
+async function flushDelete(item) {
+	try {
+		await cloudRemoveNote(item.id)
+		removeIfSame(item)
+		clearTombstone(item.id)
+		return 'continue'
+	} catch (error) {
+		const code = error?.code || 'CLOUD_ERROR'
+
+		// 云端已经没有这条：删除目的已达成
+		if (code === 'NOT_FOUND') {
+			removeIfSame(item)
+			clearTombstone(item.id)
+			return 'continue'
+		}
+
+		if (code === 'FORBIDDEN' || code === 'ID_CONFLICT') {
+			removeIfSame(item)
+			clearTombstone(item.id)
+			syncState.lastError = error.message
+			notify('没有权限删除云端笔记')
+			return 'continue'
+		}
+
+		if (
+			code === 'TOKEN_INVALID' ||
+			code === 'TOKEN_EXPIRED' ||
+			code === 'NO_SESSION' ||
+			code === 'ACCOUNT_NOT_FOUND'
+		) {
+			syncState.lastError = '云端登录已失效，请重新登录'
+			notify('云端登录已失效，请重新登录')
+			return 'stop'
+		}
+
+		// 网络 / 未部署 / 数据库错误：保留删除队列与 tombstone，下次再试
+		syncState.lastError = error?.message || '云端删除失败，稍后重试'
+		return 'stop'
+	}
+}
+
+async function handlePushError(error, item, local) {
+	const code = error?.code || 'CLOUD_ERROR'
+
+	if (code === 'VERSION_CONFLICT') {
+		const remoteDoc = error.detail?.note
+		const remote = fromCloudNote(remoteDoc)
+		const attempts = (Number(item.attempts) || 0) + 1
+		const index = queue.findIndex(entry => entry.id === item.id)
+
+		// 云端时间更新（另一台设备刚改过）：直接采用远端，不覆盖
+		if (remote && Number(remote.updatedAt) > Number(local.updatedAt)) {
+			removeIfSame(item)
+			if (handlers.applyCloudNote) await handlers.applyCloudNote(remoteDoc, item.id)
+			notify('云端有更新的版本，已载入远端内容')
+			return 'continue'
+		}
+
+		if (attempts <= MAX_ATTEMPTS && index >= 0) {
+			// 用服务端最新版本号再试一次；保留 attempts，避免无限重试
+			queue[index] = {
+				...queue[index],
+				baseVersion: Number(remote?.cloudVersion) || 0,
+				payload: toCloudPayload(local),
+				attempts
+			}
+			persistQueue()
+			scheduleFlush(200)
+			return 'continue'
+		}
+
+		// 多次冲突后远端获胜，避免本地反复覆盖
+		removeIfSame(item)
+		if (remoteDoc && handlers.applyCloudNote) await handlers.applyCloudNote(remoteDoc, item.id)
+		notify('云端有更新，已载入远端版本')
+		return 'continue'
+	}
+
+	if (code === 'NOT_FOUND') {
+		// 云端被删除 / 没创建成功：改成按新建处理
+		const index = queue.findIndex(entry => entry.id === item.id)
+		if (index >= 0) {
+			queue[index] = {
+				...queue[index],
+				baseVersion: 0,
+				payload: toCloudPayload(local)
+			}
+			persistQueue()
+			scheduleFlush(200)
+		}
+		return 'continue'
+	}
+
+	if (code === 'FORBIDDEN' || code === 'ID_CONFLICT') {
+		removeIfSame(item)
+		syncState.lastError = error.message
+		return 'continue'
+	}
+
+	if (
+		code === 'TOKEN_INVALID' ||
+		code === 'TOKEN_EXPIRED' ||
+		code === 'NO_SESSION' ||
+		code === 'ACCOUNT_NOT_FOUND'
+	) {
+		syncState.lastError = '云端登录已失效，请重新登录'
+		notify('云端登录已失效，请重新登录')
+		return 'stop'
+	}
+
+	// 网络 / 未部署 / 数据库错误：保留队列，等下次启动或保存再试
+	syncState.lastError = error?.message || '云端同步失败，稍后重试'
+	return 'stop'
+}
+
+function notify(message) {
+	if (handlers.notify) handlers.notify(message)
+}
+
+syncState.pending = queue.length

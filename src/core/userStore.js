@@ -1,19 +1,33 @@
 /**
- * 本地身份接口。
+ * 身份接口：云端账号优先，本机身份兜底。
  *
- * 本轮没有云端账号体系，登录状态只存在本机 localStorage，不保存密码、不上传。
- * 页面只依赖 user / ensureUserLoaded / login / logout；后续接 uni-id 或云函数时，
- * 把 login / logout 内部换成真实请求即可，登录页和「我的」页不用改。
+ * - 云端账号：账号 + 密码，token 存 localStorage；昵称 / 简介可改，uid 作为笔记 ownerId。
+ * - 本机身份：没有云服务空间时的旧模式，只在本地保存昵称，id 为 ZHIXU-XXXXXX。
+ *
+ * 页面只依赖 user / ensureUserLoaded / login / logout / cloudLogin / cloudRegister，
+ * 不需要知道 token 与请求细节。
  */
 
 import { reactive } from 'vue'
+import {
+	clearCloudSession,
+	cloudLogin as requestCloudLogin,
+	cloudLogout,
+	cloudMe,
+	cloudRegister as requestCloudRegister,
+	cloudUpdateProfile,
+	isCloudAvailable,
+	readCloudSession
+} from './cloud.js'
 
 const STORAGE_KEY = 'zhixu:user:v1'
 
 const emptyUser = () => ({
 	loggedIn: false,
+	cloud: false,
 	name: '',
 	account: '',
+	username: '',
 	bio: '',
 	id: '',
 	loginAt: 0
@@ -22,10 +36,19 @@ const emptyUser = () => ({
 export const user = reactive(emptyUser())
 
 let loaded = false
+let refreshing = false
 
 export function ensureUserLoaded() {
 	if (loaded) return user
 	loaded = true
+
+	// 云端会话优先：有 token 就恢复缓存资料，再后台校验
+	const session = readCloudSession()
+	if (session) {
+		applyCloudSession(session)
+		refreshCloudUser()
+		return user
+	}
 
 	try {
 		if (typeof localStorage === 'undefined') return user
@@ -38,8 +61,10 @@ export function ensureUserLoaded() {
 
 		Object.assign(user, {
 			loggedIn: true,
+			cloud: false,
 			name: String(saved.name),
 			account: String(saved.account || ''),
+			username: '',
 			bio: String(saved.bio || ''),
 			id: String(saved.id || createUserId(saved.name)),
 			loginAt: Number(saved.loginAt) || Date.now()
@@ -51,18 +76,98 @@ export function ensureUserLoaded() {
 	return user
 }
 
-/**
- * 登录 / 更新本地身份。
- * 已登录时保留原 id，只更新昵称与账号；退出后重新登录会生成新 id。
- */
-export function login(profile) {
-	const name = String(profile?.name || '').trim()
-	if (!name) return null
+function applyCloudSession(session) {
+	if (!session || !session.user) return
 
 	Object.assign(user, {
 		loggedIn: true,
+		cloud: true,
+		name: session.user.nickname || session.user.username || '知序用户',
+		account: session.user.username || '',
+		username: session.user.username || '',
+		bio: session.user.bio || '',
+		id: session.user.uid,
+		loginAt: Date.now()
+	})
+}
+
+/** 后台校验 token；只有明确失效才退出，断网时保留缓存身份 */
+async function refreshCloudUser() {
+	if (refreshing) return
+	refreshing = true
+
+	try {
+		const remote = await cloudMe()
+		const session = readCloudSession()
+		if (session) applyCloudSession({ ...session, user: remote })
+	} catch (error) {
+		if (
+			error?.code === 'TOKEN_INVALID' ||
+			error?.code === 'TOKEN_EXPIRED' ||
+			error?.code === 'NO_SESSION' ||
+			error?.code === 'ACCOUNT_NOT_FOUND'
+		) {
+			clearCloudSession()
+			resetUser()
+			showToast('云端登录已过期，请重新登录')
+		}
+	} finally {
+		refreshing = false
+	}
+}
+
+/** 登录云端账号；失败时抛出 CloudError，由登录页显示 */
+export async function cloudLogin({ username, password }) {
+	const remote = await requestCloudLogin({ username, password })
+	applyCloudSession({ token: readCloudSession()?.token || '', user: remote })
+	// 云端身份替代本机身份，避免下次启动又读回旧的本机登录
+	removeLocalIdentity()
+
+	return user
+}
+
+/** 注册成功即登录 */
+export async function cloudRegister({ username, password, nickname }) {
+	const remote = await requestCloudRegister({ username, password, nickname })
+	applyCloudSession({ token: readCloudSession()?.token || '', user: remote })
+	removeLocalIdentity()
+
+	return user
+}
+
+export async function updateCloudProfile({ nickname, bio }) {
+	const remote = await cloudUpdateProfile({ nickname, bio })
+	applyCloudSession({ token: readCloudSession()?.token || '', user: remote })
+	return user
+}
+
+export function isCloudIdentity() {
+	return Boolean(user.cloud)
+}
+
+export function cloudAvailable() {
+	return isCloudAvailable()
+}
+
+/**
+ * 登录 / 更新本机身份。
+ * 云端账号登录后不再允许从本机表单覆盖身份，避免 ownerId 与 token 不一致。
+ */
+export function login(profile) {
+	if (user.cloud) return null
+
+	const name = String(profile?.name || '').trim()
+	if (!name) return null
+
+	// 本机身份优先：清掉可能残留的云端会话，避免下次启动被旧 token 覆盖
+	clearCloudSession()
+
+	Object.assign(user, {
+		loggedIn: true,
+		cloud: false,
 		name,
 		account: String(profile?.account || '').trim(),
+		username: '',
 		bio: String(profile?.bio || '').trim(),
 		id: user.loggedIn && user.id ? user.id : createUserId(name),
 		loginAt: Date.now()
@@ -73,8 +178,22 @@ export function login(profile) {
 }
 
 export function logout() {
-	Object.assign(user, emptyUser())
+	if (user.cloud) {
+		// 内部会先清本地 token，再尽力通知服务端；断网不影响退出
+		cloudLogout().catch(() => {})
+	} else {
+		clearCloudSession()
+	}
 
+	resetUser()
+	removeLocalIdentity()
+}
+
+function resetUser() {
+	Object.assign(user, emptyUser())
+}
+
+function removeLocalIdentity() {
 	try {
 		if (typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_KEY)
 	} catch (error) {
@@ -113,4 +232,14 @@ function createUserId(name) {
 
 	const code = Math.abs(hash).toString(36).toUpperCase().padStart(6, '0').slice(0, 6)
 	return `ZHIXU-${code}`
+}
+
+function showToast(title) {
+	try {
+		if (typeof uni !== 'undefined' && typeof uni.showToast === 'function') {
+			uni.showToast({ title, icon: 'none', duration: 2400 })
+		}
+	} catch (error) {
+		// 页面还没 ready 时忽略
+	}
 }

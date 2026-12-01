@@ -15,6 +15,7 @@
     "shared":{"bsonType":"bool","label":"是否公开","defaultValue":false},
     "watermark":{"bsonType":"bool","label":"分享时添加水印","defaultValue":false},
     "status":{"bsonType":"string","label":"状态","enum":["draft","published"],"defaultValue":"draft"},
+    "version":{"bsonType":"int","label":"版本号","defaultValue":1,"description":"云函数写入时递增，用于乐观锁冲突检测"},
     "created_at":{"bsonType":"timestamp","label":"创建时间","defaultValue":{"$env":"now"}},
     "updated_at":{"bsonType":"timestamp","label":"更新时间","defaultValue":{"$env":"now"}}
   }

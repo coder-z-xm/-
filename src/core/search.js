@@ -1,0 +1,100 @@
+/**
+ * 笔记搜索（纯前端，不依赖云端）。
+ *
+ * - 多个关键词用空格分隔，必须全部命中（AND）；
+ * - 标题权重最高，其次是标签、分类、摘要、作者，正文最低；
+ * - 同分按 updatedAt 倒序；
+ * - 不区分大小写；中文按字面匹配，不做分词。
+ */
+
+const PENDING_FOCUS_KEY = 'zhixu:pending-search:v1'
+
+const FIELD_WEIGHTS = {
+	title: 6,
+	tags: 5,
+	category: 4,
+	summary: 3,
+	author: 2,
+	content: 1
+}
+
+export function normalizeKeyword(input) {
+	return String(input || '').trim().toLowerCase()
+}
+
+export function splitKeywords(input) {
+	const value = normalizeKeyword(input)
+	return value ? value.split(/\s+/).filter(Boolean) : []
+}
+
+function fieldText(note, field) {
+	if (field === 'tags') {
+		return Array.isArray(note?.tags) ? note.tags.join(' ').toLowerCase() : ''
+	}
+
+	return String(note?.[field] || '').toLowerCase()
+}
+
+function scoreNote(note, terms) {
+	let score = 0
+
+	for (const term of terms) {
+		let termScore = 0
+
+		for (const [field, weight] of Object.entries(FIELD_WEIGHTS)) {
+			const text = fieldText(note, field)
+			if (!text || !text.includes(term)) continue
+
+			// 完整命中字段再给一点额外分，避免「读书」只因为正文里出现就排到标题前面
+			termScore += weight + (text === term ? 2 : 0)
+		}
+
+		if (termScore === 0) return 0
+		score += termScore
+	}
+
+	return score
+}
+
+/** 返回命中的笔记副本数组，不修改入参 */
+export function searchNotes(list, keyword) {
+	const source = Array.isArray(list) ? list : []
+	const terms = splitKeywords(keyword)
+
+	if (!terms.length) return source.slice()
+
+	return source
+		.map(note => ({ note, score: scoreNote(note, terms) }))
+		.filter(item => item.score > 0)
+		.sort((a, b) => {
+			if (b.score !== a.score) return b.score - a.score
+			return (Number(b.note.updatedAt) || 0) - (Number(a.note.updatedAt) || 0)
+		})
+		.map(item => item.note)
+}
+
+/**
+ * 首页点搜索框 → 切到笔记页并聚焦输入框。
+ * tabBar 页面不能带 query，用 localStorage 传一次性标记。
+ */
+export function requestSearchFocus() {
+	try {
+		if (typeof localStorage !== 'undefined') {
+			localStorage.setItem(PENDING_FOCUS_KEY, '1')
+		}
+	} catch (error) {
+		// 隐私模式写不了，忽略；只是不会自动聚焦
+	}
+}
+
+export function consumeSearchFocus() {
+	try {
+		if (typeof localStorage === 'undefined') return false
+		if (!localStorage.getItem(PENDING_FOCUS_KEY)) return false
+
+		localStorage.removeItem(PENDING_FOCUS_KEY)
+		return true
+	} catch (error) {
+		return false
+	}
+}

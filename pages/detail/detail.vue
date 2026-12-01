@@ -63,9 +63,19 @@
 					</view>
 				</view>
 
+				<view class="article-actions">
+					<text class="article-action" @click="exportMarkdown">↓ 导出 Markdown</text>
+					<text class="article-action" @click="exportPdf">⎙ 打印 / PDF</text>
+					<text v-if="qrShare && qrShare.ok" class="article-action" @click="openQrShare">
+						⛶ 二维码分享
+					</text>
+					<text v-else class="article-action" @click="shareLongNote">↗ 系统分享</text>
+				</view>
+
 				<view class="article-end">
 					<text class="article-end-mark">知</text>
 					<text class="article-end-text">收录于「{{ note.category }}」</text>
+					<text v-if="canEdit" class="article-delete" @click="removeNote">删除笔记</text>
 				</view>
 			</view>
 
@@ -108,8 +118,13 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { notes, ensureNotesLoaded, storeState } from '../../src/core/notesStore.js'
-import { ensureUserLoaded } from '../../src/core/userStore.js'
+import {
+	deleteNote,
+	ensureNotesLoaded,
+	notes,
+	storeState
+} from '../../src/core/notesStore.js'
+import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import { canEditNote } from '../../src/core/permissions.js'
 import {
 	ensureSocialLoaded,
@@ -119,7 +134,12 @@ import {
 	toggleFavorite,
 	toggleLike
 } from '../../src/core/socialStore.js'
-import { copyNoteLink } from '../../src/core/share.js'
+import {
+	exportNoteMarkdown,
+	noteToMarkdown,
+	printNotes
+} from '../../src/core/export.js'
+import { buildQrShare, systemShare } from '../../src/core/qrshare.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { formatFileSize, openAttachment } from '../../src/core/fileImport.js'
 import { isDark } from '../../src/theme.js'
@@ -156,6 +176,9 @@ const note = computed(() => notes.find(item => item.id === id.value))
 
 const canEdit = computed(() => canEditNote(note.value))
 
+// 短内容生成二维码；长内容不显示二维码入口，改用系统分享
+const qrShare = computed(() => (note.value ? buildQrShare(note.value) : null))
+
 // 正文里如果开头就是摘要，避免详情页重复显示两次
 const body = computed(() => {
 	const content = String(note.value?.content || '')
@@ -184,7 +207,110 @@ function edit() {
 }
 
 function share() {
-	if (note.value) copyNoteLink(note.value.id)
+	if (!note.value) return
+
+	// 短内容走二维码，长内容走系统分享；复制链接保留在二维码页里
+	if (qrShare.value?.ok) {
+		openQrShare()
+		return
+	}
+
+	shareLongNote()
+}
+
+function exportMarkdown() {
+	if (!note.value) return
+
+	const result = exportNoteMarkdown(note.value)
+	if (result.ok) {
+		uni.showToast({ title: '已开始下载 Markdown', icon: 'none' })
+		return
+	}
+
+	uni.setClipboardData({
+		data: noteToMarkdown(note.value),
+		success() {
+			uni.showToast({ title: '当前平台不支持下载，已复制 Markdown', icon: 'none' })
+		}
+	})
+}
+
+function exportPdf() {
+	if (!note.value) return
+
+	const result = printNotes([note.value], note.value.title)
+	if (result.ok) return
+
+	uni.showToast({
+		title: result.reason === 'popup-blocked' ? '浏览器拦截了打印窗口，请允许弹窗' : '当前平台不支持打印',
+		icon: 'none'
+	})
+}
+
+function openQrShare() {
+	if (!note.value) return
+	uni.navigateTo({ url: '/pages/qrcode/qrcode?id=' + encodeURIComponent(note.value.id) })
+}
+
+async function shareLongNote() {
+	if (!note.value) return
+
+	const result = await systemShare(note.value)
+	if (result.ok) {
+		uni.showToast({ title: '已打开系统分享', icon: 'none' })
+		return
+	}
+
+	if (result.reason === 'cancelled') return
+
+	uni.setClipboardData({
+		data: result.text,
+		success() {
+			uni.showToast({ title: '当前环境不支持系统分享，已复制全文', icon: 'none' })
+		}
+	})
+}
+
+function removeNote() {
+	uni.showModal({
+		title: '删除笔记',
+		content: user.cloud
+			? '会同时删除本机与云端副本，删除后无法恢复。'
+			: '删除后无法恢复，确定删除这条笔记？',
+		confirmColor: '#b45309',
+		success(result) {
+			if (!result.confirm) return
+
+			// 不要把 async 函数直接当 success 回调：uni 会等返回值，弹窗迟迟不关
+			performDelete()
+		}
+	})
+}
+
+async function performDelete() {
+	try {
+		const outcome = await deleteNote(id.value)
+		if (!outcome.ok) {
+			uni.showToast({ title: '没有删除权限', icon: 'none' })
+			return
+		}
+
+		uni.showToast({ title: '已删除', icon: 'none' })
+		setTimeout(leaveDetail, 350)
+	} catch (error) {
+		uni.showToast({ title: error?.message || '删除失败，请重试', icon: 'none' })
+	}
+}
+
+function leaveDetail() {
+	const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+
+	if (pages.length > 1) {
+		uni.navigateBack()
+		return
+	}
+
+	goNotes()
 }
 
 function ai() {
@@ -429,6 +555,30 @@ function goNotes() {
 	}
 }
 
+/* 导出 */
+.article-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 46px;
+}
+
+.article-action {
+	padding: 9px 14px;
+	background: var(--surface-top);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-sm);
+	color: var(--muted);
+	font-size: 12px;
+	cursor: pointer;
+	transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.article-action:hover {
+	border-color: var(--blue);
+	color: var(--blue);
+}
+
 /* 文末 */
 .article-end {
 	display: flex;
@@ -462,6 +612,17 @@ function goNotes() {
 	font-family: var(--font-mono);
 	font-size: 9px;
 	letter-spacing: 0.08em;
+}
+
+.article-delete {
+	margin-left: auto;
+	color: var(--clay);
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.article-delete:hover {
+	color: var(--ink);
 }
 
 /* 空态 */

@@ -113,7 +113,13 @@
 				<view class="publish-row">
 					<view class="publish-copy">
 						<text class="publish-title">公开分享</text>
-						<text class="publish-desc">开启后会出现在共享广场（本地演示，云端接入后生效）</text>
+						<text class="publish-desc">
+							{{
+								user.cloud
+									? '开启后会出现在共享广场，并推送到云端'
+									: '开启后会出现在共享广场（本地演示，登录云端后同步）'
+							}}
+						</text>
 					</view>
 
 					<switch
@@ -129,7 +135,11 @@
 			<view class="save-row">
 				<view class="btn btn-primary btn-block" @click="saveNow">保存笔记</view>
 				<text class="save-note">
-					内容会自动保存在本机浏览器（IndexedDB）。清除站点数据会丢失，暂未接入云端。
+					{{
+						user.cloud
+							? '内容先保存到本机（IndexedDB），再在后台同步到云端；断网时保留待同步队列。'
+							: '内容会自动保存在本机浏览器（IndexedDB）。清除站点数据会丢失，登录云端后可同步。'
+					}}
 				</text>
 				<text v-if="storeState.warning || storeState.error" class="save-warning">{{
 					storeState.warning || storeState.error
@@ -151,7 +161,7 @@ import { isDark } from '../../src/theme.js'
 import { currentAccent, paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import { ensureNotesLoaded, getNoteById, saveNote, createNoteId, storeState } from '../../src/core/notesStore.js'
-import { ensureUserLoaded } from '../../src/core/userStore.js'
+import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import { canEditNote, currentAuthorName } from '../../src/core/permissions.js'
 import { writeDraft } from '../../src/core/draft.js'
 import {
@@ -217,6 +227,7 @@ const saveStatusText = computed(() => {
 		return formatSavedAgo(lastSavedAt.value, now.value)
 	}
 	if (storeState.storage === 'localstorage') return '仅存本机 · 兼容模式'
+	if (user.cloud) return '已存本机 · 云端后台同步'
 	return '仅存本机'
 })
 

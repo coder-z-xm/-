@@ -31,6 +31,94 @@
 
 ---
 
+## 2026-12-01 17:44 ｜ 任务：目标 1 短内容二维码分享 + 只读分享页
+
+- **任务**：实现目标 1：A 写完笔记后生成分享二维码，B 扫码直接看内容、不保存到本地；短内容用二维码和链接，长内容不显示二维码入口，改为微信 / QQ 系统分享。
+- **用的工具**：Claude Code；`qrcode-generator@2.0.4`（MIT，vendored）；Node.js + `jsQR`（解码验证）；`@vue/compiler-sfc`；HBuilderX 自带 `uniapp-cli-vite 5.34`；Chrome + Puppeteer（扫码端干净上下文测试）。
+- **提示要点**：用户明确「专攻目标 1」；在提问后确认：短内容提供链接和二维码；长内容不要二维码选项和按钮，看看能不能改成微信 / QQ 分享；引入 MIT 小库 `qrcode-generator`；还没部署，先做离线内嵌。
+- **AI 给出的方案**：
+  - `qrshare.js`：自写 UTF-8 / base64url，把标题、正文、摘要、分类、作者、更新时间编码进 URL 的 `d` 参数；`buildQrShare` 用 `qrcode(0,'L')` 自动选版本，链接超过 1600 字节返回 `too-long`；`systemShare` 调 `navigator.share`，不支持时返回全文供复制。
+  - `qrcode.vue`：短内容显示二维码、链接、复制 / 保存 / 系统分享、点击放大；localhost 地址给出「B 手机打不开」警告。长内容只显示系统分享 / 复制全文。
+  - `share-view.vue`：只从 URL 解码内容并只读渲染，不 import `notesStore`，不读本地库。
+  - `App.vue`：启动时识别 `share-view` 路由，跳过 IndexedDB 预热，避免在 B 的设备上创建本地笔记库。
+- **哪里错了 / 哪里不可靠**：
+  - 第一版分享页测试发现「不保存到本地」断言失败：`App.vue` 的 `onLaunch` 对所有页面都调用 `ensureNotesLoaded`，会在扫码端创建 `zhixu-notes` 并播种示例笔记。改为在 H5 下检测 hash 是否为 `share-view`，是则跳过预热；重新测试后干净上下文不再创建笔记库。
+  - 一开始想直接把中文交给 qrcode 库，但默认 `stringToBytes` 是 Latin-1，会生成扫不出的码；改为先把内容转成 UTF-8 再 base64url，二维码里只放 ASCII 链接。用 `jsQR` 解码验证通过，避免「画出来但扫不出」。
+  - 二维码容量有限：没有引入压缩库，而是设置 1600 字节链接上限，超过就按长内容处理；这意味着「短内容」实际约几百个中文字符，不能拿二维码分享任意长文。
+  - 分享页仍需要 B 手机能打开当前 H5 地址；localhost / 127.0.0.1 只能本机看，页面会警告，但没有部署地址就无法真正跨设备扫码。
+  - 系统分享依赖 `navigator.share`，桌面端会回退为复制全文；微信 / QQ 内的实际分享面板与长文行为没有真机验证。
+  - 无头 Chrome 会取消下载，保存二维码的 E2E 只验证按钮与页面，没有断言文件落盘；PNG 由 canvas 转换，SVG 保底。
+- **最终怎么改**：落地 vendored 二维码库、二维码页、只读分享页与长文系统分享；`qrshare` 单测 10 项（含 jsQR 解码回原链接）、20 个 SFC 编译、H5 构建、4 步 Chrome E2E 通过（二维码入口、链接与警告、干净上下文渲染且不创建本地库、长文不显示二维码）；截图确认页面布局。
+- **涉及文件**：`src/vendor/qrcode.mjs`、`src/vendor/README.md`、`src/vendor/qrcode-generator-README.md`、`src/core/qrshare.js`、`src/core/export.js`、`pages/qrcode/qrcode.vue`、`pages/share-view/share-view.vue`、`pages/detail/detail.vue`、`pages.json`、`App.vue`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`CLAUDE.md`、桌面 `知序-待接入功能清单.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-01 17:32 ｜ 任务：删除 / 导出 / 分享管理 / 设置 / 关于 / 关注列表
+
+- **任务**：把前端还能独立完成的功能补齐：笔记删除、Markdown / PDF 导出、分享管理、设置与帮助、关于知序、关注列表，并替换「我的」页对应占位入口。
+- **用的工具**：Claude Code；Node.js（删除 / tombstone 集成测试、导出纯函数单测）；`@vue/compiler-sfc`（18 个 SFC 编译）；HBuilderX 自带 `uniapp-cli-vite 5.34`（H5 生产构建）；Chrome + Puppeteer（新功能 E2E、桌面 / 移动截图）。
+- **提示要点**：用户先说「继续」，随后说「把你可以做的做完」。云函数部署仍需用户在 HBuilderX 操作，因此本轮选择不依赖部署的前端功能；没有擅自加入二维码库、评论服务端等未确认依赖。
+- **AI 给出的方案**：
+  - 删除：`notesStore.deleteNote` 校验编辑权 → 删 IDB / 内存 / 草稿 / 本机社交状态；`syncAdapter.remove` 把云端删除放进 outbox，并用 `zhixu:deleted-ids:v1` tombstone 阻止下一次拉取把笔记合并回来；删除成功或云端 `NOT_FOUND` 后清 tombstone。
+  - 导出：`export.js` 生成 Markdown、打印 HTML，Blob 下载 + `window.print` 另存 PDF；导出页支持全部 / 单篇，只列自己有编辑权的笔记。
+  - 分享管理：列出已公开笔记，作者本人可取消公开（`saveNote` 改 `published`）。
+  - 设置 / 关于：深色模式、换肤入口、本机存储 / 身份 / 同步状态、使用说明；关于页写版本、技术栈、已实现功能与数据说明。
+  - 关注列表：按本机 `social.follows` 汇总作者与其公开笔记，可取消关注。
+- **哪里错了 / 哪里不可靠**：
+  - 取消公开时直接把响应式 note 展开传给 `saveNote`，tags 仍是 Vue Proxy，IDB 报 `could not be cloned`；改为在数据层把 tags 转成普通字符串数组，修复了所有「从响应式数组直接保存」的潜在路径。
+  - E2E 发现 uni-app H5 的 `showModal` 关闭后节点仍留在 DOM（宽高变 0），`document.querySelector('.uni-modal__btn_primary')` 会选中已关闭的旧弹窗；改为按 `getBoundingClientRect().width > 0` 找当前可见弹窗再点。这是测试选择器问题，不是用户可见的弹窗 bug。
+  - 无头 Chrome 会取消 Blob 下载（CDP 允许下载后仍 `canceled`），所以 E2E 只能验证「点击触发 + 提示」，Markdown 内容改由纯函数单测覆盖；不能把 E2E 通过当成真实文件已落盘。
+  - 删除是永久删除，没有回收站；公开笔记在别的设备上取消公开 / 删除不会实时同步；附件不随导出文件带出。
+- **最终怎么改**：落地上述页面与删除链路；集成测试 33 项（含离线删除、tombstone 拦截复活、恢复网络删除）、导出单测 6 项、搜索单测 10 项、18 个 SFC 编译、H5 构建、9 步 Chrome E2E 通过，截图确认导出 / 分享管理 / 设置 / 关于布局正常。
+- **涉及文件**：`src/core/export.js`、`src/core/idb.js`、`src/core/sync.js`、`src/core/notesStore.js`、`src/core/socialStore.js`、`pages/export/export.vue`、`pages/manage/manage.vue`、`pages/settings/settings.vue`、`pages/about/about.vue`、`pages/follows/follows.vue`、`pages/detail/detail.vue`、`pages/mine/mine.vue`、`pages.json`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`CLAUDE.md`、桌面 `知序-待接入功能清单.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-01 17:17 ｜ 任务：笔记本地关键词搜索 + 首页搜索卡聚焦
+
+- **任务**：把笔记仓库的「搜索功能待接入」占位换成可用搜索，并让首页搜索卡进入笔记页时直接聚焦搜索框。
+- **用的工具**：Claude Code；Node.js（搜索纯函数单测）；`@vue/compiler-sfc`（模板与 script setup 编译）；HBuilderX 自带 `uniapp-cli-vite 5.34`（H5 生产构建）；Chrome + Puppeteer（搜索 E2E、桌面 / 移动截图）。
+- **提示要点**：用户说「继续推进」。云函数部署需要用户在 HBuilderX 操作、agent 不能代传，因此本轮转为补前端可独立完成的功能；依据 `stage.md` 阶段 4 的「搜索功能实现」选择搜索。
+- **AI 给出的方案**：
+  - 新增 `src/core/search.js`：关键词归一化、空格分词 AND、按标题 / 标签 / 分类 / 摘要 / 作者 / 正文加权评分，同分按更新时间倒序；不修改原数组。
+  - 笔记页把静态搜索框换成真实 `input` + `v-model`：输入即过滤；有关键词时全库搜索并忽略分类，清空后回到原分类；空态区分「分类为空」与「搜索无结果」；加清空按钮。
+  - 首页搜索卡用 localStorage 写一次性聚焦标记，`switchTab` 到笔记页后由 `onShow` 消费并聚焦输入框（tab 页不能带 query）。
+- **哪里错了 / 哪里不可靠**：
+  - 第一版 E2E 用 `el.value = '专注'` + 派发原生 `input` 事件，在构建后的 uni-app H5 里输入框显示关键词但 `v-model` 没有更新，列表仍是 3 条；换成真实键盘输入（带 120ms 间隔）后正常。这是测试注入方式与 uni-app input 组件的事件处理差异，不能据此说搜索逻辑有问题。
+  - 首页聚焦断言一开始比较 `document.activeElement === document.querySelector('.search-input')`，但 uni-app 的 input 外层是 `uni-input` 包装、真正焦点在内层 `.uni-input-input`，断言误报失败；改为判断 `activeElement` 是否被外层包含后通过。
+  - 切换 tab 的瞬间聚焦可能被页面切换流程吞掉，因此把聚焦延迟 120ms；这只影响自动聚焦，不影响手动点击输入框。
+  - 搜索是本地字面子串匹配：不做拼音、错别字、分词、语义搜索，不搜附件与云端未拉取内容；数据量变大后全表扫描需要改为云端查询。
+- **最终怎么改**：落地全库关键词搜索与首页聚焦；`search.js` 单测 10 项通过，13 个 SFC 编译通过，H5 生产构建通过，搜索 E2E 5 步通过（命中 1 条、无结果空态、清空恢复、分类 + 全库搜索、首页搜索卡切页并聚焦），桌面 1280 / 移动 390 截图正常。
+- **涉及文件**：`src/core/search.js`、`pages/notes/notes.vue`、`pages/index/index.vue`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`CLAUDE.md`、桌面 `知序-待接入功能清单.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-01 17:02 ｜ 任务：阶段 2 云端账号 + 笔记 CRUD + 本地优先同步
+
+- **任务**：继续推进阶段 2，把笔记数据从「只有本机 IndexedDB」扩展为「云端账号 + 服务端笔记 CRUD + 本地优先后台同步」，同时不破坏未登录时的本地功能。
+- **用的工具**：Claude Code；Node.js 24（内存数据库 mock、`node --check`、纯函数单测、客户端集成测试）；`@vue/compiler-sfc`（模板与 script setup 编译）；HBuilderX 自带 `uniapp-cli-vite 5.34`（H5 生产构建）；Chrome + Puppeteer（登录页 E2E、构建产物走查）。
+- **提示要点**：用户只说了「继续推进」。依据 `指令集/stage.md` 的下一阶段选择 uniCloud 数据接入；遵守 CLAUDE.md「agent 不擅自部署云函数 / schema，上传由用户在 HBuilderX 执行」。
+- **AI 给出的方案**：
+  - 自建 `zhixu-users` 账号表与 `zhixu-auth` 云对象：scrypt 加盐哈希密码、HMAC-SHA256 签发 7 天 token，提供注册 / 登录 / `me` / 资料修改 / 退出。
+  - `zhixu-notes` 云对象：我的列表、公开广场、详情、新建、更新、删除；服务端按 token 判定 `owner_id`，更新带 `baseVersion` 做乐观锁，冲突返回最新版本。
+  - 客户端：`cloud.js` 统一封装 token 与 `uniCloud.importObject`；`sync.js` 改成 IndexedDB 先落库 → localStorage outbox → 后台推送；`notesStore.syncNotesFromCloud` 拉取「我的 + 公开」并按 `updatedAt` / `cloudVersion` 合并；登录页支持云端 / 本机双模式；「我的」增加同步入口。
+  - 部署说明写到 `uniCloud-alipay/README.md`：上传 schema、建索引、上传公共模块与云函数、配置环境变量。
+- **哪里错了 / 哪里不可靠**：
+  - 原计划是 `uni-id-users` + uni-id 配置，但项目没有安装 uni-id-pages，`uni-id-common` 还依赖 uni-config-center 配置文件；CLAUDE.md 又要求不手改 `uni_modules`。因此改为自建最小账号体系，代价是 uniCloud 的 `auth.uid` 不生效，客户端直连数据库的写权限只能靠 schema 拒绝，实际读写统一走云对象；这与原阶段描述不同，已登记 P27。
+  - 客户端集成测试第一次失败：`commitNote` 用编辑器快照重建 payload 时没有保留 `cloudVersion`，编辑已有云笔记会退化成「新建」，云端返回 ID 冲突。已改为从 `existing` 继承 `cloudVersion` / `synced`。
+  - 冲突处理第一版无条件用服务端最新版本号重试，等于本地覆盖远端，和「远端时间更晚则采用远端」的设计矛盾；已改为先比 `updatedAt`，只有本地更新才重试，最多 2 次。
+  - Puppeteer 在构建后的 uni-app H5 输入框里无延迟连续输入中文 / 英文时只保留首字符，一度误判为登录逻辑问题；实际是测试注入方式与 uni-app input 组件刷新时序的问题，改成一次性设置 `value` 并派发 `input` 事件后正常。不能据此认定真实用户输入会丢字。
+  - CLI 构建的 H5 不含服务空间，登录页仍会出现云端入口，点击后才报「需要在 HBuilderX 运行菜单运行并关联服务空间」。因此「云端可用」尚未被真实环境证明，必须部署后在 HBuilderX 里复测。
+  - 自定义 `_id` 直接 `add`、`where().update()` 批量改 `author_name`、向 `timestamp` 字段写 `Date` 这三处依赖真实 uniCloud 行为，目前只在内存 mock 中验证，部署后要逐项确认。
+- **最终怎么改**：落地自建账号、笔记云对象、outbox 同步与双模式登录页；用 36 项云对象单测、9 项模型单测、22 项客户端集成测试、13 个 SFC 编译、H5 构建、5 步 Chrome 登录 E2E 与构建产物走查验证客户端逻辑；真实云端联调仍需用户上传 schema / 索引 / 云函数后完成。
+- **涉及文件**：`uniCloud-alipay/cloudfunctions/common/zhixu-auth-core/`、`uniCloud-alipay/cloudfunctions/zhixu-auth/`、`uniCloud-alipay/cloudfunctions/zhixu-notes/`、`uniCloud-alipay/database/notes.schema.json`、`uniCloud-alipay/database/zhixu-users.schema.json`、`uniCloud-alipay/README.md`、`src/core/cloud.js`、`src/core/cloudModel.js`、`src/core/sync.js`、`src/core/userStore.js`、`src/core/notesStore.js`、`src/core/permissions.js`、`pages/login/login.vue`、`pages/mine/mine.vue`、`pages/editor/editor.vue`、`pages/index/index.vue`
+- **记录人**：待补充
+
+---
+
 ## 2026-12-01 16:14 ｜ 任务：首页功能一览 8 卡 + 自动换肤改为连续渐变轮播
 
 - **任务**：把已实现的功能逐一放到首页卡片区；把自动换肤从 10 秒一跳改成「点自动先回靛蓝、之后一直缓慢渐变轮换」。

@@ -1,0 +1,253 @@
+/**
+ * 笔记导出：Markdown 文件下载 + 浏览器打印 / 另存 PDF。
+ *
+ * 只在 H5（以及支持 Blob / window 的环境）真正导出；
+ * App / 小程序端返回 unsupported，由页面提示复制或后续接原生分享。
+ */
+
+const ILLEGAL_FILENAME = /[\\/:*?"<>|]/g
+
+function pad(value) {
+	return value < 10 ? '0' + value : String(value)
+}
+
+export function formatExportTime(timestamp) {
+	const time = Number(timestamp)
+	if (!time) return ''
+
+	const date = new Date(time)
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+		date.getHours()
+	)}:${pad(date.getMinutes())}`
+}
+
+export function safeFileName(title, fallback = '知序笔记') {
+	const name = String(title || '')
+		.replace(ILLEGAL_FILENAME, '-')
+		.trim()
+		.replace(/[.\s]+$/g, '')
+
+	return (name || fallback).slice(0, 60)
+}
+
+/** 正文开头如果就是摘要，导出时去掉重复段 */
+export function noteBody(note) {
+	const content = String(note?.content || '')
+	const summary = String(note?.summary || '')
+
+	if (summary && content.startsWith(summary)) {
+		return content.slice(summary.length).trim()
+	}
+
+	if (summary.endsWith('…')) {
+		const prefix = summary.slice(0, -1)
+		if (content.startsWith(prefix)) return content.slice(prefix.length).trim()
+	}
+
+	return content === summary ? '' : content
+}
+
+export function noteToMarkdown(note) {
+	if (!note) return ''
+
+	const lines = [`# ${note.title || '无标题'}`, '']
+	const meta = []
+
+	if (note.category) meta.push(`分类：${note.category}`)
+	if (note.author) meta.push(`作者：${note.author}`)
+	if (note.updatedAt) meta.push(`更新：${formatExportTime(note.updatedAt)}`)
+	if (Array.isArray(note.tags) && note.tags.length) {
+		meta.push(`标签：${note.tags.map(tag => `#${tag}`).join(' ')}`)
+	}
+
+	if (meta.length) {
+		lines.push(`> ${meta.join(' · ')}`, '')
+	}
+
+	if (note.summary) {
+		lines.push(`**${note.summary}**`, '')
+	}
+
+	const body = noteBody(note)
+	if (body) {
+		lines.push('---', '', body, '')
+	}
+
+	if (Array.isArray(note.attachments) && note.attachments.length) {
+		lines.push('## 附件', '')
+		note.attachments.forEach(file => {
+			const kind = file.kind === 'pdf' ? 'PDF' : file.kind === 'image' ? '图片' : '文件'
+			lines.push(`- ${file.name || '未命名'}（${kind}，仅保存在本机，未随 Markdown 导出）`)
+		})
+		lines.push('')
+	}
+
+	return lines.join('\n').trim() + '\n'
+}
+
+export function notesToMarkdown(list, title = '知序笔记导出') {
+	const source = Array.isArray(list) ? list : []
+	const parts = [
+		`# ${title}`,
+		'',
+		`> 导出时间：${formatExportTime(Date.now())} · 共 ${source.length} 条`,
+		''
+	]
+
+	source.forEach((note, index) => {
+		parts.push(`---`, '', noteToMarkdown(note).trim(), '')
+		if (index < source.length - 1) parts.push('')
+	})
+
+	return parts.join('\n').trim() + '\n'
+}
+
+function escapeHtml(value) {
+	return String(value || '').replace(/[&<>"']/g, char => {
+		if (char === '&') return '&amp;'
+		if (char === '<') return '&lt;'
+		if (char === '>') return '&gt;'
+		if (char === '"') return '&quot;'
+		return '&#39;'
+	})
+}
+
+export function buildPrintHtml(list, docTitle = '知序笔记') {
+	const source = Array.isArray(list) ? list : []
+
+	const articles = source
+		.map(
+			(note, index) => `
+	<section class="note${index > 0 ? ' page-break' : ''}">
+		<h1>${escapeHtml(note.title || '无标题')}</h1>
+		<p class="meta">${escapeHtml(note.category || '未分类')}${
+				note.author ? ` · ${escapeHtml(note.author)}` : ''
+			}${note.updatedAt ? ` · ${escapeHtml(formatExportTime(note.updatedAt))}` : ''}</p>
+		${note.summary ? `<p class="summary">${escapeHtml(note.summary)}</p>` : ''}
+		${noteBody(note) ? `<div class="body">${escapeHtml(noteBody(note))}</div>` : ''}
+		${
+			Array.isArray(note.attachments) && note.attachments.length
+				? `<p class="attachments">附件：${note.attachments
+						.map(file => escapeHtml(file.name || '未命名'))
+						.join('、')}（仅保存在本机）</p>`
+				: ''
+		}
+	</section>`
+		)
+		.join('\n')
+
+	return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(docTitle)}</title>
+<style>
+	body { margin: 0; padding: 48px 56px; color: #1a1a1a; background: #fff; font-family: "Noto Serif SC", "Songti SC", Georgia, serif; line-height: 1.85; }
+	.note { max-width: 720px; margin: 0 auto; }
+	.note.page-break { page-break-before: always; margin-top: 56px; }
+	h1 { margin: 0 0 10px; font-size: 28px; line-height: 1.35; }
+	.meta { margin: 0 0 18px; color: #777; font-size: 12px; font-family: ui-monospace, monospace; }
+	.summary { margin: 0 0 22px; padding-left: 14px; border-left: 3px solid #6b57ff; color: #444; font-size: 15px; }
+	.body { margin: 0; font-size: 15px; white-space: pre-wrap; word-break: break-word; }
+	.attachments { margin-top: 26px; padding-top: 10px; border-top: 1px solid #e5e5e5; color: #888; font-size: 12px; }
+	@media print { body { padding: 0; } .note { max-width: none; } }
+</style>
+</head>
+<body>
+${articles}
+<script>window.addEventListener('load', function () { setTimeout(function () { window.print() }, 250) })</script>
+</body>
+</html>`
+}
+
+/** H5 下载文本文件；不支持时返回 unsupported，由页面兜底复制 */
+export function downloadTextFile(filename, content, mime = 'text/markdown;charset=utf-8') {
+	if (typeof document === 'undefined' || typeof Blob === 'undefined' || !document.body) {
+		return { ok: false, reason: 'unsupported' }
+	}
+
+	let url = ''
+
+	try {
+		const blob = new Blob([content], { type: mime })
+		url = URL.createObjectURL(blob)
+
+		const link = document.createElement('a')
+		link.href = url
+		link.download = filename
+		link.style.display = 'none'
+		document.body.appendChild(link)
+		link.click()
+		link.remove()
+
+		setTimeout(() => {
+			try {
+				URL.revokeObjectURL(url)
+			} catch (error) {
+				// 忽略
+			}
+		}, 2000)
+
+		return { ok: true }
+	} catch (error) {
+		return { ok: false, reason: error?.message || 'download-failed' }
+	}
+}
+
+/** 下载 data URL（二维码 PNG 等）；不支持时返回 unsupported */
+export function downloadDataUrl(filename, dataUrl) {
+	if (typeof document === 'undefined' || !document.body || !dataUrl) {
+		return { ok: false, reason: 'unsupported' }
+	}
+
+	try {
+		const link = document.createElement('a')
+		link.href = dataUrl
+		link.download = filename
+		link.style.display = 'none'
+		document.body.appendChild(link)
+		link.click()
+		link.remove()
+
+		return { ok: true }
+	} catch (error) {
+		return { ok: false, reason: error?.message || 'download-failed' }
+	}
+}
+
+/** H5 打开打印窗口；用户可在打印对话框里「另存为 PDF」 */
+export function printNotes(list, docTitle = '知序笔记') {
+	if (typeof window === 'undefined' || typeof window.open !== 'function') {
+		return { ok: false, reason: 'unsupported' }
+	}
+
+	const html = buildPrintHtml(list, docTitle)
+	const win = window.open('', '_blank')
+
+	if (!win) return { ok: false, reason: 'popup-blocked' }
+
+	try {
+		win.document.open()
+		win.document.write(html)
+		win.document.close()
+		return { ok: true }
+	} catch (error) {
+		return { ok: false, reason: error?.message || 'print-failed' }
+	}
+}
+
+export function exportNoteMarkdown(note) {
+	if (!note) return { ok: false, reason: 'missing-note' }
+
+	return downloadTextFile(`${safeFileName(note.title)}.md`, noteToMarkdown(note))
+}
+
+export function exportAllMarkdown(list, title = '知序笔记导出') {
+	const source = Array.isArray(list) ? list : []
+	if (!source.length) return { ok: false, reason: 'empty' }
+
+	return downloadTextFile(
+		`${safeFileName(title)}-${formatExportTime(Date.now()).replace(/[: ]/g, '-')}.md`,
+		notesToMarkdown(source, title)
+	)
+}

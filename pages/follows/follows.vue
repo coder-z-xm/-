@@ -1,0 +1,237 @@
+<template>
+	<view class="page page-follows" :class="[{ 'theme-dark': isDark }, paletteClass]">
+		<app-header :back="true" />
+
+		<view class="shell">
+			<view class="page-head">
+				<text class="eyebrow">Following · {{ pad(followed.length) }} Authors</text>
+				<text class="page-title">关注列表</text>
+				<text class="page-desc">在共享广场关注作者后，会在这里看到他们的公开笔记。</text>
+			</view>
+
+			<view v-if="followed.length" class="follow-list">
+				<view v-for="item in followed" :key="item.name" class="follow-item">
+					<view class="follow-head">
+						<view class="follow-avatar">{{ item.name.slice(0, 1) }}</view>
+						<view class="follow-copy">
+							<text class="follow-name">{{ item.name }}</text>
+							<text class="follow-meta">{{ item.notes.length }} 篇公开笔记</text>
+						</view>
+						<text class="follow-action" @click="unfollow(item.name)">取消关注</text>
+					</view>
+
+					<view v-if="item.notes.length" class="follow-notes">
+						<text
+							v-for="note in item.notes"
+							:key="note.id"
+							class="follow-note"
+							@click="openNote(note.id)"
+						>{{ note.title }} →</text>
+					</view>
+					<text v-else class="follow-empty">关注后还没有拉到这位作者的笔记。</text>
+				</view>
+			</view>
+
+			<view v-else class="empty">
+				<text class="empty-mark">＋</text>
+				<text class="empty-title">还没有关注任何人</text>
+				<text class="empty-desc">去共享广场看看，点作者旁的「关注」即可。</text>
+				<view class="btn btn-ghost empty-btn" @click="goShare">去共享广场</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { ensureNotesLoaded, notes } from '../../src/core/notesStore.js'
+import {
+	ensureSocialLoaded,
+	social,
+	toggleFollow
+} from '../../src/core/socialStore.js'
+import { isDark } from '../../src/theme.js'
+import { paletteClass } from '../../src/core/palette.js'
+import AppHeader from '../../components/app-header/app-header.vue'
+
+onShow(() => {
+	ensureNotesLoaded()
+	ensureSocialLoaded()
+})
+
+const followed = computed(() =>
+	Object.keys(social.follows)
+		.filter(name => social.follows[name])
+		.map(name => ({
+			name,
+			notes: notes.filter(note => note.published && note.author === name)
+		}))
+)
+
+function pad(value) {
+	return value < 10 ? '0' + value : String(value)
+}
+
+function unfollow(name) {
+	toggleFollow(name)
+	uni.showToast({ title: '已取消关注', icon: 'none' })
+}
+
+function openNote(id) {
+	uni.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) })
+}
+
+function goShare() {
+	uni.switchTab({ url: '/pages/share/share' })
+}
+</script>
+
+<style scoped>
+.page-head {
+	padding: 48px 0 28px;
+}
+
+.page-title {
+	display: block;
+	margin-top: 10px;
+	font-family: var(--font-display);
+	font-size: clamp(30px, 6vw, 44px);
+	font-weight: 600;
+	line-height: 1.2;
+	letter-spacing: -0.03em;
+}
+
+.page-desc {
+	display: block;
+	margin-top: 12px;
+	color: var(--muted);
+	font-size: 14px;
+	line-height: 1.7;
+}
+
+.follow-list {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.follow-item {
+	padding: 20px 22px;
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-md);
+	box-shadow: var(--shadow-sm), var(--edge-highlight);
+}
+
+.follow-head {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.follow-avatar {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	background: var(--blue-wash);
+	border-radius: 50%;
+	color: var(--blue);
+	font-family: var(--font-display);
+	font-size: 17px;
+	font-weight: 600;
+}
+
+.follow-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	flex: 1;
+	min-width: 0;
+}
+
+.follow-name {
+	color: var(--ink);
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.follow-meta {
+	color: var(--faint);
+	font-size: 10px;
+}
+
+.follow-action {
+	flex-shrink: 0;
+	padding: 7px 12px;
+	border: 1px solid var(--surface-border);
+	border-radius: var(--r-sm);
+	color: var(--clay);
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.follow-action:hover {
+	border-color: var(--clay);
+}
+
+.follow-notes {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: 16px;
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+}
+
+.follow-note {
+	color: var(--muted);
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.follow-note:hover {
+	color: var(--blue);
+}
+
+.follow-empty {
+	display: block;
+	margin-top: 14px;
+	padding-top: 12px;
+	border-top: 1px solid var(--line);
+	color: var(--faint);
+	font-size: 11px;
+}
+
+.empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 90px 20px;
+	text-align: center;
+}
+
+.empty-mark {
+	color: var(--faint);
+	font-size: 34px;
+}
+
+.empty-title {
+	margin-top: 14px;
+	font-family: var(--font-display);
+	font-size: 24px;
+	font-weight: 600;
+}
+
+.empty-desc {
+	margin-top: 10px;
+	color: var(--muted);
+	font-size: 13px;
+}
+
+.empty-btn {
+	margin-top: 24px;
+}
+</style>

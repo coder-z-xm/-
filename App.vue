@@ -8,10 +8,20 @@ export default {
 		// 先恢复换肤配色，再应用深浅主题，tabBar 强调色才会跟着当前配色
 		initPalette()
 		initTheme()
-		// 提前预热 IndexedDB → 内存副本，页面首屏就不用各自等数据
-		ensureNotesLoaded().catch(error => {
-			console.warn('[app] 笔记初始化失败', error)
-		})
+
+		// 二维码分享页只读 URL 里的内容，不预热本地库，避免在 B 的设备上写入示例笔记
+		const isShareView =
+			typeof window !== 'undefined' &&
+			window.location &&
+			String(window.location.hash || '').includes('/pages/share-view/share-view')
+
+		if (!isShareView) {
+			// 提前预热 IndexedDB → 内存副本，页面首屏就不用各自等数据
+			ensureNotesLoaded().catch(error => {
+				console.warn('[app] 笔记初始化失败', error)
+			})
+		}
+
 		console.log('知序 · 笔记管理系统启动')
 	}
 }

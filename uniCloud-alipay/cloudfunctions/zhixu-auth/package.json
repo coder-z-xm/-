@@ -1,0 +1,9 @@
+{
+	"name": "zhixu-auth",
+	"version": "1.0.0",
+	"description": "知序云端账号：注册 / 登录 / 资料",
+	"main": "index.js",
+	"dependencies": {
+		"zhixu-auth-core": "file:../common/zhixu-auth-core"
+	}
+}

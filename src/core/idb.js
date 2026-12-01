@@ -200,6 +200,34 @@ export async function putNote(note, options = {}) {
 	}
 }
 
+/** 删除一条笔记；IDB 不可用时同步删 localStorage 兜底表 */
+export async function deleteNote(id) {
+	if (!id) return false
+
+	if (fallbackMode) {
+		const list = readFallbackNotes()
+		const next = list.filter(note => note.id !== id)
+		writeFallbackNotes(next)
+		return next.length !== list.length
+	}
+
+	try {
+		const db = await openDB()
+
+		return await new Promise((resolve, reject) => {
+			const transaction = db.transaction(NOTES_STORE, 'readwrite')
+			transaction.objectStore(NOTES_STORE).delete(id)
+
+			transaction.oncomplete = () => resolve(true)
+			transaction.onerror = () => reject(transaction.error || new Error('删除笔记失败'))
+			transaction.onabort = () => reject(transaction.error || new Error('删除事务被中止'))
+		})
+	} catch (error) {
+		console.warn('[idb] 删除失败', error)
+		throw error
+	}
+}
+
 export async function getMeta(key) {
 	if (fallbackMode) return readFallbackMeta()[key]
 

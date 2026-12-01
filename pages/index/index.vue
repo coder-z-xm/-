@@ -27,7 +27,7 @@
 					</view>
 
 					<view class="hero-side">
-						<view class="search-card" @click="goNotes">
+						<view class="search-card" @click="goNotesSearch">
 							<text class="eyebrow">Search</text>
 							<view class="search-line">
 								<text class="search-icon">⌕</text>
@@ -132,7 +132,7 @@
 							<text class="lab-arrow">✦</text>
 						</view>
 						<text class="lab-title">知识换肤</text>
-						<text class="lab-desc">自动每 10 秒轮播四套配色，也可以手动指定一套。</text>
+						<text class="lab-desc">自动每 20 秒轮播四套配色，也可以手动指定一套。</text>
 
 						<view class="lab-palettes">
 							<view
@@ -178,8 +178,8 @@
 							<text class="lab-index">06</text>
 							<text class="lab-arrow">↗</text>
 						</view>
-						<text class="lab-title">本地身份与权限</text>
-						<text class="lab-desc">本机登录身份；演示里的别人笔记只读，只有作者可编辑。</text>
+						<text class="lab-title">云端账号与权限</text>
+						<text class="lab-desc">账号 + 密码登录云端；私有笔记仅作者可改，公开笔记进共享广场。</text>
 						<text class="lab-link">打开登录 →</text>
 					</view>
 
@@ -198,8 +198,8 @@
 							<text class="lab-index">08</text>
 							<text class="lab-arrow">↗</text>
 						</view>
-						<text class="lab-title">本地优先存储</text>
-						<text class="lab-desc">IndexedDB 主库 + 关闭草稿；刷新、重开浏览器可恢复，暂不跨设备。</text>
+						<text class="lab-title">本地优先 · 云端同步</text>
+						<text class="lab-desc">先写 IndexedDB，再后台同步到云端；断网保留待同步队列。</text>
 						<text class="lab-link">打开笔记仓库 →</text>
 					</view>
 				</view>
@@ -304,6 +304,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { notes, ensureNotesLoaded, openNewNote } from '../../src/core/notesStore.js'
 import { ensureSocialLoaded, isLiked, likeCount, toggleLike } from '../../src/core/socialStore.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
+import { requestSearchFocus } from '../../src/core/search.js'
 import { isDark } from '../../src/theme.js'
 import {
 	PALETTES,
@@ -481,6 +482,12 @@ function pad(value) {
 }
 
 function goNotes() {
+	uni.switchTab({ url: '/pages/notes/notes' })
+}
+
+/** 首页搜索卡：切到笔记页并自动聚焦搜索框（tab 页不能带 query） */
+function goNotesSearch() {
+	requestSearchFocus()
 	uni.switchTab({ url: '/pages/notes/notes' })
 }
 

@@ -12,10 +12,21 @@
 				</view>
 
 				<view class="page-head-side">
-					<view class="search" @click="search">
+					<view class="search" :class="{ 'is-active': searching }">
 						<text class="search-icon">⌕</text>
-						<text class="search-text">搜索我的笔记</text>
-						<text class="search-hint">Search</text>
+						<input
+							class="search-input"
+							v-model="keyword"
+							:focus="searchFocus"
+							confirm-type="search"
+							maxlength="60"
+							placeholder="搜索标题、正文、标签"
+							:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+							@confirm="searchFocus = false"
+							@blur="searchFocus = false"
+						/>
+						<text v-if="searching" class="search-clear" @click="clearSearch">✕</text>
+						<text v-else class="search-hint">Search</text>
 					</view>
 				</view>
 			</view>
@@ -26,8 +37,8 @@
 					v-for="category in categories"
 					:key="category"
 					class="tab"
-					:class="{ 'is-active': current === category }"
-					@click="current = category"
+					:class="{ 'is-active': !searching && current === category }"
+					@click="selectCategory(category)"
 				>
 					{{ category }}
 				</text>
@@ -46,7 +57,9 @@
 			</view>
 
 			<view class="list-head">
-				<text class="list-count">{{ filtered.length }} 条笔记</text>
+				<text class="list-count">
+					{{ searching ? '全库搜索 · ' : '' }}{{ filtered.length }} 条笔记
+				</text>
 				<text class="list-create" @click="create">＋ 新建</text>
 			</view>
 
@@ -71,9 +84,20 @@
 			<!-- 空态 -->
 			<view class="empty" v-else>
 				<text class="empty-mark">◌</text>
-				<text class="empty-title">这个分类还没有笔记</text>
-				<text class="empty-desc">换一个分类看看，或者写下第一条。</text>
-				<view class="btn btn-ghost empty-btn" @click="create">新建笔记</view>
+				<text class="empty-title">
+					{{ searching ? '没有找到匹配的笔记' : '这个分类还没有笔记' }}
+				</text>
+				<text class="empty-desc">
+					{{
+						searching
+							? '换一个关键词，或清空搜索查看全部笔记。'
+							: '换一个分类看看，或者写下第一条。'
+					}}
+				</text>
+				<view v-if="searching" class="btn btn-ghost empty-btn" @click="clearSearch">
+					清空搜索
+				</view>
+				<view v-else class="btn btn-ghost empty-btn" @click="create">新建笔记</view>
 			</view>
 
 			<!-- AI 预留入口 -->
@@ -95,11 +119,14 @@ import { onShow } from '@dcloudio/uni-app'
 import { notes, ensureNotesLoaded, openNewNote, storeState } from '../../src/core/notesStore.js'
 import { DEFAULT_CATEGORIES } from '../../src/core/categories.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
+import { consumeSearchFocus, searchNotes } from '../../src/core/search.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 const current = ref('全部')
+const keyword = ref('')
+const searchFocus = ref(false)
 
 // 分类改为用户自由填写后，筛选栏要跟着笔记里出现的分类动态增长
 const categories = computed(() => {
@@ -115,13 +142,38 @@ const categories = computed(() => {
 
 onShow(() => {
 	ensureNotesLoaded()
+
+	// 从首页搜索框进来时，清空旧关键词并聚焦输入框。
+	// tab 切换过程中立即聚焦会被忽略，先置 false，等页面显示后再置 true。
+	if (consumeSearchFocus()) {
+		keyword.value = ''
+		searchFocus.value = false
+		setTimeout(() => {
+			searchFocus.value = true
+		}, 120)
+	}
 })
 
-const filtered = computed(() =>
-	current.value === '全部'
+const searching = computed(() => keyword.value.trim().length > 0)
+
+const filtered = computed(() => {
+	if (searching.value) return searchNotes(notes, keyword.value)
+
+	return current.value === '全部'
 		? notes.slice()
 		: notes.filter(note => note.category === current.value)
-)
+})
+
+function selectCategory(category) {
+	current.value = category
+	keyword.value = ''
+	searchFocus.value = false
+}
+
+function clearSearch() {
+	keyword.value = ''
+	searchFocus.value = true
+}
 
 function pad(value) {
 	return value < 10 ? '0' + value : String(value)
@@ -133,10 +185,6 @@ function create() {
 
 function detail(id) {
 	uni.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) })
-}
-
-function search() {
-	uni.showToast({ title: '搜索功能待接入', icon: 'none' })
 }
 
 function ai() {
@@ -184,8 +232,13 @@ function ai() {
 	border: 1px solid var(--surface-border);
 	border-radius: var(--r-md);
 	box-shadow: var(--shadow-sm), var(--edge-highlight);
-	cursor: pointer;
+	cursor: text;
 	transition: border-color 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+
+.search.is-active,
+.search:focus-within {
+	border-color: var(--blue);
 }
 
 .search-icon {
@@ -194,10 +247,28 @@ function ai() {
 	line-height: 1;
 }
 
-.search-text {
+.search-input {
 	flex: 1;
-	color: var(--faint);
+	min-width: 0;
+	height: 22px;
+	padding: 0;
+	background: transparent;
+	border: 0;
+	color: var(--ink);
 	font-size: 13px;
+	line-height: 22px;
+}
+
+.search-clear {
+	padding: 0 4px;
+	color: var(--faint);
+	font-size: 12px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.search-clear:hover {
+	color: var(--ink);
 }
 
 .search-hint {

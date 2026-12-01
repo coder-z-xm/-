@@ -1,14 +1,14 @@
 /**
- * 本地笔记权限。
+ * 前端笔记权限。
  *
- * 没有云端账号体系时，用 ownerId 做前端权限：
  * - ownerId === 'local'：本机创建的笔记，始终可编辑；
- * - ownerId === 'demo-other'：演示数据里的别人笔记，始终只读。
+ * - ownerId === 'demo-other'：演示数据里的别人笔记，始终只读；
+ * - 云端笔记：ownerId 等于当前账号 uid 才可编辑。
  *
  * 注意：昵称只是展示名，不作为授权依据。否则任何人登录成「林间笔记」
  * 就能改那条演示笔记，等于没有权限。
  *
- * 这只是前端交互限制，不是安全边界；真正权限要等 uni-id / 云函数。
+ * 前端权限只控制界面；真正的写权限由 `zhixu-notes` 云函数按 token 再校验。
  */
 
 import { user } from './userStore.js'
@@ -23,6 +23,8 @@ export function canEditNote(note) {
 	if (note.ownerId === 'local') return true
 	if (note.ownerId === 'demo-other') return false
 
-	// 旧数据（没有 ownerId）兜底：只认作者「我」
-	return note.author === '我'
+	// 云端笔记：必须已登录且 uid 与 ownerId 一致
+	if (user.loggedIn && user.id && note.ownerId === user.id) return true
+
+	return false
 }

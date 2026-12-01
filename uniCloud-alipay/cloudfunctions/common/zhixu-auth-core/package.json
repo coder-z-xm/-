@@ -1,0 +1,6 @@
+{
+	"name": "zhixu-auth-core",
+	"version": "1.0.0",
+	"description": "知序云端账号公共逻辑：密码哈希、token、参数校验",
+	"main": "index.js"
+}

@@ -55,12 +55,26 @@
 						<text class="row-arrow">→</text>
 					</view>
 
-					<view v-if="user.loggedIn" class="row" @click="confirmLogout">
+					<view v-if="user.cloud" class="row" @click="syncNow">
 						<text class="row-index">A2</text>
 
 						<view class="row-copy">
+							<text class="row-title">云端同步</text>
+							<text class="row-desc">{{ syncDesc }}</text>
+						</view>
+
+						<text class="row-action">{{ storeState.syncing ? '同步中' : '同步' }}</text>
+						<text class="row-arrow">→</text>
+					</view>
+
+					<view v-if="user.loggedIn" class="row" @click="confirmLogout">
+						<text class="row-index">{{ user.cloud ? 'A3' : 'A2' }}</text>
+
+						<view class="row-copy">
 							<text class="row-title">退出登录</text>
-							<text class="row-desc">只清除本机身份，不删除笔记</text>
+							<text class="row-desc">
+								{{ user.cloud ? '只清除登录状态，不删除笔记' : '只清除本机身份，不删除笔记' }}
+							</text>
 						</view>
 
 						<text class="row-action">退出</text>
@@ -77,7 +91,7 @@
 					<view class="palette-head">
 						<view class="row-copy">
 							<text class="row-title">知识换肤</text>
-							<text class="row-desc">自动每 10 秒轮播四套配色，也可以手动指定一套。</text>
+							<text class="row-desc">自动每 20 秒轮播四套配色，也可以手动指定一套。</text>
 						</view>
 
 						<text class="palette-current">
@@ -137,7 +151,12 @@
 				<text class="eyebrow group-title">System</text>
 
 				<view class="group-card">
-					<view class="row" v-for="item in systemRows" :key="item.title" @click="tip(item.title)">
+					<view
+						class="row"
+						v-for="item in systemRows"
+						:key="item.title"
+						@click="item.to ? goPage(item.to) : tip(item.title)"
+					>
 						<text class="row-index">{{ item.index }}</text>
 
 						<view class="row-copy">
@@ -159,10 +178,15 @@
 <script setup>
 import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { notes, ensureNotesLoaded } from '../../src/core/notesStore.js'
+import {
+	ensureNotesLoaded,
+	notes,
+	storeState,
+	syncNotesFromCloud
+} from '../../src/core/notesStore.js'
 import { user, ensureUserLoaded, logout } from '../../src/core/userStore.js'
 import { canEditNote } from '../../src/core/permissions.js'
-import { ensureSocialLoaded, favoriteCount } from '../../src/core/socialStore.js'
+import { ensureSocialLoaded, favoriteCount, social } from '../../src/core/socialStore.js'
 import { isDark } from '../../src/theme.js'
 import {
 	PALETTES,
@@ -194,25 +218,70 @@ const stats = computed(() => [
 
 const profileName = computed(() => (user.loggedIn ? user.name : '未登录'))
 const avatarText = computed(() => (user.loggedIn ? user.name.slice(0, 1) : '未'))
-const profileHint = computed(() =>
-	user.loggedIn ? user.bio || '记录生活，也记录成长' : '登录后管理你的个人资料'
-)
+const profileHint = computed(() => {
+	if (!user.loggedIn) return '登录后管理你的个人资料'
+
+	const scope = user.cloud ? '云端账号 · 已开启同步' : '本机身份 · 仅保存在本机'
+	return user.bio ? `${user.bio} · ${scope}` : scope
+})
 const profileId = computed(() => (user.loggedIn ? `ID · ${user.id}` : 'LOCAL · 未登录'))
 const profileAction = computed(() => (user.loggedIn ? '编辑资料' : '登录'))
+
+const syncDesc = computed(() => {
+	if (storeState.syncing) return '正在拉取云端笔记…'
+	if (storeState.syncError) return storeState.syncError
+	if (storeState.lastSyncAt) return `上次同步 ${formatClock(storeState.lastSyncAt)}`
+	return '尚未同步，点击立即拉取'
+})
+
+function formatClock(timestamp) {
+	const date = new Date(timestamp)
+	return `${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+async function syncNow() {
+	if (storeState.syncing) return
+
+	const result = await syncNotesFromCloud()
+	const title = result.ok
+		? '云端已同步'
+		: result.reason === 'no-cloud-session'
+			? '请先登录云端账号'
+			: '同步失败，请稍后重试'
+
+	uni.showToast({ title, icon: 'none' })
+}
+
+const followCount = computed(
+	() => Object.keys(social.follows).filter(name => social.follows[name]).length
+)
 
 const contentRows = computed(() => {
 	const sharedCount = myNotes.value.filter(note => note.published).length
 
 	return [
 		{ index: '01', title: '我的收藏', desc: '稍后阅读与喜欢的笔记', action: `${pad(favoriteCount())} 篇`, to: '/pages/favorites/favorites' },
-		{ index: '02', title: '分享管理', desc: '管理已经公开的笔记', action: `${pad(sharedCount)} 篇` },
-		{ index: '03', title: '导出到本地', desc: 'Markdown / PDF（预留）', action: '预留' }
+		{ index: '02', title: '分享管理', desc: '管理已经公开的笔记', action: `${pad(sharedCount)} 篇`, to: '/pages/manage/manage' },
+		{ index: '03', title: '导出到本地', desc: 'Markdown 下载 / 打印 PDF', action: '打开', to: '/pages/export/export' },
+		{ index: '04', title: '关注列表', desc: '已关注作者的公开笔记', action: `${pad(followCount())} 位`, to: '/pages/follows/follows' }
 	]
 })
 
 const systemRows = [
-	{ index: '04', title: '设置与帮助', desc: '通知与使用说明', action: '' },
-	{ index: '05', title: '关于知序', desc: '版本信息与项目说明', action: 'v0.1' }
+	{
+		index: '04',
+		title: '设置与帮助',
+		desc: '外观、同步状态与使用说明',
+		action: '打开',
+		to: '/pages/settings/settings'
+	},
+	{
+		index: '05',
+		title: '关于知序',
+		desc: '版本信息与项目说明',
+		action: 'v0.1',
+		to: '/pages/about/about'
+	}
 ]
 
 // 「自动」排在最前，其余按 palette.js 的四套知识配色展开
@@ -240,7 +309,9 @@ function openAccount() {
 function confirmLogout() {
 	uni.showModal({
 		title: '退出登录',
-		content: '退出后只清除本机身份，不会删除你的笔记。',
+		content: user.cloud
+			? '退出后会清除本机登录状态；云端与已同步的笔记都不会删除。'
+			: '退出后只清除本机身份，不会删除你的笔记。',
 		success(result) {
 			if (!result.confirm) return
 

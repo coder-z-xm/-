@@ -6,12 +6,15 @@
  */
 
 import { reactive } from 'vue'
-import { getAllNotes, putNote, isFallbackMode } from './idb.js'
+import { deleteNote as deleteNoteFromIdb, getAllNotes, putNote, isFallbackMode } from './idb.js'
 import { readDraft, readAllDrafts, clearDraft } from './draft.js'
 import { normalizeTitle, summaryFromContent } from './format.js'
-import { syncAdapter } from './sync.js'
-import { ensureUserLoaded } from './userStore.js'
+import { isNoteDeleted, registerSyncHandlers, syncAdapter } from './sync.js'
+import { cloudListMine, cloudListPublic, hasCloudSession } from './cloud.js'
+import { fromCloudNote, shouldAcceptRemote } from './cloudModel.js'
+import { ensureUserLoaded, user } from './userStore.js'
 import { canEditNote } from './permissions.js'
+import { forgetNote } from './socialStore.js'
 import { notes as demoNotes } from '../data/demo.js'
 
 const INSTALL_MARKER_KEY = 'zhixu:installed:v1'
@@ -32,7 +35,11 @@ export const storeState = reactive({
 	storage: 'indexeddb',
 	warning: '',
 	recoveryNotice: '',
-	syncMode: syncAdapter.mode
+	syncMode: syncAdapter.mode,
+	cloud: false,
+	syncing: false,
+	syncError: '',
+	lastSyncAt: 0
 })
 
 let loadPromise = null
@@ -76,6 +83,14 @@ async function loadNotes() {
 		await recoverDrafts()
 
 		storeState.storage = isFallbackMode() ? 'localstorage' : 'indexeddb'
+
+		// 有云端登录态时后台拉取；不阻塞首屏，失败也不影响本地使用
+		if (hasCloudSession() && user.cloud) {
+			storeState.cloud = true
+			setTimeout(() => {
+				syncNotesFromCloud().catch(() => {})
+			}, 0)
+		}
 	} catch (error) {
 		console.error('[notes] 初始化失败', error)
 		storeState.error = error?.message || '本地存储初始化失败'
@@ -119,6 +134,8 @@ function normalizeNote(raw) {
 		updatedAt: updatedAt || Date.now(),
 		savedAt: Number(raw.savedAt) || updatedAt || Date.now(),
 		revision: Number(raw.revision) || 1,
+		cloudVersion: Number(raw.cloudVersion) || 0,
+		synced: Boolean(raw.synced),
 		dirty: false
 	}
 }
@@ -353,12 +370,16 @@ async function commitNote(snapshot) {
 		content: String(snapshot.content ?? ''),
 		summary: summaryFromContent(snapshot.content || snapshot.summary || ''),
 		category: snapshot.category || '未分类',
-		tags: Array.isArray(snapshot.tags) ? snapshot.tags : [],
+		// 调用方可能直接传响应式 note，tags 还是 Proxy；转成普通字符串数组再进 IDB
+		tags: Array.isArray(snapshot.tags) ? snapshot.tags.map(tag => String(tag)) : [],
 		attachments: cloneAttachments(snapshot.attachments),
 		published: Boolean(snapshot.published),
 		author: existing?.author || snapshot.author || '我',
 		color: snapshot.color || DEFAULT_COLORS[0],
-		createdAt: snapshot.createdAt || Date.now()
+		createdAt: existing?.createdAt || snapshot.createdAt || Date.now(),
+		// 云端版本必须沿用，否则每次保存都会退化成「新建」，触发 ID 冲突
+		cloudVersion: existing?.cloudVersion || Number(snapshot.cloudVersion) || 0,
+		synced: existing ? Boolean(existing.synced) : false
 	}
 
 	const saved = await putNote(payload)
@@ -370,11 +391,165 @@ async function commitNote(snapshot) {
 		clearDraft(saved.id)
 	}
 
-	// 云端未接入；保留调用点，后续在 sync.js 里换成 outbox 推送
+	// 本地已落库；云端由 outbox 在后台推送，失败不影响本次保存
 	syncAdapter.push(saved).catch(() => {})
 
 	return saved
 }
+
+/**
+ * 手动 / 启动时拉取云端笔记。
+ *
+ * 合并规则：
+ * - 云端有、本地没有 → 落库并加入列表；
+ * - 两边都有 → 按 updatedAt + cloudVersion 判断，远端更新则覆盖内容，但保留本机附件与配色；
+ * - 本地更新 → 入 outbox 等推送。
+ *
+ * 共享广场的公开笔记也会合并进来，ownerId 是作者 uid，前端只读。
+ */
+let syncPromise = null
+
+export function syncNotesFromCloud() {
+	if (syncPromise) return syncPromise
+	if (!hasCloudSession() || !user.cloud) {
+		return Promise.resolve({ ok: false, reason: 'no-cloud-session' })
+	}
+
+	syncPromise = runCloudSync().finally(() => {
+		syncPromise = null
+	})
+
+	return syncPromise
+}
+
+async function runCloudSync() {
+	storeState.syncing = true
+	storeState.syncError = ''
+
+	try {
+		const [mine, shared] = await Promise.all([
+			cloudListMine({ limit: 100 }),
+			cloudListPublic({ limit: 50 }).catch(() => [])
+		])
+
+		await mergeCloudNotes([...mine, ...shared])
+		await queueUnsyncedNotes()
+		await syncAdapter.flush()
+
+		storeState.cloud = true
+		storeState.lastSyncAt = Date.now()
+
+		return { ok: true, synced: mine.length, shared: shared.length }
+	} catch (error) {
+		console.warn('[notes] 云端同步失败', error)
+		storeState.syncError = error?.message || '云端同步失败'
+		return { ok: false, error }
+	} finally {
+		storeState.syncing = false
+	}
+}
+
+async function mergeCloudNotes(list) {
+	const seen = new Set()
+
+	for (const raw of list) {
+		const remote = fromCloudNote(raw)
+		if (!remote || seen.has(remote.id)) continue
+		seen.add(remote.id)
+
+		// 本机刚删除、云端删除还没推成功：不要把它重新合并回来
+		if (isNoteDeleted(remote.id)) continue
+
+		const local = getNoteById(remote.id)
+
+		if (!local) {
+			await persistCloudNote(remote, null)
+			continue
+		}
+
+		if (shouldAcceptRemote(local, remote)) {
+			await persistCloudNote(remote, local)
+			continue
+		}
+
+		if (Number(local.updatedAt) > Number(remote.updatedAt)) {
+			// 本地更新：交给 outbox，不在这里阻塞
+			await syncAdapter.push(local)
+		}
+	}
+}
+
+async function persistCloudNote(remote, local) {
+	const merged = normalizeNote({
+		...remote,
+		id: remote.id,
+		// 附件与配色只在本机有意义，远端覆盖正文时保留
+		attachments: local?.attachments || [],
+		color: local?.color || DEFAULT_COLORS[0],
+		createdAt: local?.createdAt || remote.createdAt
+	})
+
+	const saved = await putNote(merged, { preserveUpdatedAt: true })
+	upsertMemory(saved)
+
+	return saved
+}
+
+/** 登录后把本机笔记（ownerId === 'local'）补传到云端；已同步的不重复入队 */
+async function queueUnsyncedNotes() {
+	const candidates = notes.filter(
+		note => canEditNote(note) && note.ownerId !== 'demo-other' && !note.cloudVersion
+	)
+
+	for (const note of candidates) {
+		await syncAdapter.push(note)
+	}
+}
+
+/** sync.js 推送成功后回写 owner / 作者 / 云端版本 */
+async function applyCloudNoteToLocal(remoteDoc, localId) {
+	const remote = fromCloudNote(remoteDoc)
+	if (!remote) return
+
+	const targetId = remote.id || localId
+	const existing = getNoteById(targetId) || (localId ? getNoteById(localId) : null)
+	if (!existing && !remote.title && !remote.content) return
+
+	await persistCloudNote({ ...remote, id: targetId }, existing)
+}
+
+/**
+ * 删除笔记：先删本地 IDB 与内存，再排队云端删除。
+ * 有云端副本时写 tombstone，避免下一次拉取又被合并回来。
+ */
+export async function deleteNote(id) {
+	if (!id) return { ok: false, reason: 'missing-id' }
+
+	const existing = getNoteById(id)
+	if (!existing) return { ok: false, reason: 'not-found' }
+	if (!canEditNote(existing)) return { ok: false, reason: 'forbidden' }
+
+	await deleteNoteFromIdb(id)
+
+	const index = notes.findIndex(note => note.id === id)
+	if (index >= 0) notes.splice(index, 1)
+
+	clearDraft(id)
+
+	const hasCloudCopy = existing.ownerId !== 'local' || Number(existing.cloudVersion) > 0
+	await syncAdapter.remove(id, { cloud: hasCloudCopy })
+
+	// 点赞 / 收藏等本机状态一并清掉
+	forgetNote(id)
+
+	return { ok: true }
+}
+
+registerSyncHandlers({
+	getNote: getNoteById,
+	applyCloudNote: applyCloudNoteToLocal,
+	notify: showToast
+})
 
 export function createNoteId() {
 	try {

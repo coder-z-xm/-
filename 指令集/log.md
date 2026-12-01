@@ -5,6 +5,99 @@
 
 ---
 
+## 2026-12-01 17:44 ｜ 目标 1：短内容二维码分享 + 只读分享页 + 长内容系统分享
+
+- **修改内容概括**：实现目标 1 的二维码轻量化分享。短笔记把标题 / 正文编码进 URL 的 `d` 参数，生成二维码与分享链接；B 扫码打开 `share-view` 只读页，内容随 URL 传入，不登录、不读本地库、不写入本机。长笔记不显示二维码入口，改为系统分享（手机浏览器可调起微信 / QQ）或复制全文。二维码编码引入 MIT 许可的 `qrcode-generator`（vendored 单文件），分享页在启动时跳过 IndexedDB 预热。
+- **涉及文件**：新增 `src/vendor/qrcode.mjs`、`src/vendor/qrcode-generator-README.md`、`src/vendor/README.md`、`src/core/qrshare.js`、`pages/qrcode/qrcode.vue`、`pages/share-view/share-view.vue`；修改 `pages/detail/detail.vue`、`pages.json`、`App.vue`、`src/core/export.js`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`AI_details/AI_LOG.md`、`CLAUDE.md`、桌面 `知序-待接入功能清单.md`
+- **代码部分**：
+  - `qrshare.js`：自写 UTF-8 / base64url 编解码；`encodeNotePayload` 打包 `v/t/c/s/g/a/u`；`buildShareLink` 取当前 H5 根地址拼 `#/pages/share-view/share-view?d=...`；`buildQrShare` 用 `qrcode(0,'L')` 自动选版本，链接超过 1600 字节返回 `too-long`；`decodeNotePayload` 限制字段长度；`svgToPngDataUrl` 供保存 PNG；`systemShare` 调 `navigator.share`，失败返回全文供复制。
+  - `qrcode.vue`：短内容显示二维码、链接、复制 / 保存 / 系统分享、点击放大层；localhost / 127.0.0.1 显示「B 手机打不开」警告；长内容显示「不生成二维码」+ 系统分享 / 复制全文。
+  - `share-view.vue`：只从 `options.d` 解码，不 import `notesStore`，只读渲染标题 / 分类 / 作者 / 摘要 / 正文，提供复制全文与打开知序。
+  - `detail.vue`：新增 `qrShare` 计算属性；短笔记显示「二维码分享」，长笔记显示「系统分享」；工具栏「分享」也改为同一逻辑；二维码页与分享页路由加入 `pages.json`。
+  - `App.vue`：`onLaunch` 检测当前 hash 是否 `share-view`，是则跳过 `ensureNotesLoaded`，避免在 B 的设备上创建本地笔记库 / 播种示例数据。
+  - `export.js`：新增 `downloadDataUrl`，二维码 PNG 保存用。
+- **思路 / 决策**：
+  - 按用户确认的方案：短内容「链接 + 二维码」，长内容不给二维码入口，改用微信 / QQ 系统分享；没有引入云分享服务。
+  - 内容随 URL 走（base64url），不需要云端数据库；但页面本身仍要能从 H5 地址打开，所以二维码页明确提示「B 手机需要能访问该地址」，本机 localhost 会警告。
+  - 二维码库选 vendored 单文件：项目没有 npm 构建步骤，直接把 MIT 源码放进 `src/vendor/`，文件头保留版权声明，并写 README 记录来源与版本。
+  - 不压缩正文：base64url + 1600 字节链接上限，超过就走长内容系统分享；阈值优先保证扫码可靠性，而不是硬塞长文。
+  - 分享页不写入本地：除全局主题 / 换肤偏好外，不加载笔记库；内容只在内存中渲染。
+- **验证**：`qrshare` 单测 10 项通过（中文 / emoji 往返、base64url、链接拼接、短内容生成、长内容拒绝、全文截断、系统分享回退、**jsQR 解码二维码回原链接**）；20 个 SFC 编译通过；H5 生产构建通过；Chrome E2E 4 步通过（详情页二维码入口、二维码页链接与 localhost 警告、干净上下文扫码渲染且不创建 `zhixu-notes` 库、长内容只显示系统分享且二维码页显示长文提示）；二维码页与分享页截图确认布局正常。
+- **未做 / 边界**：二维码页需要 H5 地址在 B 手机上可访问，纯 localhost 不可扫码；没有短链服务、访问统计、有效期或口令；任何拿到链接 / 二维码的人都能读正文；长内容系统分享依赖 `navigator.share`，桌面端回退为复制全文，微信 / QQ 内的实际表现需真机验证；附件不进入分享；小程序 / App 端未验证；无头 Chrome 取消下载，保存二维码只验证了按钮与页面，文件落盘未在 E2E 中断言。
+
+---
+
+## 2026-12-01 17:32 ｜ 删除笔记 / 导出 / 分享管理 / 设置 / 关于 / 关注列表
+
+- **修改内容概括**：补齐一批前端可独立完成的功能：笔记删除（本地 + 云端 tombstone + outbox 删除）、Markdown 导出与打印 / PDF、分享管理页（查看公开笔记 / 复制链接 / 取消公开）、设置与帮助页、关于知序页、关注列表页；「我的」页对应入口全部接上，替换原来的占位提示。修复从响应式 note 直接调用 `saveNote` 时 tags 是 Proxy 导致 IDB 无法克隆的问题。
+- **涉及文件**：新增 `src/core/export.js`、`pages/export/export.vue`、`pages/manage/manage.vue`、`pages/settings/settings.vue`、`pages/about/about.vue`、`pages/follows/follows.vue`；修改 `pages.json`、`pages/detail/detail.vue`、`pages/mine/mine.vue`、`src/core/idb.js`、`src/core/sync.js`、`src/core/notesStore.js`、`src/core/socialStore.js`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`AI_details/AI_LOG.md`、`CLAUDE.md`、桌面 `知序-待接入功能清单.md`
+- **代码部分**：
+  - `idb.js`：新增 `deleteNote(id)`，IDB 事务删除 + localStorage 兜底表同步删除。
+  - `sync.js`：outbox 支持 `type: 'delete'`；`syncAdapter.remove(id, { cloud })` 写 `zhixu:deleted-ids:v1` tombstone 并排队云端删除，`discard(id)` 清掉未推送的保存；`flushDelete` 处理成功 / `NOT_FOUND` / `FORBIDDEN` / token 失效 / 网络错误；拉取合并前用 `isNoteDeleted` 拦住待删除 id，避免删掉又复活；删除成功后清 tombstone。
+  - `notesStore.js`：`deleteNote(id)` 校验编辑权 → 删 IDB → 删内存 → 清草稿 → 清本机社交状态 → 有云端副本时排队删除；保存时把 tags 转成普通字符串数组，避免 Vue Proxy 进 IDB 报克隆错误。
+  - `socialStore.js`：新增 `forgetNote(id)`，删除笔记时清点赞 / 收藏。
+  - `detail.vue`：文末增加「导出 Markdown」「打印 / PDF」「删除笔记」；删除二次确认，成功后返回上一页。
+  - `export.js` / `export.vue`：`noteToMarkdown` / `notesToMarkdown` / `buildPrintHtml` 纯函数；Markdown 通过 Blob 下载，PDF 打开打印窗口；导出页支持全部 / 单篇导出，只列自己有编辑权的笔记。
+  - `manage.vue`：列出已公开笔记，支持查看、复制链接；作者本人可取消公开（`saveNote({ ...note, published: false })`）。
+  - `settings.vue`：深色模式开关、知识换肤入口、本机存储 / 当前身份 / 云端同步状态、使用说明、关于入口。
+  - `about.vue`：版本、技术栈、已实现功能与数据说明。
+  - `follows.vue`：按本机 `social.follows` 列出关注作者与公开笔记，可取消关注。
+  - `pages.json`：新增 export / manage / settings / about / follows 路由；`mine.vue` 内容与系统分组入口全部接上。
+- **思路 / 决策**：
+  - 删除坚持本地优先：先删本机，云端删除进 outbox；tombstone 解决「离线删除后下次拉取又把笔记合并回来」的问题。
+  - 没有做回收站：课程范围内先提供可解释的「确认后永久删除」，避免引入软删除与恢复页面的额外复杂度。
+  - 导出只选自己有编辑权的笔记，避免把共享广场别人的公开笔记混进个人备份；附件是 data URL，不写进 Markdown / 打印稿，只列文件名。
+  - PDF 不引入第三方库：用浏览器打印窗口「另存为 PDF」，H5 可用、实现透明；App / 小程序端提示不支持。
+  - 设置与帮助先做真实可用的深色模式、换肤入口、同步状态与说明，不放假开关；关于页不写未确认的组员信息。
+- **验证**：集成测试 33 项通过（新增离线删除、tombstone 拦截拉取复活、恢复网络后云端删除、只读笔记拒绝删除）；`export.js` 单测 6 项通过；搜索单测 10 项通过；18 个 SFC 模板与 script 编译通过；H5 生产构建通过；Chrome + Puppeteer 新功能 E2E 通过（导出按钮触发、打印窗口内容、分享管理取消公开、删除后刷新仍为 2 条、设置 / 关于渲染、关注与取消关注）；桌面 / 移动截图确认导出、分享管理、设置、关于布局正常。
+- **未做 / 边界**：没有回收站与撤销删除；导出仅 Markdown / 浏览器打印 PDF，附件不导出；无头 Chrome 会取消 Blob 下载，E2E 只验证触发与提示，文件内容由纯函数单测覆盖；设置页没有通知等假开关；关注列表只在本机，不跨设备；分享管理列出所有公开笔记，演示数据里的别人笔记只能查看 / 复制链接。
+
+---
+
+## 2026-12-01 17:17 ｜ 笔记搜索：全库关键词 + 首页搜索卡聚焦
+
+- **修改内容概括**：把笔记页的「搜索功能待接入」占位换成可用搜索：输入关键词实时过滤全部笔记，匹配标题 / 摘要 / 正文 / 标签 / 分类 / 作者，多个关键词用空格分隔按 AND 处理，按字段权重排序；搜索时忽略分类筛选，清空后回到原分类。首页搜索卡改为切到笔记页并自动聚焦搜索框。同时修正首页换肤卡「每 10 秒」的过期文案为 20 秒。
+- **涉及文件**：新增 `src/core/search.js`；修改 `pages/notes/notes.vue`、`pages/index/index.vue`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`AI_details/AI_LOG.md`、`CLAUDE.md`、桌面 `知序-待接入功能清单.md`
+- **代码部分**：
+  - `search.js`：`normalizeKeyword` / `splitKeywords`；`scoreNote` 按标题 6、标签 5、分类 4、摘要 3、作者 2、正文 1 加权，完整命中字段额外 +2，所有关键词都要命中；`searchNotes` 不修改入参，同分按 `updatedAt` 倒序；`requestSearchFocus` / `consumeSearchFocus` 用 localStorage 传一次性的聚焦标记（tab 页不能带 query）。
+  - `notes.vue`：搜索框改为真实 `input` + `v-model`，带清空按钮和 focus 状态；`searching` 计算属性；`filtered` 在有关键词时走 `searchNotes`，否则按分类过滤；分类点击会清空关键词；空态区分「分类为空」与「搜索无结果」；从首页进入时延迟 120ms 聚焦输入框。
+  - `index.vue`：搜索卡点击走 `goNotesSearch()`，写聚焦标记后 `switchTab`；换肤卡文案 10 → 20 秒。
+- **思路 / 决策**：
+  - 搜索先做纯前端：当前数据量小，输入即过滤，不增加云端查询与索引负担；云端分词 / 全文检索留给后续。
+  - 有关键词时做全库搜索而不是只搜当前分类：用户从首页搜索卡进来时通常想找全库；清空后自动回到原分类，避免丢失上下文。
+  - 多关键词用 AND 而不是 OR：结果更可控；同分按更新时间，保证最近改过的先出现。
+  - 不做高亮与分词：在 uni-app 的 `<text>` 里插入高亮节点会明显增加模板复杂度，收益有限；搜索框只做输入、过滤与清空。
+- **验证**：`search.js` 单测 10 项通过（空关键词、标题优先、标签 / 分类 / 作者、正文、多词 AND、大小写、无结果、同分排序、关键词归一化）；13 个 SFC 编译通过；H5 生产构建通过；Chrome + Puppeteer 搜索 E2E 5 步通过（关键词命中 1 条、无结果空态、清空恢复 3 条、分类 + 全库搜索、首页搜索卡切页并聚焦）；桌面 1280 与移动 390 截图确认布局正常。
+- **未做 / 边界**：只做字面子串匹配，不做拼音、错别字、分词或语义搜索；不搜附件内容与云端全文；关键词最多 60 字符；搜索范围包含共享广场拉取到的别人公开笔记；没有搜索结果高亮。
+
+---
+
+## 2026-12-01 17:02 ｜ 阶段 2：云端账号 + 笔记 CRUD + 本地优先同步
+
+- **修改内容概括**：新增自建云端账号体系（`zhixu-auth` 云对象：注册 / 登录 / 资料，scrypt 密码哈希 + HMAC token）和笔记云对象（`zhixu-notes`：我的列表 / 公开列表 / 详情 / 新建 / 更新 / 删除，服务端归属校验 + 版本号乐观锁）；新增 `zhixu-users` schema 并给 `notes` 增加 `version`；客户端新增 `cloud.js` / `cloudModel.js`，重写 `sync.js` 为「IndexedDB 先落库 → outbox → 后台推送」，登录后拉取云端并合并；登录页改为「云端账号 / 本机身份」双模式，「我的」页增加云端同步入口，编辑器与首页文案同步更新。未部署、未登录时仍保持原来的本地模式。
+- **涉及文件**：新增 `uniCloud-alipay/cloudfunctions/common/zhixu-auth-core/{index.js,package.json}`、`uniCloud-alipay/cloudfunctions/zhixu-auth/{index.js,package.json}`、`uniCloud-alipay/cloudfunctions/zhixu-notes/{index.js,package.json}`、`uniCloud-alipay/database/zhixu-users.schema.json`、`uniCloud-alipay/README.md`、`src/core/cloud.js`、`src/core/cloudModel.js`；修改 `uniCloud-alipay/database/notes.schema.json`、`src/core/sync.js`、`src/core/userStore.js`、`src/core/notesStore.js`、`src/core/permissions.js`、`pages/login/login.vue`、`pages/mine/mine.vue`、`pages/editor/editor.vue`、`pages/index/index.vue`、`CLAUDE.md`、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`AI_details/AI_LOG.md`
+- **代码部分**：
+  - `zhixu-auth-core`：`signToken` / `verifyToken`（HMAC-SHA256，7 天过期）、`hashPassword` / `verifyPassword`（scrypt + 16 字节随机盐）、账号校验、`_id = u_ + sha256(username)` 派生去重、`publicUser` / `toMillis`。
+  - `zhixu-auth`：`register` / `login` / `me` / `updateProfile` / `logout`；注册写 `zhixu-users`，改昵称时顺带更新本人笔记的 `author_name`；所有方法返回 `{ ok, code, message }`。
+  - `zhixu-notes`：`listMine` / `listPublic` / `get` / `create` / `update` / `remove`；服务端白名单字段，`owner_id` 与 `author_name` 由 token 决定；`update` 带 `baseVersion` 时做乐观锁，冲突返回 `VERSION_CONFLICT` + 最新笔记；匿名只能读 `shared`。
+  - `cloud.js`：封装 `uniCloud.importObject`、token 会话（localStorage + 内存兜底）、`CloudError`；未部署 / 断网 / 未登录都转成可识别错误码。
+  - `cloudModel.js`：云端字段 ↔ 前端字段转换；上传 payload 不含附件与归属；`shouldAcceptRemote` 先比 `updatedAt` 再比 `cloudVersion`。
+  - `sync.js`：outbox 持久化到 `zhixu:sync-queue:v1`；`push` 入队后 800ms 防抖推送；按账号 uid 隔离队列；冲突时远端时间更晚直接采用远端，否则用最新版本号重试 2 次；token 失效 / 断网保留队列并停止本轮。
+  - `notesStore.js`：`normalizeNote` 增加 `cloudVersion` / `synced`；`commitNote` 保留已有 `cloudVersion`（否则每次保存都会退化成新建）；`syncNotesFromCloud` 拉取「我的 + 公开」并在 `loadNotes` 后台执行；`queueUnsyncedNotes` 把 `ownerId === 'local'` 的本机笔记补传；`applyCloudNoteToLocal` 回写 owner / 作者 / 版本。
+  - `userStore.js`：`user` 增加 `cloud` / `username`；新增 `cloudLogin` / `cloudRegister` / `updateCloudProfile`；启动时优先恢复云端会话并后台 `me` 校验；token 明确失效才退回未登录，断网保留缓存身份；本机登录会清掉残留云端会话。
+  - 页面：登录页双模式 + 注册 / 登录切换 + 云端资料编辑；「我的」增加 A2 云端同步行与状态；编辑器保存状态区分「仅存本机 / 云端后台同步」；首页卡片 06 / 08 文案更新。
+- **思路 / 决策**：
+  - 没有引入 uni-id-pages：项目只需要「账号 + 密码 + 昵称」最小闭环，自建 scrypt + HMAC token 代码量小、答辩可逐行解释；代价是 `auth.uid` 不生效，客户端直连数据库的写权限被 schema 拒绝，所有读写统一走云对象。
+  - 云函数返回 `{ ok, code }` 而不是抛异常：避免 uniCloud 把业务错误包成难读的 errMsg，客户端可以按 code 做冲突 / 失效处理。
+  - 本地优先不变：保存永远先写 IndexedDB，云同步只是后台 outbox；未登录 / 未部署 / 断网都不影响现有页面。
+  - 冲突策略先比内容时间：远端更晚采用远端，本地更晚才用新版本号重试；多次冲突后远端获胜，避免两端反复覆盖。
+  - 附件继续只存本机：data URL 体积大且还没接云存储，上传 payload 明确剔除附件，远端覆盖正文时保留本机附件。
+  - schema 上传、索引创建、云函数部署属于 HBuilderX / 控制台操作，按要求由用户执行；新增 `uniCloud-alipay/README.md` 写清步骤。
+- **验证**：`node --check` 9 个 JS 文件通过；云对象内存数据库单测 36 项通过（注册 / 登录 / token 篡改 / 修改资料 / 创建幂等 / 非法 ID / 空笔记 / 私有读拦截 / 更新 / 版本冲突 / 公开广场 / 第二用户越权 / 删除）；`cloudModel` 单测 9 项通过；客户端集成测试 22 项通过（播种、注册、补传 n3、编辑推送、公开笔记合并、冲突远端获胜、资料更新、退出后只读）；13 个 SFC 模板与 script setup 编译通过；H5 生产构建通过；Chrome + Puppeteer 云登录 E2E 5 步通过（注册、改资料、退出、重登、无 uniCloud 时退回本机表单）；构建产物静态走查通过（首页、登录、我的，无 pageerror）。
+- **未做 / 边界**：云函数、schema、索引尚未上传，真实云环境未联调；CLI 构建的 H5 不注入服务空间，必须在 HBuilderX 运行菜单里验证云函数；自建 token 没有刷新、找回密码、验证码与频率限制；附件不同步；公开笔记取消公开 / 删除后本机不会自动清理；`_id` 自定义依赖云数据库允许 add 时指定 `_id`，部署后需实测。
+
+---
+
 ## 2026-12-01 16:14 ｜ 首页功能一览 8 卡 + 自动换肤改为 20 秒连续渐变轮播
 
 - **修改内容概括**：首页原「知识实验室」扩为 8 张卡并改名「功能一览」：热力图 / 交互卡片 / 知识树 / 知识换肤 / 本地文件导入 / 本地身份与权限 / 点赞收藏关注 / 本地优先存储。自动换肤从「10 秒一跳」改为「点自动先回靛蓝，之后每 20 秒轮换下一套，颜色用 20 秒线性插值」，页面始终缓慢渐变；手动选色 1.2 秒过渡并停止轮播；深浅主题切换临时用 0.6 秒，避免等 20 秒。

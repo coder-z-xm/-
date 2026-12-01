@@ -100,6 +100,19 @@ export function favoriteCount() {
 	return Object.keys(social.favorites).filter(noteId => social.favorites[noteId]).length
 }
 
+/** 笔记删除后清掉本机点赞 / 收藏状态，避免 localStorage 里留着孤儿 id */
+export function forgetNote(noteId) {
+	ensureSocialLoaded()
+
+	const key = String(noteId || '')
+	if (!key) return
+
+	delete social.liked[key]
+	delete social.likes[key]
+	delete social.favorites[key]
+	persist()
+}
+
 export function isFollowing(author) {
 	ensureSocialLoaded()
 	return Boolean(author && social.follows[author])

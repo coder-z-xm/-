@@ -1,0 +1,9 @@
+{
+	"name": "zhixu-notes",
+	"version": "1.0.0",
+	"description": "知序笔记：服务端 CRUD、公开分享与乐观锁",
+	"main": "index.js",
+	"dependencies": {
+		"zhixu-auth-core": "file:../common/zhixu-auth-core"
+	}
+}
