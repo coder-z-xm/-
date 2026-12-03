@@ -9,7 +9,9 @@
 uniCloud-alipay/
 ├── database/
 │   ├── notes.schema.json          # 笔记集合
-│   └── zhixu-users.schema.json    # 账号集合（客户端不可直读）
+│   ├── zhixu-users.schema.json    # 账号集合（客户端不可直读）
+│   ├── notes.index.json           # notes 复合索引（HBuilderX 3.97+ 规范）
+│   └── JQL查询.jql                 # 控制台调试查询示例
 └── cloudfunctions/
     ├── common/zhixu-auth-core/    # 密码哈希、token、参数校验
     ├── zhixu-auth/                # 注册 / 登录 / 资料
@@ -23,14 +25,16 @@ uniCloud-alipay/
    - 右键 `database/notes.schema.json` → 上传 DB Schema；
    - 右键 `database/zhixu-users.schema.json` → 上传 DB Schema；
    - 在 uniCloud 控制台确认出现 `notes` 与 `zhixu-users` 两个集合。
-3. **建索引**（uniCloud 控制台 → 云数据库 → 集合 → 索引 → 新建）：
-   - `notes`：`owner_id` 升序 + `updated_at` 降序（复合索引，服务「我的笔记」）；
-   - `notes`：`shared` 升序 + `updated_at` 降序（复合索引，服务共享广场）；
+3. **初始化云数据库（含索引）**：右键 `database` 目录 → 初始化云数据库。HBuilderX 3.97+ 会读取 `notes.index.json` 创建以下两个复合索引（`db_init.json` 已废弃，不要再用）：
+   - `notes`：`owner_id` 升序 + `updated_at` 降序（服务「我的笔记」）；
+   - `notes`：`shared` 升序 + `updated_at` 降序（服务共享广场）；
    - `zhixu-users`：`_id` 默认索引即可（账号 `_id` 由用户名哈希派生，不需要额外唯一索引）。
+   - **兜底**：若初始化失败或控制台没出现索引，再到 uniCloud 控制台 → 云数据库 → 集合 → 索引 → 新建，按上面的字段手动建。索引只支持新建，不支持改删。
 4. **上传公共模块**：右键 `cloudfunctions/common/zhixu-auth-core` → 上传公共模块。
-5. **上传云函数**：
+5. **上传云对象**（HBuilderX 里同样右键上传部署）：
    - 右键 `cloudfunctions/zhixu-auth` → 上传部署；
    - 右键 `cloudfunctions/zhixu-notes` → 上传部署。
+   - 两个目录是**云对象**，入口文件必须是 `index.obj.js`（不是 `index.js`）；写成 `index.js` 会被当成普通云函数，`uniCloud.importObject` 调用时报 `require(...).main is not a function`。
 6. **配置 token 密钥（建议）**：
    - 在云函数控制台给 `zhixu-auth` 与 `zhixu-notes` 配置**同一个**环境变量 `ZHIXU_TOKEN_SECRET`（随机长字符串）；
    - 未配置时会使用 `zhixu-auth-core/index.js` 里的课程默认值，知道仓库内容的人可以伪造 token，正式演示前请替换。
@@ -51,6 +55,7 @@ uniCloud-alipay/
 | `version` | 云端版本号，每次更新 +1，用于乐观锁 |
 | `created_at` / `updated_at` | 时间戳 |
 
+- 云端不存 `images` / `watermark`：附件仍只在本机，分享水印尚未接入云端；schema、云对象白名单与客户端 `toCloudPayload` 三处保持一致。
 - 匿名只能读 `shared === true`；
 - 登录用户可读自己的全部笔记；
 - 只有 `owner_id === 当前 uid` 才能改 / 删；

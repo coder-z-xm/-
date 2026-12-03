@@ -8,5 +8,34 @@
 // 数据库查询有最大返回条数限制，详见：https://uniapp.dcloud.net.cn/uniCloud/cf-database.html#limit
 // 详细JQL语法，请参考：https://uniapp.dcloud.net.cn/uniCloud/jql.html
 
-// 下面示例查询uni-id-users表的所有数据
-db.collection('uni-id-users').get();
+// ===== 知序 · 实用查询示例 =====
+// 注意：整份运行只会执行最后一条语句（共享广场查询）；调试某条时，选中该条再按 F5。
+// 本文件以管理员权限运行，不受 schema 的 permission 限制；业务代码不要直接照搬。
+
+// 1. 我的笔记：按作者 uid 取最新 10 条（把 u_xxx 换成实际 uid）
+db.collection('notes')
+	.where({ owner_id: 'u_xxx' })
+	.orderBy('updated_at', 'desc')
+	.limit(10)
+	.get();
+
+// 2. 账号排查：按用户名查用户（zhixu-users 对客户端关闭，仅管理员 / 云函数可读）
+db.collection('zhixu-users')
+	.where({ username: 'demo' })
+	.field({
+		_id: true,
+		username: true,
+		nickname: true,
+		bio: true,
+		created_at: true,
+		updated_at: true
+	})
+	.limit(1)
+	.get();
+
+// 3. 共享广场：取最新的 10 条公开笔记（整份运行默认执行这一条）
+db.collection('notes')
+	.where({ shared: true })
+	.orderBy('updated_at', 'desc')
+	.limit(10)
+	.get();

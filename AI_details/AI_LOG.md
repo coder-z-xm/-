@@ -31,6 +31,66 @@
 
 ---
 
+## 2026-12-03 09:38 ｜ 任务：修复云对象注册报错 `require(...).main is not a function`
+
+- **任务**：用户上传后在注册时遇到 `require(...).main is not a function`，要求定位并修复；不代做云端部署。
+- **用的工具**：Claude Code；HBuilderX 5.24 上传日志；根目录 `注册报错.png`；本机 HBuilderX 的 uniCloud 文档与云对象模板；`node --check`；JSON 解析。
+- **提示要点**：用户贴出 HBuilderX 上传日志与报错截图，指出「根目录下报错 png」；此前审计只确认方法名 / 字段链路自洽，没有检查云对象入口文件名。
+- **AI 给出的方案**：
+  - 判断报错原因是云对象被当成普通云函数部署：普通云函数入口是 `index.js` + `exports.main`，云对象入口必须是 `index.obj.js` + `module.exports`。
+  - 把 `zhixu-auth/index.js`、`zhixu-notes/index.js` 重命名为 `index.obj.js`，并从两个 `package.json` 移除 `"main": "index.js"`；业务代码一行未改。
+  - README 增加云对象入口命名说明，日志与问题记录同步。
+- **哪里错了 / 哪里不可靠**：
+  - 上一轮只读审计漏掉了入口文件名这一层，误以为「方法名 / 字段对得上」就等于云对象能跑。
+  - HBuilderX 日志显示「上传成功」只证明资源上传，不证明运行时按云对象加载；真正报错发生在注册调用时。
+  - 如果控制台里旧函数仍按普通云函数存在，仅重命名重传可能不够，需要删除旧函数再上传。
+  - 本次未重新上传、未在云端验证注册。
+- **最终怎么改**：两个入口改为 `index.obj.js`，两个 package.json 去掉 `main`；README、`指令集/log.md`、`指令集/problem.md` 已更新；等待用户在 HBuilderX 重新上传并验证注册。
+- **涉及文件**：`uniCloud-alipay/cloudfunctions/zhixu-auth/index.obj.js`、`uniCloud-alipay/cloudfunctions/zhixu-notes/index.obj.js`、两个 `package.json`、`uniCloud-alipay/README.md`、`指令集/log.md`、`指令集/problem.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-03 09:10 ｜ 任务：补齐 uniCloud 云端文件缺口并修正索引文件规范
+
+- **任务**：按 glm 的只读审查补齐 4 处云端文件缺口：索引、JQL 示例、schema 死字段、README 部署顺序；随后 HBuilderX 提示 `db_init.json` 已废弃，改为新规范。
+- **用的工具**：Claude Code；uniCloud 官方文档（db-index / hellodb）；本机 HBuilderX 5.24 的 uniCloud 插件与云对象模板；Python JSON 解析；`curl` 抓官方文档。
+- **提示要点**：用户转述 glm 的 4 项任务，要求「只改文件，不要上传部署」；随后反馈 `db_init.json已废弃`。
+- **AI 给出的方案**：
+  - 先按旧规范写 `db_init.json`，把两个 notes 复合索引写入；收到废弃提示后，改用 HBuilderX 3.97+ 的 `{表名}.index.json`，顶层数组，`owner_id`/`shared` 分别带 `Type: varchar/bool`。
+  - 把 `JQL查询.jql` 从 `uni-id-users` 模板改为 notes / zhixu-users 三条实用查询。
+  - 从 `notes.schema.json` 删除 `images` / `watermark` 两个死字段；同步 README 的目录树、步骤 3、字段表。
+- **哪里错了 / 哪里不可靠**：
+  - 第一版用了已废弃的 `db_init.json`，说明没有先确认 HBuilderX 当前版本的数据库初始化规范；HBuilderX 3.97+ 已改为按集合拆分文件。
+  - 索引文件上传成功不等于索引已创建；支付宝云是否接受 `Type` 仍需控制台确认。
+  - 删除 schema 字段前必须确认云函数白名单与客户端 payload 都不再发送，否则会误删仍在使用字段；本轮已核对三处一致。
+- **最终怎么改**：新增 `notes.index.json`，删除 `db_init.json`；JQL 改为三条示例；schema 只删 `images`/`watermark`；README 与日志同步；未上传、未部署。
+- **涉及文件**：`uniCloud-alipay/database/notes.index.json`、`uniCloud-alipay/database/notes.schema.json`、`uniCloud-alipay/database/JQL查询.jql`、`uniCloud-alipay/README.md`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-03 08:40 ｜ 任务：知识热力图改为力扣式日历 + 气泡，并完全模拟动效 / 拖动避让
+
+- **任务**：用户提供力扣 `progress` 页面与登录态，要求把项目「知识热力图」做成力扣风格；随后要求「动效和交互完全模拟」，再要求「拖动气泡 + 避让动效」。
+- **用的工具**：Claude Code；用户提供的力扣登录 Cookie；headless Chrome + CDP 检查原页 DOM / 计算样式 / tooltip 动画；Vite dev server（`127.0.0.1:5173`）；桌面与 390px 移动端截图；`node --check`。
+- **提示要点**：「帮我把这个项目的知识热力图做成像它那样的」「动效和交互完全模拟」「要可以做到拖动气泡 避让动效」；在「日历热力图 / 气泡图 / 两者结合」中选择「两者结合」。
+- **AI 给出的方案**：
+  - 顶部做 53×7 的力扣式日历热力图，按笔记 `createdAt` / `updatedAt` 统计，5 档绿色、月份标签、累计活跃 / 连续 / 最长连续。
+  - 浮层按力扣实测参数：`#333`、12px、8px 圆角、`6px 12px` 内边距、150ms 淡入 + 95% 缩放 + 4px 位移；气泡浮层两行带箭头。
+  - 放大按钮改为「全部知识点」全屏弹层：80% 暗底 + `blur(4px)`、150ms 背景淡入、200ms 弹层淡入 + 95% 缩放，支持 X / 遮罩 / Esc。
+  - 气泡支持拖动：pointer 事件 + rAF 圆形碰撞 / 阻尼 / 边界，主面板与弹层共用百分比布局。
+- **哪里错了 / 哪里不可靠**：
+  - 第一版日历 tooltip 不出现：uni-app H5 合成事件的 `currentTarget` 没有 `getBoundingClientRect`；改为给节点加 `data-day` / `data-node-key`，直接查真实 DOM 定位。
+  - 第一版气泡还在做「呼吸」动画，与力扣静态气泡不一致；按「完全模拟」移除。
+  - 拖动布局只在内存，刷新会重置；气泡浮层固定在上 / 下方，没有做力扣那种左右侧避让；焦点陷阱未做。
+  - 示例笔记只有 3 条，日历较稀疏；只在 H5 验证，未构建 / 未部署。
+- **最终怎么改**：`pages/heatmap/heatmap.vue` 重做为日历 + 气泡组合页；补 tooltip、放大弹层、拖动碰撞避让；桌面与 390px 移动端截图验证通过；日志记录到 09:07。
+- **涉及文件**：`pages/heatmap/heatmap.vue`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
 ## 2026-12-01 20:46 ｜ 任务：夜间 / 低电量自动深浅色与「我的」页开关
 
 - **任务**：实现深浅色自动切换：夜间或电量低于 20% 时自动切深色；在「我的」页提供手动深色、夜间自动、低电量自动三个开关，两个自动开关默认开启；用户明确要求不改任何艺术设计与 CSS。

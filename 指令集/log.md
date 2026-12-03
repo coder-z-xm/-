@@ -5,6 +5,90 @@
 
 ---
 
+## 2026-12-03 09:38 ｜ 修复云对象注册报错：入口改为 index.obj.js
+
+- **修改内容概括**：注册时报 `require(...).main is not a function`。根因是 `zhixu-auth` / `zhixu-notes` 是云对象，却使用了普通云函数入口 `index.js`；HBuilderX 按云函数部署，客户端 `uniCloud.importObject` 调用时找不到 `main`。将两个入口重命名为 `index.obj.js`，并从 `package.json` 移除 `"main": "index.js"`；业务代码未改。
+- **涉及文件**：`uniCloud-alipay/cloudfunctions/zhixu-auth/index.obj.js`（由 `index.js` 重命名）、`uniCloud-alipay/cloudfunctions/zhixu-notes/index.obj.js`（同）、两个 `package.json`、`uniCloud-alipay/README.md`、`指令集/log.md`。
+- **代码部分与决策**：按 uniCloud 云对象约定，本地源码必须是 `index.obj.js` + `module.exports = { 方法 }`；普通云函数才是 `index.js` + `exports.main`，两者不能混用。`package.json` 去掉 `main` 字段，与官方云对象模板一致；保留 `zhixu-auth-core` 公共模块依赖。
+- **验证**：两个入口文件内容未变、`node --check` 通过；两个 `package.json` JSON 解析通过；客户端仍使用 `uniCloud.importObject('zhixu-auth' / 'zhixu-notes')`。**未上传 / 未部署**；需在 HBuilderX 重新上传两个云对象后验证注册。
+- **未做 / 边界**：如果云端已经按普通云函数创建过同名函数，重新上传后仍报错，需要在控制台删除旧函数再重新上传；本次未操作云端。
+
+---
+
+## 2026-12-03 09:15 ｜ 修正索引文件：db_init.json 已废弃，改用 notes.index.json
+
+- **修改内容概括**：HBuilderX 提示 `db_init.json` 已废弃。按 HBuilderX 3.97+ 官方规范改为按集合拆分的 `database/notes.index.json`（顶层数组）；删除旧 `db_init.json`，同步 README 的目录树与第 3 步。
+- **涉及文件**：删除 `uniCloud-alipay/database/db_init.json`；新增 `uniCloud-alipay/database/notes.index.json`；修改 `uniCloud-alipay/README.md`、`指令集/log.md`。
+- **代码部分与决策**：
+  - `notes.index.json` 顶层数组，两个索引：`idx_owner_updated`（`owner_id` Direction 1、Type varchar + `updated_at` Direction -1）、`idx_shared_updated`（`shared` Direction 1、Type bool + `updated_at` Direction -1）；`MgoIsUnique` / `MgoIsSparse` 均为 false。
+  - HBuilderX 3.97+ 不再读取 `db_init.json`；右键 `database` → 初始化云数据库会读取 `*.index.json`。
+  - README 第 3 步改为说明 HBuilderX 读取 `notes.index.json`，并保留控制台手动建索引兜底；目录树同步。
+- **思路与决策**：官方文档确认 `db_init.json` 自 HBuilderX 3.97 起废弃，新规范按集合拆分为 `表名.schema.json` / `表名.index.json` / `表名.init_data.json`；索引文件顶层是数组，不再包一层集合名。`Type` 仅支付宝云生效，`owner_id`/`shared` 分别用 varchar/bool，`updated_at` 不写 Type（与官方示例一致）。
+- **验证**：`notes.index.json` 通过 JSON 解析（2 个索引、4 个 key、Direction 正确）；`db_init.json` 已删除；`database` 目录现为 `notes.schema.json` / `zhixu-users.schema.json` / `notes.index.json` / `JQL查询.jql`；README 不再把 `db_init.json` 作为部署步骤（仅保留“已废弃”提示）。**未上传 / 未部署 / 未提交。**
+- **未做 / 边界**：若支付宝云索引创建仍失败，按 README 到控制台手动建；索引只支持新建，不支持改删。
+
+---
+
+## 2026-12-03 09:10 ｜ 补齐 uniCloud 云端文件缺口：索引 / JQL / schema 死字段 / 部署说明
+
+- **修改内容概括**：新增 `db_init.json` 落两个 notes 复合索引；把 `JQL查询.jql` 从 uni-id-users 模板改为 notes / zhixu-users 实用查询；从 `notes.schema.json` 删除云端永远不会写入的 `images`、`watermark` 死字段；同步更新 `uniCloud-alipay/README.md` 的初始化索引步骤与 notes 字段说明。
+- **涉及文件**：新增 `uniCloud-alipay/database/db_init.json`；修改 `uniCloud-alipay/database/JQL查询.jql`、`uniCloud-alipay/database/notes.schema.json`、`uniCloud-alipay/README.md`、`指令集/log.md`。
+- **代码部分与决策**：
+  - `db_init.json`：`notes.index` 写入 `idx_owner_updated`（`owner_id` 1 + `updated_at` -1）与 `idx_shared_updated`（`shared` 1 + `updated_at` -1），`MgoIsUnique: false`；`zhixu-users` 不加额外索引。
+  - `JQL查询.jql`：保留官方文件头；改为「公开笔记最新 10 条」「按 owner_id 查我的笔记」「按 username 查 zhixu-users」三条示例，并注明整份运行只执行最后一条、调试时选中单条运行；删除 uni-id-users 引用。
+  - `notes.schema.json`：只删除 `images` 与 `watermark`，其余字段与权限不动；与 `zhixu-notes` 的 `normalizeInput` 白名单、`src/core/cloudModel.js` 的 `toCloudPayload` 对齐。
+  - `README.md`：第 3 步改为右键 database → 初始化云数据库，说明 `db_init.json` 自动建索引，初始化失败再到控制台手动建；notes 字段表补一句「云端不存 images / watermark，附件仅本机」；目录树补两个新文件。
+- **思路与决策**：4 处缺口都属于「文件与实现不一致」，不改业务代码；索引优先用 `db_init.json` 固化，控制台步骤保留为兜底。schema 尚未上传过云端，删除死字段没有线上数据冲突，比标注「预留」更干净。
+- **验证**：`db_init.json`、两份 schema 通过 Python JSON 解析；`notes.schema.json` 已无 `watermark` / `images`；JQL 只引用 `notes` / `zhixu-users`，无 `uni-id-users`；README 的目录树、步骤 3 与字段表已同步。**未上传 schema / 公共模块 / 云函数，未在控制台建索引，未构建、未提交、未推送。**
+- **未做 / 边界**：`db_init.json` 的索引创建依赖支付宝云支持情况，失败时按 README 兜底手动建；环境变量 `ZHIXU_TOKEN_SECRET` 仍需在部署后配置。
+
+---
+
+## 2026-12-03 09:07 ｜ 知识气泡支持拖动，周边气泡碰撞避让
+
+- **修改内容概括**：知识气泡改为可拖动：按住气泡可拖到面板任意位置，拖动过程中其他气泡按圆形碰撞实时推开，松手后带阻尼回稳；主面板与「全部知识点」放大弹层共用同一套布局，弹层里拖动也会同步回主面板。拖动不会触发选中 / tooltip，点击仍保持原选择与浮层行为。
+- **涉及文件**：`pages/heatmap/heatmap.vue`、`指令集/log.md`。
+- **代码部分与决策**：
+  - 新增 `layout`（百分比位置）替代静态 `node.x/y`；`nodeStyle` 从 `layout` 取位置，拖动后主面板和弹层一起更新。
+  - 原生 `window` 的 `pointerdown / move / up / cancel` 实现拖动：按 `data-node-key` 找节点、按 `.heatmap-stage` / `.zoom-stage` 判断作用域，从实际 DOM 尺寸取半径；4px 阈值区分点击与拖动，拖动后短暂屏蔽一次 click。
+  - `stepPhysics` 用 rAF 做 3 次圆形碰撞迭代 + 0.86 阻尼 + 边界反弹；被拖气泡视为不可推动，其他气泡按重叠量推开并附带速度脉冲；松手后惯性清零，停在落点并继续回稳，最多 150 帧。
+  - `.heat-node` 增加 `cursor: grab`、`touch-action: none`、`user-select: none`，拖动中 `is-dragging` 提高层级并加深阴影；拖动时隐藏 tooltip。
+- **思路与决策**：不引入 d3 / physics 库，24 个气泡用 60fps 的 O(n²) 碰撞循环足够；位置用百分比存储，保证主面板和弹层在不同尺寸下共用同一布局。拖动结束后不保留惯性，避免气泡冲过落点。
+- **验证**：桌面拖动「函数」时，三角函数、概率、矩阵等按碰撞移动；二次拖动「几何」+100/+60 落点精确、矢量/方程被推开；点击「几何」仍能选中并出 tooltip；放大弹层拖动「积分」-90/-50 后关闭，主面板同步到新位置；390px 触屏拖动气泡约 72×48px，页面滚动位置保持不变；无 Runtime / Log 报错。**未构建、未提交、未推送。**
+- **未做 / 边界**：布局只存在内存，刷新后回到初始排布；没有「重置布局」按钮；没有重力 / 回弹到原位的弹簧；拖动期间不处理窗口 resize；气泡拖到面板外会被边界夹住。
+
+---
+
+## 2026-12-03 08:58 ｜ 热力图动效与交互对齐力扣（浮层 / 气泡 / 放大弹层）
+
+- **修改内容概括**：把日历与知识气泡的悬停、点击、放大交互按力扣原页参数重做：日历格悬停约 100ms 后出现「N条记录, YYYY-MM-DD」浮层，150ms 淡入 + 95% 缩放 + 4px 位移；气泡悬停出现两行浮层（知识点 / N 条关联笔记）并带箭头；去掉方格 hover 放大和气泡呼吸动画；放大按钮改为「全部知识点」全屏弹层（80% 暗底 + 4px 模糊、150ms 背景淡入、200ms 弹层淡入 + 95% 放大），支持 X / 点击遮罩 / Esc 关闭并锁定页面滚动。
+- **涉及文件**：`pages/heatmap/heatmap.vue`、`指令集/log.md`。
+- **代码部分与决策**：
+  - 新增 `tip` / `tipEl` 通用浮层状态：`openTip`、`clampTip`（左右视口内收 8px、上方空间不足时翻到下方）、`hideTip`（150ms 退场）；日历用 `showDayTip`，气泡用 `showNodeTip`，均通过 `data-day` / `data-node-key` 查询真实 DOM 节点定位——uni-app H5 合成事件的 `currentTarget` 没有 `getBoundingClientRect`，不能直接用。
+  - 浮层样式对齐力扣：`#333`、12px/16px、`6px 12px`、8px 圆角、1px `rgba(255,255,255,.1)` 边框、两级阴影；气泡第一行 14px 加粗、第二行 11px 灰字。
+  - 放大层：`zoomOpen` / `zoomClosing`，背景 `rgba(15,15,15,.8)` + `backdrop-filter: blur(4px)`，卡片 960×680（移动端 86vh）、`#282828`、12px 圆角；打开锁 `html/body` 滚动，关闭后恢复；`keydown` 监听 Esc。
+  - 删除 `.calendar-cell.is-hovered` 放大、`.heat-blob` 呼吸动画与 `--dur/--delay/--dx/--dy`，方格只保留 `cursor: pointer`；页面根节点新增 `@click="hideTip"`，点击空白处收起浮层。
+- **思路与决策**：先用力扣登录态实测原页：日历浮层 `#333 / 12px / 8px / 150ms`，气泡浮层两行带箭头，放大是带背景模糊的全屏 Dialog（150/200ms）。因此不复用力扣的 Radix / Highcharts，只按等价参数用 Vue 状态 + CSS 动画实现；uni-app 事件对象与 DOM 事件不同，定位改为按 `data-*` 查 DOM。
+- **验证**：dev server 实测：桌面日历浮层 `1条记录, 2026-11-25`（136×30、`#333`、8px、150ms、上方 10px）、气泡浮层两行带箭头、放大弹层 960×680、背景 `rgba(15,15,15,.8)` + `blur(4px)`、打开锁滚动、Esc / 遮罩关闭并恢复；390px 移动端点击方格出浮层（右边界收在 377/390）、点击空白收起、弹层内气泡浮层、遮罩关闭均正常；无 Runtime / Log 报错。**未构建、未提交、未推送。**
+- **未做 / 边界**：未做力扣的焦点陷阱与键盘聚焦打开；气泡浮层固定在上/下方，不做到力扣那种左右侧避让；弹层标题旁「全部知识点 ↗」外链未做（项目没有对应页面）；日历数据仍只来自 3 条示例笔记。
+
+---
+
+## 2026-12-03 08:40 ｜ 知识热力图改为「日历热力图 + 知识气泡图」组合
+
+- **修改内容概括**：重做 `pages/heatmap/heatmap.vue`：顶部新增力扣个人主页风格的「过去一年」记录日历（53 周 × 7 天方格、5 档绿色、月份标签、累计活跃 / 连续记录 / 最长连续统计、悬停 / 点击查看当天），下方保留原有知识气泡图，并加「知识结构」分组眉题。日历按笔记创建 / 最后编辑日期统计，同一天同一篇笔记只算一次；窄屏可横向滚动并默认停在最右侧。
+- **涉及文件**：`pages/heatmap/heatmap.vue`、`指令集/log.md`。
+- **代码部分与决策**：
+  - 新增 `activityByDay`、`calendar` 计算属性：以周一为一周起点向前取 53 周；每天按 `createdAt` / `updatedAt` 去重计数；`levelFor` 分 0 / 1 / 2 / 3–4 / 5+ 五档；月份标签取每周周一所在月份，放在该月第一次出现的列上方。
+  - 连续记录从今天往前数，今天暂无记录时从昨天起算；最长连续在 53 周范围内统计。
+  - 日历卡片沿用气泡面板的深色底（`#18181a`），绿色取 `#0b6b26 / #109932 / #28c244 / #7fe18b`，空方格 `rgba(255, 255, 255, 0.07)`；窄屏 `min-width: 580px` 横向滚动，`onMounted` 把 `scrollLeft` 置到最右。
+  - 气泡图逻辑与样式未改，只把它放进「Knowledge Map · 知识结构」分组。
+- **思路与决策**：用户提供力扣 `progress` 页与登录态后选择「两者结合」；真正与「热力图」对应的是个人主页的贡献日历，因此按其结构复刻，同时保留项目既有气泡图。未引入第三方图表库，全部用 flex + CSS 方格实现，便于 H5 / 移动端适配。
+- **验证**：dev server（`127.0.0.1:5173`）实机加载 `#/pages/heatmap/heatmap`，无 Runtime / Log 报错；1440px 桌面暗 / 亮主题与 390px 移动端截图核对：53×7 格、月份标签、5 档图例、今天描边、悬停提示（`2026-11-25 · 1 次记录`）均正常；移动端横向滚动默认停在最右。**未构建、未提交、未推送。**
+- **未做 / 边界**：日历只按笔记时间统计，现有 3 条示例笔记只会亮 3 天，后续新增 / 编辑笔记会自动补上；多次编辑只保留最后一次 `updatedAt`，不保留历史编辑轨迹；没有年份切换（固定过去 53 周）；气泡热度仍是视觉原型。
+
+---
+
 ## 2026-12-01 22:40 ｜ 首页左侧色带改为横向构图，右段藏到知识树框后
 
 - **修改内容概括**：首页左侧参考 iPad 的弧形色带由竖向条带改为横向构图，并按用户要求改成「圆角直线」：各段与水平方向约 ±5°，折角和端头全部圆角；整体高度收窄、横向拉长，右段伸到知识树框（`.spiral-section`）后方被框体遮住，不再向下垂到功能一览区域。
