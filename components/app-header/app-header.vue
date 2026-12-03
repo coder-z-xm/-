@@ -25,6 +25,11 @@
 
 			<view class="actions">
 				<text v-if="status" class="save-status">{{ status }}</text>
+				<!-- #ifdef H5 -->
+				<button class="pointer-toggle" data-pointer-effects="off" :title="effectHint" :aria-label="effectHint" @click="cyclePointerEffect">
+					<text class="pointer-prefix">鼠标 · </text><text>{{ effectLabel }}</text>
+				</button>
+				<!-- #endif -->
 				<text class="theme-toggle" @click="toggleTheme">{{ isDark ? '☀' : '☾' }}</text>
 				<text v-if="back" class="back" @click="goBack">← 返回</text>
 				<text v-if="action" class="action" @click="emit('action')">{{ action }}</text>
@@ -34,8 +39,17 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { isDark, syncTabBar, toggleTheme } from '../../src/theme.js'
+import { cyclePointerEffect, POINTER_EFFECT_LABELS, pointerEffectMode, pointerEffectState } from '../../src/core/pointerEffects.js'
+
+const effectLabel = computed(() => POINTER_EFFECT_LABELS[pointerEffectMode.value])
+const effectHint = computed(() => {
+	const modes = ['none', 'ripple', 'trail']
+	const next = modes[(modes.indexOf(pointerEffectMode.value) + 1) % modes.length]
+	const note = pointerEffectState.storageWarning || pointerEffectState.reason
+	return `鼠标特效：${effectLabel.value}。点击切换为${POINTER_EFFECT_LABELS[next]}${note ? '。' + note : ''}`
+})
 
 defineProps({
 	active: {
@@ -197,6 +211,40 @@ function goBack() {
 	font-size: 9px;
 	letter-spacing: 0.04em;
 	white-space: nowrap;
+}
+
+.pointer-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	min-width: 92px;
+	height: 30px;
+	margin: 0;
+	padding: 0 10px;
+	border: 1px solid var(--line-strong);
+	border-radius: 16px;
+	background: var(--card);
+	color: var(--muted);
+	font-family: var(--font-mono);
+	font-size: 10px;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: color 160ms ease, background 160ms ease;
+}
+
+.pointer-toggle::after { border: none; }
+.pointer-toggle:hover { background: var(--blue-wash); color: var(--blue); }
+.pointer-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+@media (hover: none), (pointer: coarse) {
+	.pointer-toggle { display: none; }
+}
+
+@media (max-width: 600px) {
+	.pointer-toggle { min-width: 56px; padding: 0 8px; }
+	.pointer-prefix { display: none; }
 }
 
 .action {

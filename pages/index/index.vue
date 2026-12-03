@@ -580,6 +580,7 @@ function create() {
 	pointer-events: none;
 	background: url('/static/geometry-left-band.svg') center / 100% 100% no-repeat;
 	opacity: 0.88;
+	animation: home-ribbon-sway 12s ease-in-out -3s infinite alternate;
 }
 
 .geometry-afterword {
@@ -590,6 +591,7 @@ function create() {
 	-webkit-mask: url('/static/geometry-drape.svg') center / 100% 100% no-repeat;
 	mask: url('/static/geometry-drape.svg') center / 100% 100% no-repeat;
 	opacity: 0.58;
+	animation: home-ribbon-sway 15s ease-in-out -7s infinite alternate-reverse;
 }
 
 /* 单幅纵向波浪贯穿整页，不使用周期平铺。 */
@@ -602,6 +604,7 @@ function create() {
 	-webkit-mask: url('/static/geometry-rhythm.svg') center top / 100% 100% no-repeat;
 	mask: url('/static/geometry-rhythm.svg') center top / 100% 100% no-repeat;
 	opacity: 0.3;
+	animation: home-background-drift 22s ease-in-out infinite alternate;
 }
 
 .theme-dark .home-geometry-rail {
@@ -616,6 +619,7 @@ function create() {
 	-webkit-mask: url('/static/geometry-crossflow-thin.svg') center / 100% 100% no-repeat;
 	mask: url('/static/geometry-crossflow-thin.svg') center / 100% 100% no-repeat;
 	opacity: 0.46;
+	animation: home-crossflow-tide 9s ease-in-out infinite alternate;
 }
 
 @supports not ((mask-image: url('/static/geometry-rhythm.svg')) or (-webkit-mask-image: url('/static/geometry-rhythm.svg'))) {
@@ -671,6 +675,31 @@ function create() {
 	opacity: 0.62;
 	mix-blend-mode: screen;
 	pointer-events: none;
+	animation: home-hero-current 17s ease-in-out -4s infinite alternate;
+}
+
+@keyframes home-ribbon-sway {
+	from { translate: -28px 10px; rotate: -2.8deg; }
+	to { translate: 42px -20px; rotate: 3.2deg; }
+}
+
+@keyframes home-background-drift {
+	from { translate: -18px -26px; scale: 1.02; }
+	to { translate: 28px 36px; scale: 1.07; }
+}
+
+@keyframes home-crossflow-tide {
+	from { translate: -20px 10px; scale: 1 0.86; }
+	to { translate: 24px -12px; scale: 1 1.14; }
+}
+
+@keyframes home-hero-current {
+	from { translate: -36px 20px; rotate: -4deg; scale: 1.06; }
+	to { translate: 38px -28px; rotate: 6deg; scale: 1.16; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.home-left-fold, .geometry-afterword, .home-geometry-rail, .geometry-crossflow, .hero-bands { animation: none; }
 }
 
 .theme-dark .hero-bands {

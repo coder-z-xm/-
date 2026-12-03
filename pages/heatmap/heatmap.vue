@@ -140,7 +140,7 @@
 			</view>
 
 			<text class="heatmap-note">
-				拖动气泡可重新排布，周围气泡会自动避让；日历按笔记的创建 / 最后编辑时间统计，气泡热度仍为视觉原型。
+				气泡底部绿色水位表示关联强度；拖动气泡可重新排布，周围气泡会自动避让。日历按笔记创建 / 最后编辑时间统计，热度仍为视觉原型。
 			</text>
 		</view>
 
@@ -296,6 +296,12 @@ let settleFrames = 0
 let suppressClick = false
 let suppressClickTimer = 0
 
+// 「分子间作用力」粗糙参数：中心引力 + 近距离斥力 + 中距离凝聚力
+const CENTER_PULL = 0.0022
+const ATTRACT_FORCE = 0.02
+const ATTRACT_RANGE = 90
+const MAX_SPEED = 7
+
 const zoomOpen = ref(false)
 const zoomClosing = ref(false)
 let zoomTimer = null
@@ -311,6 +317,9 @@ onMounted(() => {
 		if (node && node.scrollWidth > node.clientWidth) {
 			node.scrollLeft = node.scrollWidth
 		}
+
+		// 首次进入让气泡在中心引力下自然聚成一团
+		setTimeout(startCluster, 160)
 	})
 
 	// #ifdef H5
@@ -798,9 +807,53 @@ function stepPhysics() {
 
 	const width = dragState.width
 	const height = dragState.height
+	const centerX = width / 2
+	const centerY = height / 2
 
+	// 1) 中心引力：把气泡往舞台中心拉，避免散成一圈
 	bubbleBodies.forEach(body => {
 		if (body === draggedBody) return
+
+		body.vx += (centerX - body.x) * CENTER_PULL
+		body.vy += (centerY - body.y) * CENTER_PULL
+	})
+
+	// 2) 分子间凝聚力：不重叠时，中距离的邻居互相吸引
+	for (let i = 0; i < bubbleBodies.length; i += 1) {
+		for (let j = i + 1; j < bubbleBodies.length; j += 1) {
+			const a = bubbleBodies[i]
+			const b = bubbleBodies[j]
+			const dx = b.x - a.x
+			const dy = b.y - a.y
+			const distance = Math.hypot(dx, dy)
+			const gap = distance - (a.r + b.r)
+
+			if (gap <= 0 || gap >= ATTRACT_RANGE || distance < 0.001) continue
+
+			const nx = dx / distance
+			const ny = dy / distance
+			const force = ATTRACT_FORCE * (1 - gap / ATTRACT_RANGE)
+
+			if (a !== draggedBody) {
+				a.vx += nx * force
+				a.vy += ny * force
+			}
+			if (b !== draggedBody) {
+				b.vx -= nx * force
+				b.vy -= ny * force
+			}
+		}
+	}
+
+	// 3) 阻尼积分；近距离的斥力交给下面的碰撞迭代
+	bubbleBodies.forEach(body => {
+		if (body === draggedBody) return
+
+		const speed = Math.hypot(body.vx, body.vy)
+		if (speed > MAX_SPEED) {
+			body.vx = (body.vx / speed) * MAX_SPEED
+			body.vy = (body.vy / speed) * MAX_SPEED
+		}
 
 		body.x += body.vx
 		body.y += body.vy
@@ -892,7 +945,7 @@ function stepPhysics() {
 			0
 		)
 
-		if ((maxSpeed < 0.05 && settleFrames > 10) || settleFrames > 150) {
+		if ((maxSpeed < 0.05 && settleFrames > 10) || settleFrames > 320) {
 			stopPhysics()
 			return
 		}
@@ -914,6 +967,30 @@ function stopPhysics() {
 	dragState.stage = null
 	dragId.value = ''
 	settleFrames = 0
+}
+
+/** 首屏 / 返回时让散点气泡在中心引力下自然聚成一团 */
+function startCluster() {
+	if (typeof document === 'undefined') return
+
+	const stage = document.querySelector('.heatmap-stage')
+	if (!stage) return
+
+	const width = stage.clientWidth
+	const height = stage.clientHeight
+	if (!width || !height) return
+
+	stopPhysics()
+
+	dragState.scope = 'inline'
+	dragState.stage = stage
+	dragState.width = width
+	dragState.height = height
+	bubbleBodies = createBubbleBodies({ stage, scope: 'inline', width, height })
+	if (!bubbleBodies.length) return
+
+	settleFrames = 0
+	if (!physicsFrame) physicsFrame = requestAnimationFrame(stepPhysics)
 }
 
 // 笔记里出现过的标签 / 分类 / 知识点，会轻微增加对应圈的权重
@@ -975,6 +1052,10 @@ function selectNodeWithTip(node, scope) {
 function nodeStyle(node, index) {
 	const position = layout.value[node.id] || node
 
+	// 力扣式「水位」：权重越高，底部绿色水面越高（约 8%–42%），选中态由 CSS 全绿覆盖
+	const normalized = Math.min(1, Math.max(0, (node.weight - 0.5) / 0.85))
+	const fill = Math.round(8 + normalized * 34)
+
 	return {
 		left: position.x + '%',
 		top: position.y + '%',
@@ -984,7 +1065,8 @@ function nodeStyle(node, index) {
 				: selected.value === node.id
 					? 99
 					: index + 1,
-		'--w': node.weight
+		'--w': node.weight,
+		'--waterline': `${100 - fill}%`
 	}
 }
 </script>
@@ -1021,7 +1103,7 @@ function nodeStyle(node, index) {
 .calendar-card {
 	margin-top: 12px;
 	padding: 20px 22px 16px;
-	background: #18181a;
+	background: #262626;
 	border: 1px solid rgba(255, 255, 255, 0.08);
 	border-radius: 20px;
 	box-shadow:
@@ -1350,7 +1432,7 @@ function nodeStyle(node, index) {
 	width: min(960px, calc(100vw - 32px));
 	height: min(680px, 88vh);
 	overflow: hidden;
-	background: #282828;
+	background: #262626;
 	border: 1px solid rgba(255, 255, 255, 0.08);
 	border-radius: 12px;
 	box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
@@ -1473,7 +1555,7 @@ function nodeStyle(node, index) {
 	position: relative;
 	margin-top: 12px;
 	padding: 18px;
-	background: #18181a;
+	background: #262626;
 	border: 1px solid rgba(255, 255, 255, 0.08);
 	border-radius: 26px;
 	box-shadow:
@@ -1498,9 +1580,15 @@ function nodeStyle(node, index) {
 .legend-dot {
 	width: 8px;
 	height: 8px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
 	border-radius: 50%;
-	background: #6ee787;
-	box-shadow: 0 0 14px rgba(110, 231, 135, 0.7);
+	background: linear-gradient(
+		to bottom,
+		rgba(255, 255, 255, 0.08) 0%,
+		rgba(255, 255, 255, 0.08) 55%,
+		rgb(174, 239, 178) 55%,
+		rgb(174, 239, 178) 100%
+	);
 }
 
 .legend-text {
@@ -1532,9 +1620,8 @@ function nodeStyle(node, index) {
 	position: relative;
 	height: clamp(440px, 64vh, 680px);
 	overflow: hidden;
-	background:
-		radial-gradient(circle at 48% 42%, #232326 0%, #19191b 58%, #151517 100%);
-	border: 1px solid rgba(255, 255, 255, 0.04);
+	background: #262626;
+	border: 1px solid rgba(255, 255, 255, 0.05);
 	border-radius: 18px;
 }
 
@@ -1568,51 +1655,35 @@ function nodeStyle(node, index) {
 }
 
 .heat-node.is-dragging .heat-blob {
-	box-shadow:
-		inset 0 -2px 0 rgba(110, 231, 135, 0.24),
-		inset 0 1px 0 rgba(255, 255, 255, 0.14),
-		0 30px 60px -24px rgba(0, 0, 0, 0.95);
+	box-shadow: 0 24px 48px -22px rgba(0, 0, 0, 0.9);
 }
 
 .heat-blob {
 	position: absolute;
 	inset: 0;
-	background:
-		radial-gradient(circle at 36% 28%, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.035) 48%, rgba(0, 0, 0, 0.18) 100%);
+	overflow: hidden;
 	border-radius: 50%;
-	box-shadow:
-		inset 0 -2px 0 rgba(110, 231, 135, 0.16),
-		inset 0 1px 0 rgba(255, 255, 255, 0.1),
-		0 20px 45px -24px rgba(0, 0, 0, 0.9);
-}
-
-.heat-blob::after {
-	content: '';
-	position: absolute;
-	right: 22%;
-	bottom: 8%;
-	left: 22%;
-	height: 2px;
-	background: rgba(110, 231, 135, 0.34);
-	border-radius: 999px;
-	filter: blur(0.3px);
+	background: linear-gradient(
+		to bottom,
+		rgba(255, 255, 255, 0.08) 0%,
+		rgba(255, 255, 255, 0.08) var(--waterline, 62%),
+		rgb(174, 239, 178) var(--waterline, 62%),
+		rgb(174, 239, 178) 100%
+	);
 }
 
 .heat-label {
 	position: relative;
 	z-index: 2;
 	padding: 0 12%;
-	color: #6ee787;
-	font-family: var(--font-mono);
+	color: rgb(2, 151, 39);
+	font-family: var(--font-sans);
 	font-size: clamp(8px, 1.05vw, 12px);
+	font-weight: 500;
 	line-height: 1.25;
 	text-align: center;
 	white-space: nowrap;
 	pointer-events: none;
-}
-
-.heat-node.is-minor {
-	opacity: 0.72;
 }
 
 .heat-node.is-active {
@@ -1620,21 +1691,12 @@ function nodeStyle(node, index) {
 }
 
 .heat-node.is-active .heat-blob {
-	background:
-		radial-gradient(circle at 36% 28%, #d7ffdd 0%, #6ee787 48%, #329b46 100%);
-	box-shadow:
-		0 0 0 1px rgba(180, 255, 190, 0.8),
-		0 0 38px rgba(110, 231, 135, 0.45),
-		0 24px 48px -24px rgba(0, 0, 0, 0.8);
-}
-
-.heat-node.is-active .heat-blob::after {
-	background: rgba(10, 38, 16, 0.35);
+	background: rgb(2, 177, 40);
 }
 
 .heat-node.is-active .heat-label {
-	color: #0e1f12;
-	font-weight: 700;
+	color: #eafff0;
+	font-weight: 600;
 }
 
 .heatmap-footer {
@@ -1646,7 +1708,7 @@ function nodeStyle(node, index) {
 }
 
 .heatmap-selected {
-	color: #6ee787;
+	color: rgb(174, 239, 178);
 	font-family: var(--font-display);
 	font-size: 18px;
 	font-weight: 600;
@@ -1721,10 +1783,6 @@ function nodeStyle(node, index) {
 
 	.heat-label {
 		font-size: 8px;
-	}
-
-	.heat-node.is-minor {
-		opacity: 0.5;
 	}
 
 	.heatmap-footer {

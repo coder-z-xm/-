@@ -17,7 +17,12 @@ import {
 	cloudUpdateNote,
 	hasCloudSession
 } from './cloud.js'
-import { fromCloudNote, toCloudPayload, validateCloudNote } from './cloudModel.js'
+import {
+	CLOUD_NOTE_ID_PATTERN,
+	fromCloudNote,
+	toCloudPayload,
+	validateCloudNote
+} from './cloudModel.js'
 import { user } from './userStore.js'
 
 const QUEUE_KEY = 'zhixu:sync-queue:v1'
@@ -68,6 +73,12 @@ export const syncAdapter = {
 
 		if (note.ownerId === 'demo-other') {
 			return { ok: false, skipped: true, reason: 'read-only-note' }
+		}
+
+		// 示例 / 旧数据可能带 n1、n3 这类短 ID；云端要求 6–64 位。
+		// 直接留在本机，不上云，也不弹「笔记 ID 不合法」。
+		if (!CLOUD_NOTE_ID_PATTERN.test(String(note.id))) {
+			return { ok: false, skipped: true, reason: 'invalid-note-id' }
 		}
 
 		// 云端有字段上限；本地照常保存，超出时只提示、不静默截断
@@ -330,6 +341,12 @@ async function runFlush() {
 	for (const item of snapshot) {
 		// 换账号后，旧账号的待推送内容保留在队列里，等原账号登录再继续
 		if (item.uid && user.id && item.uid !== user.id) {
+			continue
+		}
+
+		// 旧版本可能已经把 n1 / n3 这类短 ID 入队；直接清掉，避免继续弹云端错误
+		if (!CLOUD_NOTE_ID_PATTERN.test(String(item.id))) {
+			removeIfSame(item)
 			continue
 		}
 

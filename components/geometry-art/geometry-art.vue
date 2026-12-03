@@ -30,6 +30,18 @@ defineProps({
 	box-sizing: border-box;
 	--piece-a: var(--hero-bands-a);
 	--piece-b: var(--hero-bands-b);
+	animation: geometry-piece-float calc(10s + var(--piece) * 3s) ease-in-out calc(var(--piece) * -4s) infinite alternate;
+}
+
+/* 独立变换与原有 transform 叠加，保留每个图形自己的造型。 */
+@keyframes geometry-piece-float {
+	0% { translate: -14px 12px; rotate: -8deg; scale: 0.94; }
+	50% { translate: 20px -8px; rotate: 4deg; scale: 1.05; }
+	100% { translate: -8px -22px; rotate: 12deg; scale: 1.12; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.geometry-piece { animation: none; }
 }
 
 .geometry-piece:nth-child(2) {

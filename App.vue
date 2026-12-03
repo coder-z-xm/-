@@ -2,12 +2,14 @@
 import { evaluateAutoTheme, initTheme } from './src/theme.js'
 import { initPalette } from './src/core/palette.js'
 import { ensureNotesLoaded } from './src/core/notesStore.js'
+import { initPointerEffects, pausePointerEffects, resumePointerEffects } from './src/core/pointerEffects.js'
 
 export default {
 	onLaunch() {
 		// 先恢复换肤配色，再应用深浅主题，tabBar 强调色才会跟着当前配色
 		initPalette()
 		initTheme()
+		initPointerEffects()
 
 		// 二维码分享页只读 URL 里的内容，不预热本地库，避免在 B 的设备上写入示例笔记
 		const isShareView =
@@ -28,6 +30,11 @@ export default {
 	onShow() {
 		// 回到前台时重新评估夜间 / 低电量规则，覆盖后台过夜的情况
 		evaluateAutoTheme()
+		resumePointerEffects()
+	},
+
+	onHide() {
+		pausePointerEffects()
 	}
 }
 </script>
@@ -344,6 +351,27 @@ html.zhixu-theme-switching .page {
 	mask-size: cover;
 	opacity: 0.36;
 	pointer-events: none;
+	transform-origin: 80% 20%;
+	animation: page-geometry-tide 18s ease-in-out infinite alternate;
+}
+
+@keyframes page-geometry-tide {
+	from { translate: 10px -18px; rotate: -7deg; scale: 1; }
+	to { translate: -50px 42px; rotate: 9deg; scale: 1.17; }
+}
+
+html.zhixu-motion-paused .page::before,
+html.zhixu-motion-paused .geometry-piece,
+html.zhixu-motion-paused .home-geometry-rail,
+html.zhixu-motion-paused .home-left-fold,
+html.zhixu-motion-paused .hero-bands,
+html.zhixu-motion-paused .geometry-crossflow,
+html.zhixu-motion-paused .geometry-afterword {
+	animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.page::before { animation: none; }
 }
 
 .page-home::before {
