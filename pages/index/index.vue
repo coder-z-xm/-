@@ -569,15 +569,16 @@ function create() {
 	z-index: 2;
 }
 
+/* 左侧色带改为横向：压扁高度、横向拉长，伸出知识树框的部分被框体遮住。 */
 .home-left-fold {
 	position: absolute;
-	top: clamp(620px, 80vh, 860px);
-	left: clamp(-140px, -9vw, -70px);
+	top: clamp(575px, 60vh, 620px);
+	left: clamp(-260px, -18vw, -140px);
 	z-index: 0;
-	width: clamp(260px, 34vw, 440px);
-	aspect-ratio: 3 / 7;
+	width: clamp(560px, 74vw, 1160px);
+	aspect-ratio: 80 / 11;
 	pointer-events: none;
-	background: url('/static/geometry-left-band.svg') center / contain no-repeat;
+	background: url('/static/geometry-left-band.svg') center / 100% 100% no-repeat;
 	opacity: 0.88;
 }
 
@@ -1827,9 +1828,9 @@ function create() {
 
 @media (max-width: 899px) {
 	.home-left-fold {
-		top: 880px;
-		left: -115px;
-		width: 260px;
+		top: 860px;
+		left: -120px;
+		width: clamp(360px, 96vw, 520px);
 	}
 
 	.geometry-afterword {
