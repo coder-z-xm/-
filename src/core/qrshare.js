@@ -10,6 +10,7 @@
  */
 
 import qrcode from '../vendor/qrcode.mjs'
+import { normalizeFormulaCards } from './formulaCards.js'
 
 const SHARE_VERSION = 1
 const SHARE_ROUTE = '/pages/share-view/share-view'
@@ -120,14 +121,15 @@ export function encodeNotePayload(note) {
 		s: String(note?.summary || ''),
 		g: String(note?.category || '未分类'),
 		a: String(note?.author || '知序用户'),
-		u: Number(note?.updatedAt) || 0
+		u: Number(note?.updatedAt) || 0,
+		k: normalizeFormulaCards(note?.cards)
 	}
 
 	return bytesToBase64Url(utf8Bytes(JSON.stringify(data)))
 }
 
 export function decodeNotePayload(value) {
-	if (!value) return null
+	if (typeof value !== 'string' || !value || value.length > 131072) return null
 
 	try {
 		const data = JSON.parse(utf8Decode(base64UrlToBytes(value)))
@@ -139,7 +141,8 @@ export function decodeNotePayload(value) {
 			summary: String(data.s || '').slice(0, 500),
 			category: String(data.g || '未分类').slice(0, 40),
 			author: String(data.a || '知序用户').slice(0, 40),
-			updatedAt: Number(data.u) || 0
+			updatedAt: Number(data.u) || 0,
+			cards: normalizeFormulaCards(data.k)
 		}
 	} catch (error) {
 		return null
@@ -171,6 +174,14 @@ export function linkByteLength(link) {
 	return utf8Bytes(link).length
 }
 
+/** 已公开且完成同步的笔记用 ID 分享；取消公开后服务端拒绝读取。 */
+export function buildPublishedShareLink(note, baseUrl) {
+	if (!note?.published || !note.synced || !(Number(note.cloudVersion) > 0) || !/^[A-Za-z0-9_-]{6,64}$/.test(String(note.id || ''))) return ''
+	const base = String(baseUrl === undefined ? getShareBaseUrl() : baseUrl || '')
+	if (!base) return ''
+	return `${base.endsWith('/') ? base : base + '/'}#${SHARE_ROUTE}?id=${encodeURIComponent(note.id)}`
+}
+
 /**
  * 生成二维码。
  * @returns {{ ok: true, link, svg, modules, bytes } | { ok: false, reason, link?, bytes?, message? }}
@@ -178,7 +189,8 @@ export function linkByteLength(link) {
 export function buildQrShare(note, { baseUrl } = {}) {
 	if (!note) return { ok: false, reason: 'missing-note' }
 
-	const link = buildShareLink(note, baseUrl)
+	const publishedLink = buildPublishedShareLink(note, baseUrl)
+	const link = publishedLink || buildShareLink(note, baseUrl)
 	if (!link) return { ok: false, reason: 'no-origin' }
 
 	const bytes = linkByteLength(link)
@@ -194,6 +206,7 @@ export function buildQrShare(note, { baseUrl } = {}) {
 
 		return {
 			ok: true,
+			mode: publishedLink ? 'cloud' : 'snapshot',
 			link,
 			svg: qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true }),
 			modules: qr.getModuleCount(),
@@ -248,7 +261,7 @@ export function svgToPngDataUrl(svg, size = 720) {
 
 /* ---------------- 长文系统分享 ---------------- */
 
-export function noteShareText(note, maxChars = MAX_SHARE_TEXT) {
+export function noteShareText(note, maxChars = Infinity) {
 	const title = String(note?.title || '知序笔记').trim()
 	const content = String(note?.content || '').trim()
 	const text = `${title}\n\n${content}`.trim()
@@ -264,10 +277,12 @@ export function noteShareText(note, maxChars = MAX_SHARE_TEXT) {
 export async function systemShare(note) {
 	const title = String(note?.title || '知序笔记')
 	const text = noteShareText(note)
+	const shareText = noteShareText(note, MAX_SHARE_TEXT)
+	const url = buildPublishedShareLink(note)
 
 	if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
 		try {
-			await navigator.share({ title, text })
+			await navigator.share({ title, text: shareText, ...(url ? { url } : {}) })
 			return { ok: true, text }
 		} catch (error) {
 			if (error?.name === 'AbortError') return { ok: false, reason: 'cancelled', text }

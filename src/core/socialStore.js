@@ -1,147 +1,92 @@
-/**
- * 本地社交状态：点赞、收藏、关注。
- *
- * 没有云端账号时，这些状态只保存在当前浏览器的 localStorage。
- * 点赞数给演示笔记一个初始值；用户点赞 / 取消点赞会增减并持久化。
- * 收藏与关注只存布尔状态，不做服务端同步。
- */
+/** 社交状态本地优先；云账号经独立 outbox 同步，游客与本机身份保持本机模式。 */
 
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
+import { ensureUserLoaded, user } from './userStore.js'
+import { authorIdentity, createSocialController, emptySocial, socialScope } from './socialModel.js'
+import { readCloudSession } from './cloud.js'
+import { createSocialSynchronizer, emptySocialSyncState } from './socialCloud.js'
 
-const STORAGE_KEY = 'zhixu:social:v1'
-const DEFAULT_LIKES = {
-	n1: 128,
-	n2: 86,
-	n3: 12
-}
+export const social = reactive(emptySocial())
+export const socialSyncState = reactive(emptySocialSyncState())
+let loaded = false
+let scheduledContext = null
 
-export const social = reactive({
-	liked: {},
-	likes: {},
-	favorites: {},
-	follows: {}
+const controller = createSocialController({
+	state: social,
+	identity: () => user,
+	storage: () => typeof localStorage === 'undefined' ? null : localStorage,
+	onError: error => console.warn('[social] 本机社交存储不可用', error)
 })
 
-let loaded = false
+const synchronizer = createSocialSynchronizer({
+	identity: () => user,
+	session: readCloudSession,
+	storage: () => typeof localStorage === 'undefined' ? null : localStorage,
+	readLocal: () => controller.activate(),
+	applyRemote: (entries, counts, pending) => controller.applyCloud(entries, counts, pending),
+	onState: patch => Object.assign(socialSyncState, patch)
+})
 
-export function ensureSocialLoaded() {
-	if (loaded) return social
-	loaded = true
-
-	try {
-		if (typeof localStorage !== 'undefined') {
-			const raw = localStorage.getItem(STORAGE_KEY)
-
-			if (raw) {
-				const saved = JSON.parse(raw)
-
-				Object.assign(social.liked, saved.liked || {})
-				Object.assign(social.likes, saved.likes || {})
-				Object.assign(social.favorites, saved.favorites || {})
-				Object.assign(social.follows, saved.follows || {})
-			}
-		}
-	} catch (error) {
-		console.warn('[social] 读取本地社交状态失败', error)
+function activateSocial() {
+	controller.activate()
+	const context = synchronizer.activate()
+	if (context !== scheduledContext) {
+		scheduledContext = context
+		if (context) synchronizer.schedule(150)
 	}
-
-	// 初始点赞数只补缺失项，不覆盖用户已经改过的数
-	Object.entries(DEFAULT_LIKES).forEach(([noteId, count]) => {
-		if (typeof social.likes[noteId] !== 'number') {
-			social.likes[noteId] = count
-		}
-	})
-
 	return social
 }
 
-export function likeCount(noteId) {
-	ensureSocialLoaded()
-	return Number(social.likes[noteId] || 0)
+// 直接读取 social.follows 的页面也随登录、退出、换账号立即更新。
+watch(() => socialScope(user), () => {
+	if (loaded) activateSocial()
+}, { flush: 'sync' })
+
+export function ensureSocialLoaded() {
+	ensureUserLoaded()
+	loaded = true
+	return activateSocial()
 }
 
-export function isLiked(noteId) {
+function invoke(method, args) {
 	ensureSocialLoaded()
-	return Boolean(social.liked[noteId])
+	return controller[method](...args)
 }
 
+export function likeCount(noteId) { return invoke('likeCount', [noteId]) }
+export function isLiked(noteId) { return invoke('isLiked', [noteId]) }
 export function toggleLike(noteId) {
-	ensureSocialLoaded()
-
-	const current = Number(social.likes[noteId] || 0)
-
-	if (social.liked[noteId]) {
-		social.liked[noteId] = false
-		social.likes[noteId] = Math.max(0, current - 1)
-	} else {
-		social.liked[noteId] = true
-		social.likes[noteId] = current + 1
-	}
-
-	persist()
-	return Boolean(social.liked[noteId])
+	const active = invoke('toggleLike', [noteId])
+	synchronizer.enqueue('like', noteId, active)
+	return active
 }
-
-export function isFavorite(noteId) {
-	ensureSocialLoaded()
-	return Boolean(social.favorites[noteId])
-}
-
+export function isFavorite(noteId) { return invoke('isFavorite', [noteId]) }
 export function toggleFavorite(noteId) {
-	ensureSocialLoaded()
-
-	social.favorites[noteId] = !social.favorites[noteId]
-	persist()
-	return Boolean(social.favorites[noteId])
+	const active = invoke('toggleFavorite', [noteId])
+	synchronizer.enqueue('favorite', noteId, active)
+	return active
 }
-
-export function favoriteCount() {
-	ensureSocialLoaded()
-	return Object.keys(social.favorites).filter(noteId => social.favorites[noteId]).length
-}
-
-/** 笔记删除后清掉本机点赞 / 收藏状态，避免 localStorage 里留着孤儿 id */
+export function favoriteCount() { return invoke('favoriteCount', []) }
 export function forgetNote(noteId) {
+	invoke('forgetNote', [noteId])
+	synchronizer.enqueue('like', noteId, false)
+	synchronizer.enqueue('favorite', noteId, false)
+}
+export function isFollowing(author, ownerId) { return invoke('isFollowing', [author, ownerId]) }
+export function toggleFollow(author, ownerId) {
+	const active = invoke('toggleFollow', [author, ownerId])
+	const entry = authorIdentity(author, ownerId)
+	if (entry.ownerId) synchronizer.enqueue('follow', entry.ownerId, active)
+	return active
+}
+export function followedAuthors(notes) { return invoke('followedAuthors', [notes]) }
+
+export function syncSocialFromCloud(noteIds = []) {
 	ensureSocialLoaded()
-
-	const key = String(noteId || '')
-	if (!key) return
-
-	delete social.liked[key]
-	delete social.likes[key]
-	delete social.favorites[key]
-	persist()
+	return synchronizer.sync(noteIds)
 }
 
-export function isFollowing(author) {
-	ensureSocialLoaded()
-	return Boolean(author && social.follows[author])
-}
-
-export function toggleFollow(author) {
-	ensureSocialLoaded()
-
-	if (!author) return false
-
-	social.follows[author] = !social.follows[author]
-	persist()
-	return Boolean(social.follows[author])
-}
-
-function persist() {
-	try {
-		if (typeof localStorage === 'undefined') return
-
-		localStorage.setItem(
-			STORAGE_KEY,
-			JSON.stringify({
-				liked: social.liked,
-				likes: social.likes,
-				favorites: social.favorites,
-				follows: social.follows
-			})
-		)
-	} catch (error) {
-		console.warn('[social] 保存本地社交状态失败', error)
-	}
+// 回连只重试当前账号，旧账号队列留在它自己的存储分区。
+if (typeof window !== 'undefined') {
+	window.addEventListener('online', () => { if (loaded) syncSocialFromCloud().catch(() => {}) })
 }

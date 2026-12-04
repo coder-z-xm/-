@@ -1,0 +1,35 @@
+[
+  {
+    "IndexName": "idx_note_created",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "note_id", "Direction": "1", "Type": "varchar" },
+        { "Name": "created_at", "Direction": "1" }
+      ],
+      "MgoIsUnique": false,
+      "MgoIsSparse": false
+    }
+  },
+  {
+    "IndexName": "idx_owner_note",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "owner_id", "Direction": "1", "Type": "varchar" },
+        { "Name": "note_id", "Direction": "1", "Type": "varchar" }
+      ],
+      "MgoIsUnique": false,
+      "MgoIsSparse": false
+    }
+  },
+  {
+    "IndexName": "idx_note_attachment",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "note_id", "Direction": "1", "Type": "varchar" },
+        { "Name": "attachment_id", "Direction": "1", "Type": "varchar" }
+      ],
+      "MgoIsUnique": false,
+      "MgoIsSparse": false
+    }
+  }
+]

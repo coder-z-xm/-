@@ -1,512 +1,169 @@
 <template>
 	<view class="page page-lab" :class="[{ 'theme-dark': isDark }, paletteClass]">
-		<app-header :back="true" />
-
+		<app-header :back="true" :back-hook="handleBack" />
 		<view class="shell">
 			<view class="page-head">
 				<text class="eyebrow">Interactive Note · 可执行卡片</text>
-				<text class="page-title">公式不只是文本。</text>
-				<text class="page-desc">
-					改参数、看曲线、验证结论——把静态笔记变成可以运行的实验。
-				</text>
+				<text class="page-title">公式不只是文本</text>
+				<text class="page-desc">选一个公式，改参数、看曲线、验证结论，再把当前卡片加入笔记。</text>
 			</view>
-
-			<view class="lab-card">
-				<view class="lab-card-head">
-					<view class="lab-card-copy">
-						<text class="lab-card-kicker">SHM · 01</text>
-						<text class="lab-card-title">简谐振动 · 可执行知识卡片</text>
-					</view>
-					<text class="lab-card-badge">LIVE</text>
-				</view>
-
-				<view class="formula-entry">
-					<text class="entry-label">输入公式 / Formula</text>
-					<view class="entry-row">
-						<input
-							v-model="formulaInput"
-							class="entry-input"
-							maxlength="48"
-							placeholder="例如 2*cos(6.28*t+1.57)"
-							:placeholder-style="isDark ? 'color: #8e7f9a' : 'color: #8c8c8f'"
-						/>
-						<text class="entry-apply" @click="applyFormula">应用</text>
-					</view>
-					<text class="entry-hint">支持 A*cos(B*t+φ) / A*sin(B*t+φ)，φ 为初相位（rad），可省略</text>
-				</view>
-
-				<text class="formula-display">{{ formulaText }}</text>
-
-				<view class="graph-wrap">
-					<view
-						class="graph"
-						role="img"
-						aria-label="简谐振动曲线"
-						:style="{ backgroundImage: `url(&quot;${graphSvg}&quot;)` }"
-					></view>
-				</view>
-
-				<view class="slider-block">
-					<view class="slider-head">
-						<text class="slider-label">振幅 A</text>
-						<text class="slider-value">{{ amplitude.toFixed(1) }} m</text>
-					</view>
-					<slider
-						:value="amplitude"
-						:min="0.5"
-						:max="4"
-						:step="0.1"
-						:block-size="20"
-						:activeColor="sliderColor"
-						:backgroundColor="sliderTrackColor"
-						@changing="onAmplitude"
-						@change="onAmplitude"
-					/>
-				</view>
-
-				<view class="slider-block">
-					<view class="slider-head">
-						<text class="slider-label">频率 f</text>
-						<text class="slider-value">{{ frequency.toFixed(1) }} Hz</text>
-					</view>
-					<slider
-						:value="frequency"
-						:min="0.2"
-						:max="2"
-						:step="0.1"
-						:block-size="20"
-						:activeColor="sliderColor"
-						:backgroundColor="sliderTrackColor"
-						@changing="onFrequency"
-						@change="onFrequency"
-					/>
-				</view>
-
-				<view class="slider-block">
-					<view class="slider-head">
-						<text class="slider-label">初相位 φ</text>
-						<text class="slider-value">{{ phase.toFixed(2) }} rad</text>
-					</view>
-					<slider
-						:value="phase"
-						:min="-6.28"
-						:max="6.28"
-						:step="0.01"
-						:block-size="20"
-						:activeColor="sliderColor"
-						:backgroundColor="sliderTrackColor"
-						@changing="onPhase"
-						@change="onPhase"
-					/>
-				</view>
-
-				<view class="lab-meta">
-					<text class="meta-item">周期 T = {{ period }} s</text>
-					<text class="meta-item">角频率 ω = {{ omega }} rad/s</text>
-					<text class="meta-item">波形 {{ waveType === 'cos' ? '余弦' : '正弦' }}</text>
-				</view>
+			<view class="lab-toolbar">
+				<button class="tool-button" @click="toggleCatalog">{{ showCatalog ? '返回当前卡片' : '公式目录 · ' + templates.length }}</button>
+				<button class="tool-button" @click="selectFormula('custom')">自由绘图</button>
+				<button v-if="activeCard.type !== 'custom'" class="tool-button" @click="toggleFavorite(activeCard.type)">{{ favoriteIds.includes(activeCard.type) ? '★ 已收藏公式' : '☆ 收藏公式' }}</button>
+				<text class="toolbar-note">{{ activeTemplate.name }} · 参数在当前页面保留</text>
 			</view>
-
+			<view v-if="showCatalog" class="catalog">
+				<input v-model="query" class="catalog-search" placeholder="搜索公式、分类或表达式" maxlength="80" />
+				<scroll-view scroll-x class="category-scroll">
+					<view class="categories">
+						<button v-for="item in categories" :key="item" class="category-button" :class="{ active: category === item }" @click="category = item">{{ item }}</button>
+						<button class="category-button" :class="{ active: onlyFavorites }" @click="onlyFavorites = !onlyFavorites">★ 收藏 {{ favoriteIds.length }}</button>
+					</view>
+				</scroll-view>
+				<view class="catalog-grid">
+					<view v-for="item in filteredTemplates" :key="item.id" class="catalog-item" role="button" tabindex="0" @click="selectFormula(item.id)" @keydown.enter="selectFormula(item.id)">
+						<view class="catalog-item-top"><text class="catalog-category">{{ item.category }}</text><button class="favorite-button" :aria-label="(favoriteIds.includes(item.id) ? '取消收藏' : '收藏') + item.name" @click.stop="toggleFavorite(item.id)">{{ favoriteIds.includes(item.id) ? '★' : '☆' }}</button></view>
+						<text class="catalog-title">{{ item.name }}</text>
+						<text class="catalog-formula">{{ item.expression }}</text>
+					</view>
+				</view>
+				<text v-if="!filteredTemplates.length" class="empty-state">没有匹配的公式，试试其他关键词。</text>
+			</view>
+			<formula-card v-else :key="activeCard.type" v-model="activeCard" :show-actions="true" @add-to-note="addToNote" @change="rememberCard" />
 			<view class="lab-foot">
-				<text class="lab-foot-title">这是一个小型仿真</text>
-				<text class="lab-foot-desc">
-					拖动滑块或改公式，曲线、周期与角频率会同步更新。相位改变曲线的位置，不改变周期。后续可以把这张卡片作为笔记里的知识块。
-				</text>
+				<text class="lab-foot-title">把实验留在笔记里</text>
+				<text class="lab-foot-desc">卡片保存公式类型和参数，重新打开可继续调整。图形按数值采样绘制；定义域外与无穷值会断开，不进行通用符号求解。</text>
 			</view>
 		</view>
 	</view>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'
-import { currentAccent, paletteClass } from '../../src/core/palette.js'
+import { paletteClass } from '../../src/core/palette.js'
+import { createFormulaCard, decodeFormulaCard, encodeFormulaCard, formulaFavoritesKey, formulaTemplates, getFormulaTemplate, normalizeFormulaCard } from '../../src/core/formulaCards.js'
+import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import FormulaCard from '../../components/formula-card/formula-card.vue'
 
-const amplitude = ref(2)
-const frequency = ref(1)
-const waveType = ref('cos')
-const phase = ref(0)
-const formulaInput = ref('2*cos(6.28*t)')
+const templates = formulaTemplates()
+const activeCard = ref(createFormulaCard('shm'))
+const remembered = new Map()
+const showCatalog = ref(false)
+const query = ref('')
+const category = ref('全部')
+const onlyFavorites = ref(false)
+const favoriteIds = ref([])
+const favoriteKey = computed(() => formulaFavoritesKey(user))
+const categories = ['全部', ...new Set(templates.map(item => item.category))]
+const activeTemplate = computed(() => getFormulaTemplate(activeCard.value))
+const filteredTemplates = computed(() => {
+	const terms = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+	return templates.filter(item => (!onlyFavorites.value || favoriteIds.value.includes(item.id)) && (category.value === '全部' || category.value === item.category) && terms.every(term => `${item.name} ${item.category} ${item.expression}`.toLowerCase().includes(term)))
+})
+watch(favoriteKey, key => {
+	try {
+		const raw = uni.getStorageSync(key)
+		const saved = typeof raw === 'string' && raw ? JSON.parse(raw) : raw
+		favoriteIds.value = Array.isArray(saved) ? [...new Set(saved)].filter(id => templates.some(item => item.id === id)) : []
+	} catch { favoriteIds.value = [] }
+}, { immediate: true })
 
-const omega = computed(() => (2 * Math.PI * frequency.value).toFixed(2))
-const period = computed(() => (1 / frequency.value).toFixed(2))
-const sliderColor = computed(() => (isDark.value ? currentAccent(true) : '#19191c'))
-const sliderTrackColor = computed(() => isDark.value ? 'rgba(255, 255, 255, 0.22)' : 'rgba(25, 25, 28, 0.12)')
-const phaseTerm = computed(() => `${phase.value < 0 ? '-' : '+'}${Math.abs(phase.value).toFixed(2)}`)
-
-const formulaText = computed(
-	() => `x(t) = ${amplitude.value.toFixed(1)} ${waveType.value}(${omega.value}t ${phaseTerm.value})`
-)
-
-// 滑块变化时，把输入框同步成当前公式
-function syncFormulaInput() {
-	formulaInput.value = `${amplitude.value.toFixed(1)}*${waveType.value}(${omega.value}*t${phaseTerm.value})`
-}
-watch([amplitude, frequency, waveType, phase], syncFormulaInput)
-
-const graphSvg = computed(() => buildGraphSvg())
-
-function applyFormula() {
-	const cleaned = String(formulaInput.value || '')
-		.toLowerCase()
-		.replace(/\s+/g, '')
-		.replace(/×/g, '*')
-
-	const match = cleaned.match(
-		/^([+-]?(?:\d+\.?\d*|\.\d+))\*?(cos|sin)\(([+-]?(?:\d+\.?\d*|\.\d+))\*?t([+-](?:\d+\.?\d*|\.\d+))?\)$/
-	)
-
-	if (!match) {
-		uni.showToast({
-			title: '请输入 A*cos(B*t+φ) 或 A*sin(B*t+φ)',
-			icon: 'none'
-		})
-		return
+onLoad(options => {
+	ensureUserLoaded()
+	if (options?.card) {
+		const card = decodeFormulaCard(options.card)
+		if (card) activeCard.value = card
+	} else if (options?.type && getFormulaTemplate(options.type)) {
+		activeCard.value = createFormulaCard(options.type)
 	}
-
-	const nextAmplitude = Number(match[1])
-	const nextFrequency = Number(match[3]) / (2 * Math.PI)
-	const nextPhase = Number(match[4] || 0)
-
-	if (
-		!Number.isFinite(nextAmplitude) ||
-		!Number.isFinite(nextFrequency) ||
-		!Number.isFinite(nextPhase) ||
-		Math.abs(nextPhase) > 6.28 ||
-		nextAmplitude < 0.5 ||
-		nextAmplitude > 4 ||
-		nextFrequency < 0.2 ||
-		nextFrequency > 2
-	) {
-		uni.showToast({
-			title: '振幅 0.5–4，频率 0.2–2，相位 ±6.28',
-			icon: 'none'
-		})
-		return
-	}
-
-	amplitude.value = Number(nextAmplitude.toFixed(1))
-	frequency.value = Number(nextFrequency.toFixed(1))
-	waveType.value = match[2]
-	phase.value = Number(nextPhase.toFixed(2))
-	syncFormulaInput()
-
-	uni.showToast({ title: '公式已应用', icon: 'none' })
+})
+// 卡片视图是「公式目录」的下一级：返回时先回目录，再按一次才离开页面。
+// 用一个同 URL 的 history 条目承载这一层，浏览器返回键和页头返回键都能生效。
+function browserHistoryAvailable() {
+	return typeof window !== 'undefined' && typeof window.history !== 'undefined' && typeof window.history.pushState === 'function'
 }
-
-function onAmplitude(event) {
-	const value = Number(event.detail.value)
-	if (Number.isFinite(value)) amplitude.value = value
+function pushCardHistory() {
+	if (!browserHistoryAvailable() || showCatalog.value) return
+	if (window.history.state?.zhixuLabCard) return
+	try { window.history.pushState({ zhixuLabCard: true }, '', window.location.href) } catch { /* 浏览器不支持时退回页面内状态 */ }
 }
-
-function onFrequency(event) {
-	const value = Number(event.detail.value)
-	if (Number.isFinite(value)) frequency.value = value
+function handlePopState() {
+	if (window.history.state?.zhixuLabCard) showCatalog.value = false
+	else if (!showCatalog.value) showCatalog.value = true
 }
-
-function onPhase(event) {
-	const value = Number(event.detail.value)
-	if (Number.isFinite(value)) phase.value = value
+function handleBack() {
+	if (!showCatalog.value) {
+		if (browserHistoryAvailable() && window.history.state?.zhixuLabCard) window.history.back()
+		else showCatalog.value = true
+		return true
+	}
+	return false
 }
-
-function buildGraphSvg() {
-	const width = 560
-	const height = 280
-	const left = 48
-	const right = 24
-	const top = 20
-	const bottom = 36
-	const plotWidth = width - left - right
-	const plotHeight = height - top - bottom
-	const yMax = 4
-
-	const x = value => left + (value / 2) * plotWidth
-	const y = value => top + ((yMax - value) / (2 * yMax)) * plotHeight
-
-	const textColor = isDark.value ? '#8f8f98' : '#8a8a8f'
-	const gridColor = isDark.value ? 'rgba(255, 255, 255, 0.08)' : '#ececec'
-	const axisColor = isDark.value ? 'rgba(255, 255, 255, 0.18)' : '#d9d9d9'
-	const curveColor = isDark.value ? '#9db8ff' : '#4a8fd8'
-
-	const points = []
-
-	for (let index = 0; index <= 220; index += 1) {
-		const t = (2 * index) / 220
-		const angle = 2 * Math.PI * frequency.value * t + phase.value
-		const value =
-			amplitude.value * (waveType.value === 'sin' ? Math.sin(angle) : Math.cos(angle))
-		points.push(`${x(t).toFixed(1)},${y(value).toFixed(1)}`)
-	}
-
-	let grid = ''
-
-	for (const value of [-4, -2, 0, 2, 4]) {
-		const yy = y(value)
-		grid += `<line x1="${left}" y1="${yy}" x2="${width - right}" y2="${yy}" stroke="${value === 0 ? axisColor : gridColor}" stroke-width="${value === 0 ? 1.4 : 1}"/>`
-		grid += `<text x="${left - 10}" y="${yy + 4}" text-anchor="end" fill="${textColor}" font-size="12" font-family="sans-serif">${value}</text>`
-	}
-
-	for (const value of [0, 1, 2]) {
-		grid += `<line x1="${x(value)}" y1="${top}" x2="${x(value)}" y2="${height - bottom}" stroke="${gridColor}" stroke-width="1"/>`
-		grid += `<text x="${x(value)}" y="${height - 12}" text-anchor="middle" fill="${textColor}" font-size="12" font-family="sans-serif">${value}${value === 2 ? 's' : ''}</text>`
-	}
-
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="简谐振动曲线"><rect width="${width}" height="${height}" fill="none"/>${grid}<path d="M ${points.join(' L ')}" fill="none" stroke="${curveColor}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-
-	return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+function toggleCatalog() {
+	if (showCatalog.value) { showCatalog.value = false; return }
+	handleBack()
+}
+onMounted(() => {
+	if (browserHistoryAvailable()) window.addEventListener('popstate', handlePopState)
+	pushCardHistory()
+})
+onBeforeUnmount(() => {
+	if (browserHistoryAvailable()) window.removeEventListener('popstate', handlePopState)
+})
+watch(showCatalog, value => { if (!value) pushCardHistory() })
+function rememberCard(card = activeCard.value) {
+	const normalized = normalizeFormulaCard(card)
+	if (normalized) remembered.set(normalized.type, normalized)
+}
+function selectFormula(type) {
+	rememberCard()
+	activeCard.value = remembered.get(type) || createFormulaCard(type)
+	showCatalog.value = false
+}
+function addToNote(card) {
+	const payload = encodeFormulaCard(card)
+	if (!payload) return
+	uni.navigateTo({ url: '/pages/editor/editor?card=' + payload })
+}
+function toggleFavorite(id) {
+	favoriteIds.value = favoriteIds.value.includes(id) ? favoriteIds.value.filter(item => item !== id) : [...favoriteIds.value, id]
+	try { uni.setStorageSync(favoriteKey.value, JSON.stringify(favoriteIds.value)) }
+	catch { uni.showToast({ title: '存储不可用，收藏仅保留本次页面', icon: 'none' }) }
 }
 </script>
 
 <style scoped>
-.page-lab {
-	padding-bottom: 88px;
-}
-
-.page-head {
-	padding: 48px 0 28px;
-}
-
-.page-title {
-	display: block;
-	margin-top: 10px;
-	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
-}
-
-.page-desc {
-	display: block;
-	max-width: 620px;
-	margin-top: 12px;
-	color: var(--muted);
-	font-size: 14px;
-	line-height: 1.8;
-}
-
-.lab-card {
-	position: relative;
-	margin-top: 12px;
-	padding: 26px;
-	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
-	border: 1px solid var(--surface-border);
-	border-radius: var(--r-lg);
-	box-shadow: var(--shadow-lg), var(--edge-highlight);
-}
-
-.lab-card-head {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: 16px;
-}
-
-.lab-card-copy {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	min-width: 0;
-}
-
-.lab-card-kicker {
-	color: var(--faint);
-	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.14em;
-	text-transform: uppercase;
-}
-
-.lab-card-title {
-	font-family: var(--font-display);
-	font-size: clamp(20px, 3.6vw, 26px);
-	font-weight: 600;
-	line-height: 1.3;
-	letter-spacing: -0.02em;
-}
-
-.lab-card-badge {
-	flex-shrink: 0;
-	padding: 4px 8px;
-	background: rgba(0, 216, 134, 0.1);
-	border: 1px solid rgba(0, 216, 134, 0.24);
-	border-radius: var(--r-sm);
-	color: var(--moss);
-	font-family: var(--font-mono);
-	font-size: 8px;
-	letter-spacing: 0.12em;
-}
-
-.formula-entry {
-	margin-top: 24px;
-	padding: 16px;
-	background: var(--blue-wash);
-	border: 1px solid var(--frame);
-	border-radius: var(--r-md);
-}
-
-.entry-label {
-	display: block;
-	color: var(--faint);
-	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.12em;
-	text-transform: uppercase;
-}
-
-.entry-row {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	margin-top: 8px;
-}
-
-.entry-input {
-	flex: 1;
-	min-width: 0;
-	height: 34px;
-	padding: 0 12px;
-	background: var(--surface-top);
-	border: 1px solid var(--line-strong);
-	border-radius: var(--r-sm);
-	color: var(--ink);
-	font-family: var(--font-mono);
-	font-size: 13px;
-}
-
-.entry-apply {
-	flex-shrink: 0;
-	padding: 8px 12px;
-	background: var(--fill);
-	border-radius: var(--r-sm);
-	color: var(--onfill);
-	font-size: 11px;
-	cursor: pointer;
-}
-
-.entry-hint {
-	display: block;
-	margin-top: 8px;
-	color: var(--faint);
-	font-size: 10px;
-	line-height: 1.6;
-}
-
-.formula-display {
-	display: block;
-	margin-top: 30px;
-	color: var(--ink);
-	font-family: "Times New Roman", serif;
-	font-size: clamp(28px, 5vw, 40px);
-	line-height: 1.3;
-	text-align: center;
-	letter-spacing: 0.01em;
-}
-
-.graph-wrap {
-	margin-top: 18px;
-	padding: 4px 0;
-}
-
-.graph {
-	width: 100%;
-	aspect-ratio: 2 / 1;
-	background-repeat: no-repeat;
-	background-position: center;
-	background-size: 100% 100%;
-}
-
-.slider-block {
-	margin-top: 20px;
-}
-
-.slider-head {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 12px;
-	margin-bottom: 4px;
-}
-
-.slider-label {
-	color: var(--ink-2);
-	font-size: 13px;
-	font-weight: 500;
-}
-
-.slider-value {
-	color: var(--faint);
-	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.06em;
-}
-
-.lab-meta {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 10px 20px;
-	margin-top: 26px;
-	padding-top: 18px;
-	border-top: 1px solid var(--line);
-}
-
-.meta-item {
-	color: var(--faint);
-	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.06em;
-}
-
-.lab-foot {
-	max-width: 680px;
-	margin: 28px auto 0;
-	text-align: center;
-}
-
-.lab-foot-title {
-	display: block;
-	color: var(--ink-2);
-	font-size: 13px;
-	font-weight: 600;
-}
-
-.lab-foot-desc {
-	display: block;
-	margin-top: 6px;
-	color: var(--faint);
-	font-size: 11px;
-	line-height: 1.8;
-}
-
-@media (min-width: 900px) {
-	.page-head {
-		padding-top: 64px;
-	}
-
-	.lab-card {
-		max-width: 760px;
-		margin-right: auto;
-		margin-left: auto;
-		padding: 32px;
-	}
-}
-
-@media (max-width: 600px) {
-	.lab-card {
-		padding: 18px;
-	}
-
-	.formula-entry {
-		padding: 12px;
-	}
-
-	.entry-input {
-		font-size: 12px;
-	}
-
-	.graph-wrap {
-		margin-top: 10px;
-	}
-}
+.page-lab { padding-bottom: 88px; }
+.page-head { padding: 48px 0 28px; }
+.page-title { display: block; margin-top: 10px; font-family: var(--font-display); font-size: clamp(30px,6vw,44px); font-weight: 600; line-height: 1.2; letter-spacing: -.03em; }
+.page-desc { display: block; max-width: 620px; margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.8; }
+.lab-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; }
+.tool-button,.category-button { margin: 0; padding: 9px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: 12px; line-height: 1.5; cursor: pointer; }
+.tool-button::after,.category-button::after,.catalog-item::after { border: 0; }
+.toolbar-note { color: var(--muted); font-size: 11px; }
+.catalog-search { height: 42px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-top); color: var(--ink); font-size: 13px; }
+.category-scroll { margin: 16px 0 20px; white-space: nowrap; }
+.categories { display: flex; gap: 8px; padding-bottom: 6px; }
+.category-button { flex-shrink: 0; padding: 7px 12px; }
+.category-button.active { background: var(--fill); color: var(--onfill); }
+.catalog-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+.catalog-item { margin: 0; padding: 20px; border: 1px solid var(--surface-border); border-radius: var(--r-md); background: var(--surface-top); color: var(--ink); text-align: left; white-space: normal; line-height: 1.5; cursor: pointer; }
+.catalog-category,.catalog-title,.catalog-formula { display: block; }
+.catalog-category { color: var(--muted); font-size: 10px; }
+.catalog-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.favorite-button { margin: 0; padding: 0 4px; background: transparent; color: var(--ink); font-size: 18px; line-height: 1.3; cursor: pointer; }
+.favorite-button::after { border: 0; }
+.catalog-title { margin-top: 10px; font-size: 17px; font-weight: 600; }
+.catalog-formula { margin-top: 8px; color: var(--muted); font-family: "Times New Roman",serif; font-size: 16px; overflow-wrap: anywhere; }
+.empty-state { display: block; padding: 36px 0; color: var(--muted); text-align: center; }
+.lab-foot { max-width: 680px; margin: 28px auto 0; text-align: center; }
+.lab-foot-title { display: block; color: var(--ink-2); font-size: 13px; font-weight: 600; }
+.lab-foot-desc { display: block; margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.8; }
+@media (min-width:900px) { .page-head { padding-top: 64px; } .shell { max-width: 980px; } }
+@media (max-width:600px) { .catalog-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; } .catalog-item { padding: 14px; } .catalog-title { font-size: 15px; } }
+@media (max-width:360px) { .catalog-grid { grid-template-columns: 1fr; } }
 </style>

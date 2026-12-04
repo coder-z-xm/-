@@ -1,0 +1,8 @@
+{
+	"name": "zhixu-files",
+	"version": "1.0.0",
+	"description": "知序私有附件：分片断点续传、作者鉴权、私有存储访问",
+	"dependencies": {
+		"zhixu-auth-core": "file:../common/zhixu-auth-core"
+	}
+}

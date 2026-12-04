@@ -14,6 +14,8 @@
  */
 
 const authCore = require('zhixu-auth-core')
+const CARD_TYPES = new Set(require('./formula-types.json'))
+const BLOCKED_CARD_KEYS = new Set(['prototype', ...Object.getOwnPropertyNames(Object.prototype)])
 
 const db = uniCloud.database()
 const notes = db.collection('notes')
@@ -57,6 +59,33 @@ function cleanTags(list) {
 	return list.map(tag => String(tag || '').trim()).filter(Boolean)
 }
 
+function cleanCards(raw) {
+	if (!Array.isArray(raw) || raw.length > 20) return null
+	const seen = new Set()
+	const result = []
+	for (const item of raw) {
+		if (!item || item.version !== 1 || typeof item.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(item.id) || BLOCKED_CARD_KEYS.has(item.id) || seen.has(item.id) || typeof item.type !== 'string' || !CARD_TYPES.has(item.type)) return null
+		if (item.params !== undefined && (!item.params || typeof item.params !== 'object' || Array.isArray(item.params))) return null
+		const params = {}
+		const entries = Object.entries(item.params || {})
+		if (entries.length > 12) return null
+		for (const [key, value] of entries) {
+			if (!/^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(key) || BLOCKED_CARD_KEYS.has(key)) return null
+			if (key === 'waveType' && item.type === 'shm' && ['sin', 'cos'].includes(value)) params[key] = value
+			else if (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1e9) params[key] = value
+			else return null
+		}
+		const card = { id: item.id, type: item.type, version: 1, params }
+		if (item.type === 'custom') {
+			if (typeof item.expression !== 'string' || !item.expression.trim() || item.expression.length > 300) return null
+			card.expression = item.expression
+		}
+		seen.add(item.id)
+		result.push(card)
+	}
+	return result
+}
+
 /**
  * 只接收白名单字段；owner / author / 时间戳 / version 都由服务端决定。
  * shared 与 status 保持一致：公开即 published，私有即 draft。
@@ -70,10 +99,12 @@ function normalizeInput(input, fallback = {}) {
 	const summary = String(raw.summary ?? fallback.summary ?? '').trim()
 	const category = String(raw.category ?? fallback.category ?? '未分类').trim() || '未分类'
 	const shared = Boolean(raw.shared ?? fallback.shared)
+	const cards = cleanCards(raw.cards === undefined ? fallback.cards || [] : raw.cards)
+	if (!cards) return { ok: false, code: 'INVALID_PARAM', message: '知识卡片格式不合法，最多 20 张' }
 	const tags =
 		raw.tags === undefined ? cleanTags(fallback.tags) : cleanTags(raw.tags)
 
-	if (!title && !content.trim()) {
+	if (!title && !content.trim() && !cards.length) {
 		return { ok: false, code: 'INVALID_PARAM', message: '标题和正文不能同时为空' }
 	}
 
@@ -110,6 +141,7 @@ function normalizeInput(input, fallback = {}) {
 			summary,
 			category,
 			tags,
+			cards,
 			shared,
 			status: shared ? 'published' : 'draft'
 		}
@@ -133,6 +165,7 @@ function toClient(doc) {
 		summary: doc.summary || '',
 		category: doc.category || '未分类',
 		tags: Array.isArray(doc.tags) ? doc.tags : [],
+		cards: cleanCards(doc.cards || []) || [],
 		published: Boolean(doc.shared),
 		author: doc.author_name || '知序用户',
 		createdAt: toMillis(doc.created_at),

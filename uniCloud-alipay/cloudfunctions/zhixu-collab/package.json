@@ -1,0 +1,8 @@
+{
+	"name": "zhixu-collab",
+	"version": "1.0.0",
+	"description": "知序批注：私有笔记只读授权、多人评论与一层回复",
+	"dependencies": {
+		"zhixu-auth-core": "file:../common/zhixu-auth-core"
+	}
+}

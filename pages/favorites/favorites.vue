@@ -8,6 +8,10 @@
 				<text class="page-title">我的收藏</text>
 				<text class="page-desc">把想再读一遍的笔记留在这里。</text>
 			</view>
+			<view class="social-sync">
+				<text>{{ socialSyncState.message }}</text>
+				<button size="mini" :disabled="socialSyncState.syncing" @click="refreshSocial">{{ socialSyncState.syncing ? '同步中' : '刷新社交状态' }}</button>
+			</view>
 
 			<view v-if="favoriteNotes.length" class="fav-list">
 				<view
@@ -27,11 +31,12 @@
 					<text class="fav-arrow">→</text>
 				</view>
 			</view>
+			<button v-if="unloadedIds.length" class="load-favorites" :disabled="loadingFavorites" @click="loadMoreFavorites">{{ loadingFavorites ? '正在获取收藏笔记…' : `继续加载 ${unloadedIds.length} 篇收藏` }}</button>
 
-			<view v-else class="fav-empty">
+			<view v-if="!favoriteNotes.length" class="fav-empty">
 				<text class="empty-mark">☆</text>
-				<text class="empty-title">还没有收藏</text>
-				<text class="empty-desc">在笔记详情或共享广场点「收藏」，就会出现在这里。</text>
+				<text class="empty-title">{{ favoriteTotal ? '收藏笔记尚未载入' : '还没有收藏' }}</text>
+				<text class="empty-desc">{{ favoriteTotal ? '可刷新社交状态后重试；不可访问的笔记不会显示。' : '在笔记详情或共享广场点「收藏」，就会出现在这里。' }}</text>
 				<view class="btn btn-ghost empty-btn" @click="goNotes">去笔记仓库</view>
 			</view>
 		</view>
@@ -39,21 +44,66 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, visibleNotes as notes } from '../../src/core/notesStore.js'
-import { ensureSocialLoaded, isFavorite } from '../../src/core/socialStore.js'
+import { ensureSocialLoaded, isFavorite, social, socialSyncState, syncSocialFromCloud } from '../../src/core/socialStore.js'
+import { cloudGetNote } from '../../src/core/cloud.js'
+import { fromCloudNote } from '../../src/core/cloudModel.js'
+import { user } from '../../src/core/userStore.js'
+import { socialScope } from '../../src/core/socialModel.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 onShow(() => {
-	ensureNotesLoaded()
 	ensureSocialLoaded()
+	ensureNotesLoaded().then(refreshSocial)
 })
 
-const favoriteNotes = computed(() => notes.filter(note => isFavorite(note.id)))
+const remoteFavorites = ref([])
+const unloadedIds = ref([])
+const loadingFavorites = ref(false)
+let loadEpoch = 0
+
+watch(() => socialScope(user), () => {
+	loadEpoch += 1
+	remoteFavorites.value = []
+	unloadedIds.value = []
+	loadingFavorites.value = false
+}, { flush: 'sync' })
+
+async function refreshSocial() {
+	const scope = socialScope(user)
+	const result = await syncSocialFromCloud(notes.map(note => note.id))
+	if (scope !== socialScope(user) || !user.cloud) return result
+	const loaded = new Set([...notes, ...remoteFavorites.value].map(note => note.id))
+	unloadedIds.value = Object.keys(social.favorites).filter(id => social.favorites[id] && !loaded.has(id) && /^[A-Za-z0-9_-]{6,64}$/.test(id))
+	await loadMoreFavorites()
+	return result
+}
+
+async function loadMoreFavorites() {
+	if (loadingFavorites.value || !user.cloud) return
+	loadingFavorites.value = true
+	const epoch = ++loadEpoch
+	const scope = socialScope(user)
+	const batch = unloadedIds.value.slice(0, 20)
+	for (let offset = 0; offset < batch.length; offset += 5) {
+		const resolved = await Promise.all(batch.slice(offset, offset + 5).map(async id => {
+			try { return fromCloudNote(await cloudGetNote(id)) } catch { return null }
+		}))
+		if (epoch !== loadEpoch || scope !== socialScope(user)) return
+		const fetched = batch.slice(offset, offset + 5)
+		unloadedIds.value = unloadedIds.value.filter(id => !fetched.includes(id))
+		remoteFavorites.value = [...remoteFavorites.value, ...resolved.filter(Boolean)]
+	}
+	if (epoch === loadEpoch) loadingFavorites.value = false
+}
+
+const favoriteTotal = computed(() => Object.keys(social.favorites).filter(id => social.favorites[id]).length)
+const favoriteNotes = computed(() => [...new Map([...notes, ...remoteFavorites.value].map(note => [note.id, note])).values()].filter(note => isFavorite(note.id)))
 
 function pad(value) {
 	return value < 10 ? '0' + value : String(value)
@@ -69,6 +119,10 @@ function goNotes() {
 </script>
 
 <style scoped>
+.social-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; color: var(--muted); font-size: 11px; }
+.social-sync button { margin: 0; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+.load-favorites { margin: 20px auto; max-width: 820px; background: var(--paper); color: var(--ink); font-size: 12px; }
+
 .page-head {
 	padding: 48px 0 28px;
 }

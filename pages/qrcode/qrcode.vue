@@ -7,7 +7,7 @@
 				<text class="eyebrow">Share · QR</text>
 				<text class="page-title">分享二维码</text>
 				<text class="page-desc">
-					二维码内嵌笔记正文。B 扫码打开只读页，不登录、不读本地库；内容随二维码传入，不需要云端数据库，但页面本身仍需当前 H5 地址可访问。
+					已同步的公开笔记使用云端链接，长文也能扫码阅读；本机短笔记使用内容快照。接收者无需登录，站点地址需能从手机访问。
 				</text>
 			</view>
 
@@ -17,6 +17,7 @@
 					<image class="qr-image" :src="qrImage" mode="aspectFit" />
 				</view>
 				<text class="qr-hint">点击二维码可放大；B 手机需要能访问上面这个 H5 地址</text>
+				<text class="qr-meta">{{ qr.mode === 'cloud' ? '云端链接：再次打开时校验公开状态，支持长文与已保存的知识卡片。' : '内容快照：正文随二维码传入，不会跟随原文更新或撤回。' }}</text>
 
 				<view class="qr-link-box">
 					<text class="qr-link">{{ qr.link }}</text>
@@ -43,7 +44,7 @@
 				<text class="qr-long-title">内容较长，不生成二维码</text>
 				<text class="qr-long-desc">
 					当前正文超过二维码可可靠承载的长度（链接上限约 {{ limit }} 字节，二维码会太密、手机难扫）。
-					请改用系统分享：手机浏览器里会弹出微信 / QQ 等分享入口。
+					可先公开并完成云端同步，再生成长文链接二维码；也可以使用系统分享或复制全文。
 				</text>
 
 				<view class="actions">

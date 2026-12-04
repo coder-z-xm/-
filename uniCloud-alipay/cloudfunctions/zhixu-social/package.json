@@ -1,0 +1,6 @@
+{
+	"name": "zhixu-social",
+	"version": "1.0.0",
+	"description": "知序社交：按账号隔离的幂等点赞、收藏、关注与点赞计数",
+	"dependencies": { "zhixu-auth-core": "file:../common/zhixu-auth-core" }
+}

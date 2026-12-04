@@ -1,0 +1,61 @@
+{
+	"bsonType": "object",
+	"required": ["note_id", "owner_id", "grantee_id", "grantee_username", "role", "updated_at"],
+	"permission": {
+		"read": false,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "服务端确定性 ID：g_ + sha256(noteId + NUL + granteeUid) 前 40 位"
+		},
+		"note_id": {
+			"bsonType": "string",
+			"label": "笔记 ID",
+			"maxLength": 64
+		},
+		"owner_id": {
+			"bsonType": "string",
+			"label": "笔记作者 UID",
+			"maxLength": 64
+		},
+		"grantee_id": {
+			"bsonType": "string",
+			"label": "被授权账号 UID",
+			"maxLength": 64
+		},
+		"grantee_username": {
+			"bsonType": "string",
+			"label": "被授权账号用户名快照",
+			"maxLength": 32
+		},
+		"grantee_nickname": {
+			"bsonType": "string",
+			"label": "被授权账号昵称快照",
+			"maxLength": 20,
+			"defaultValue": "知序用户"
+		},
+		"role": {
+			"bsonType": "string",
+			"label": "授权角色",
+			"enum": ["reader", "commenter", "none"],
+			"description": "reader 只读；commenter 可阅读并批注；none 表示已撤回，仅保留幂等墓碑"
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"label": "首次授权时间",
+			"defaultValue": {
+				"$env": "now"
+			}
+		},
+		"updated_at": {
+			"bsonType": "timestamp",
+			"label": "最近变更时间",
+			"defaultValue": {
+				"$env": "now"
+			}
+		}
+	}
+}

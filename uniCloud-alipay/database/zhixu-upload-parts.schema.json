@@ -1,0 +1,29 @@
+{
+  "bsonType": "object",
+  "required": ["kind", "owner_id", "expires_at"],
+  "permission": { "read": false, "create": false, "update": false, "delete": false },
+  "properties": {
+    "_id": { "description": "会话 sess_ / 分片 part_ / 上传锁 lock_ 的服务端记录 ID" },
+    "kind": { "bsonType": "string", "enum": ["session", "part", "lock"], "label": "记录类型" },
+    "upload_id": { "bsonType": "string", "maxLength": 80, "label": "上传会话 ID" },
+    "owner_id": { "bsonType": "string", "maxLength": 64, "label": "作者 UID" },
+    "note_id": { "bsonType": "string", "maxLength": 64, "label": "笔记 ID" },
+    "attachment_id": { "bsonType": "string", "maxLength": 128, "label": "客户端附件 ID" },
+    "name": { "bsonType": "string", "maxLength": 200, "label": "文件名" },
+    "mime": { "bsonType": "string", "enum": ["application/pdf", "image/png", "image/jpeg"], "label": "MIME 类型" },
+    "ext": { "bsonType": "string", "enum": ["pdf", "png", "jpg"], "label": "扩展名" },
+    "file_kind": { "bsonType": "string", "enum": ["pdf", "image"], "label": "附件类别" },
+    "size": { "bsonType": "int", "minimum": 1, "maximum": 2097152, "label": "文件/分片字节数" },
+    "sha256": { "bsonType": "string", "pattern": "^[a-f0-9]{64}$", "label": "整文件 SHA-256" },
+    "part_count": { "bsonType": "int", "minimum": 1, "maximum": 11, "label": "分片数量" },
+    "part_size": { "bsonType": "int", "label": "标准分片大小" },
+    "index": { "bsonType": "int", "minimum": 0, "maximum": 10, "label": "分片序号" },
+    "part_sha256": { "bsonType": "string", "pattern": "^[a-f0-9]{64}$", "label": "分片 SHA-256" },
+    "data": { "bsonType": "string", "description": "分片 Base64 数据，仅服务端可读写" },
+    "status": { "bsonType": "string", "enum": ["open", "completing", "completed", "canceled", "removed"], "label": "会话状态" },
+    "file_id": { "bsonType": "string", "maxLength": 64, "label": "完成后关联的附件 ID" },
+    "created_at": { "bsonType": "timestamp", "label": "创建时间" },
+    "updated_at": { "bsonType": "timestamp", "label": "更新时间" },
+    "expires_at": { "bsonType": "timestamp", "label": "过期时间，过期后由服务端清理" }
+  }
+}

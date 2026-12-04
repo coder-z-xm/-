@@ -28,8 +28,13 @@
 				<view class="article-rule"></view>
 
 				<view class="article-body">
-					<text class="article-lead">{{ note.summary }}</text>
-					<text v-if="body" class="article-text">{{ body }}</text>
+					<note-markdown :content="note.content || note.summary" />
+				</view>
+
+				<view v-if="note.cards && note.cards.length" class="article-cards">
+					<text class="article-attach-title">可执行知识卡片</text>
+					<text class="card-session-hint">可以试调参数；{{ canEdit ? '点击保存参数写入笔记。' : '调整仅在当前页面生效。' }}</text>
+					<formula-card v-for="card in note.cards" :key="card.id" :model-value="cardDrafts[card.id] || card" :saveable="canEdit" @update:model-value="cardDrafts[card.id] = $event" @save="saveCard" />
 				</view>
 
 				<view v-if="note.attachments && note.attachments.length" class="article-attachments">
@@ -66,6 +71,7 @@
 				<view class="article-actions">
 					<text class="article-action" @click="exportMarkdown">↓ 导出 Markdown</text>
 					<text class="article-action" @click="exportPdf">⎙ 打印 / PDF</text>
+					<text v-if="canEdit" class="article-action" @click="openHistory">◷ 历史版本</text>
 					<text v-if="qrShare && qrShare.ok" class="article-action" @click="openQrShare">
 						⛶ 二维码分享
 					</text>
@@ -99,6 +105,19 @@
 			</view>
 		</view>
 
+		<view v-if="historyOpen" class="history-overlay" @click.self="historyOpen = false">
+			<view class="history-panel">
+				<view class="history-head"><text>正文历史版本</text><button class="history-close" @click="historyOpen = false">关闭</button></view>
+				<text class="card-session-hint">保留最近 20 个检查点；恢复正文、标题、标签与卡片，沿用当前附件。</text>
+				<text v-if="!versions.length" class="card-session-hint">继续编辑后，会自动保留历史版本。</text>
+				<view v-for="version in versions" :key="version.id" class="history-item">
+					<text>{{ version.title }} · {{ formatUpdatedAt(version.at) }}</text>
+					<text class="history-preview">{{ version.content.slice(0, 160) || '交互卡片笔记' }}</text>
+					<button class="history-restore" @click="restoreVersion(version)">恢复此版本</button>
+				</view>
+			</view>
+		</view>
+
 		<!-- 底部工具条 -->
 		<view class="toolbar" v-if="note">
 			<text v-if="canEdit" class="toolbar-item" @click="edit">✎ 编辑</text>
@@ -129,6 +148,8 @@ import {
 	deleteNote,
 	ensureNotesLoaded,
 	getNoteById,
+	refreshNoteFromCloud,
+	saveNote,
 	storeState,
 	visibleNotes as notes
 } from '../../src/core/notesStore.js'
@@ -159,11 +180,18 @@ import {
 	paletteMode
 } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import FormulaCard from '../../components/formula-card/formula-card.vue'
+import NoteMarkdown from '../../components/note-markdown/note-markdown.vue'
+import { normalizeFormulaCards } from '../../src/core/formulaCards.js'
+import { listNoteVersions, recordNoteVersion } from '../../src/core/noteHistory.js'
 
 const id = ref('')
 const remoteNote = ref(null)
 const remoteError = ref('')
 const loadingRemote = ref(false)
+const cardDrafts = ref(Object.create(null))
+const historyOpen = ref(false)
+const versions = ref([])
 
 onLoad(async options => {
 	id.value = options?.id ? safeDecode(options.id) : ''
@@ -188,7 +216,7 @@ function safeDecode(value) {
 }
 
 const localNote = computed(() => notes.find(item => item.id === id.value))
-const note = computed(() => localNote.value || remoteNote.value)
+const note = computed(() => localNote.value || (canReadNote(remoteNote.value) ? remoteNote.value : null))
 
 /**
  * 本机没有可读副本时，按 ID 从云端取一次：
@@ -196,18 +224,19 @@ const note = computed(() => localNote.value || remoteNote.value)
  * 取到的内容只放内存，不写入本机库。
  */
 async function loadRemoteIfNeeded() {
-	if (!storeState.ready || !id.value || localNote.value || remoteNote.value || loadingRemote.value) {
+	if (!storeState.ready || !id.value || loadingRemote.value) {
 		return
 	}
 
 	const raw = getNoteById(id.value)
-	if (raw && canReadNote(raw)) return
+	if (raw && !Number(raw.cloudVersion)) return
 
 	loadingRemote.value = true
 	remoteError.value = ''
+	remoteNote.value = null
 
 	try {
-		const remote = await cloudGetNote(id.value)
+		const remote = raw ? await refreshNoteFromCloud(id.value) : await cloudGetNote(id.value)
 		const mapped = fromCloudNote(remote)
 		if (mapped && canReadNote(mapped)) remoteNote.value = mapped
 	} catch (error) {
@@ -216,6 +245,36 @@ async function loadRemoteIfNeeded() {
 	} finally {
 		loadingRemote.value = false
 	}
+}
+
+async function saveCard(card) {
+	if (!canEdit.value || !note.value) return
+	try {
+		const cards = normalizeFormulaCards(note.value.cards).map(item => item.id === card.id ? card : item)
+		await saveNote({ ...note.value, cards, updatedAt: Date.now() })
+		delete cardDrafts.value[card.id]
+		uni.showToast({ title: '参数已保存', icon: 'none' })
+	} catch (error) { uni.showToast({ title: error.message || '保存失败', icon: 'none' }) }
+}
+
+async function openHistory() {
+	if (!canEdit.value) return
+	versions.value = await listNoteVersions(note.value)
+	historyOpen.value = true
+}
+
+function restoreVersion(version) {
+	if (!canEdit.value || version.noteId !== note.value?.id || version.ownerId !== note.value.ownerId) return
+	uni.showModal({ title: '恢复历史版本', content: '当前内容会先保留检查点，然后恢复所选版本。', success: async result => {
+		if (!result.confirm || !canEdit.value) return
+		try {
+			await recordNoteVersion(note.value, 'restore')
+			await saveNote({ ...note.value, title: version.title, content: version.content, category: version.category, tags: version.tags, cards: version.cards, updatedAt: Date.now() })
+			cardDrafts.value = Object.create(null)
+			historyOpen.value = false
+			uni.showToast({ title: '版本已恢复', icon: 'none' })
+		} catch (error) { uni.showToast({ title: error.message || '恢复失败', icon: 'none' }) }
+	} })
 }
 
 // 仅从云端拉取的只读副本不直接进编辑器，避免在本机没有完整记录时误覆盖
@@ -368,6 +427,14 @@ function goNotes() {
 </script>
 
 <style scoped>
+.article-cards { display: grid; gap: 16px; margin: 28px 0; }
+.card-session-hint { display: block; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.history-overlay { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.45); }
+.history-panel { width: 100%; max-width: 680px; max-height: 80vh; overflow: auto; padding: 24px; background: var(--paper); color: var(--ink); border-radius: var(--r-lg); box-sizing: border-box; }
+.history-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.history-close, .history-restore { margin: 0; padding: 6px 12px; font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--line); line-height: 1.8; }
+.history-item { display: grid; gap: 10px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.history-preview { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.8; }
 .page-detail {
 	padding-bottom: 140px;
 }

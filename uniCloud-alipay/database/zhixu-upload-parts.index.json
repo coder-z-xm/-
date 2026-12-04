@@ -1,0 +1,36 @@
+[
+  {
+    "IndexName": "idx_upload_owner",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "upload_id", "Direction": "1", "Type": "varchar" },
+        { "Name": "owner_id", "Direction": "1", "Type": "varchar" }
+      ],
+      "MgoIsUnique": false,
+      "MgoIsSparse": false
+    }
+  },
+  {
+    "IndexName": "idx_owner_expires",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "owner_id", "Direction": "1", "Type": "varchar" },
+        { "Name": "expires_at", "Direction": "1" }
+      ],
+      "MgoIsUnique": false,
+      "MgoIsSparse": false
+    }
+  },
+  {
+    "IndexName": "idx_owner_note_attachment",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "owner_id", "Direction": "1", "Type": "varchar" },
+        { "Name": "note_id", "Direction": "1", "Type": "varchar" },
+        { "Name": "attachment_id", "Direction": "1", "Type": "varchar" }
+      ],
+      "MgoIsUnique": false,
+      "MgoIsSparse": false
+    }
+  }
+]

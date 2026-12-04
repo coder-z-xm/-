@@ -1,0 +1,23 @@
+{
+  "bsonType": "object",
+  "required": ["owner_id", "note_id", "attachment_id", "name", "type", "size", "sha256", "file_id", "status"],
+  "permission": { "read": false, "create": false, "update": false, "delete": false },
+  "properties": {
+    "_id": { "description": "服务端由 uploadId 派生的不可猜附件 ID" },
+    "owner_id": { "bsonType": "string", "maxLength": 64, "label": "作者 UID" },
+    "note_id": { "bsonType": "string", "maxLength": 64, "label": "所属笔记 ID" },
+    "attachment_id": { "bsonType": "string", "maxLength": 128, "label": "客户端附件 ID" },
+    "name": { "bsonType": "string", "maxLength": 200, "label": "文件名" },
+    "type": { "bsonType": "string", "enum": ["application/pdf", "image/png", "image/jpeg"], "label": "MIME 类型" },
+    "ext": { "bsonType": "string", "enum": ["pdf", "png", "jpg"], "label": "扩展名" },
+    "kind": { "bsonType": "string", "enum": ["pdf", "image"], "label": "附件类别" },
+    "size": { "bsonType": "int", "minimum": 1, "maximum": 2097152, "label": "字节数" },
+    "sha256": { "bsonType": "string", "pattern": "^[a-f0-9]{64}$", "label": "SHA-256" },
+    "file_id": { "bsonType": "string", "description": "私有存储 fileID，仅服务端可读，绝不下发客户端" },
+    "storage_path": { "bsonType": "string", "description": "私有存储路径，仅服务端可读" },
+    "status": { "bsonType": "string", "enum": ["ready", "removed"], "label": "文件状态" },
+    "created_at": { "bsonType": "timestamp", "label": "创建时间" },
+    "updated_at": { "bsonType": "timestamp", "label": "更新时间" },
+    "removed_at": { "bsonType": "timestamp", "label": "删除时间" }
+  }
+}

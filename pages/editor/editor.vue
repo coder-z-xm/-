@@ -12,6 +12,12 @@
 
 			<!-- 表单 -->
 			<view class="sheet">
+				<view class="edit-tools">
+					<button class="edit-tool" :disabled="!canUndo" @click="undoEdit">↶ 撤销</button>
+					<button class="edit-tool" :disabled="!canRedo" @click="redoEdit">↷ 重做</button>
+					<button class="edit-tool" @click="previewMarkdown = !previewMarkdown">{{ previewMarkdown ? '继续编辑' : '预览 Markdown' }}</button>
+					<picker :range="cardNames" @change="addSelectedCard"><view class="edit-tool">＋ 交互卡片</view></picker>
+				</view>
 				<view class="field">
 					<text class="label">标题 / Title</text>
 					<input
@@ -59,7 +65,9 @@
 						<text class="counter">{{ content.length }} 字</text>
 					</view>
 
+					<note-markdown v-if="previewMarkdown" :content="content" />
 					<textarea
+						v-else
 						class="textarea"
 						v-model="content"
 						:disabled="!loaded"
@@ -68,6 +76,13 @@
 						:maxlength="-1"
 						@blur="flushSave"
 					/>
+				</view>
+
+				<view v-if="cards.length" class="field note-card-list">
+					<view v-for="(card, index) in cards" :key="card.id" class="note-card-item">
+						<formula-card :model-value="card" @update:model-value="updateCard(index, $event)" />
+						<button class="edit-tool card-remove" @click="removeCard(index)">移除这张卡片</button>
+					</view>
 				</view>
 
 				<view class="field field-attach">
@@ -160,6 +175,11 @@ import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'
 import { currentAccent, paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import FormulaCard from '../../components/formula-card/formula-card.vue'
+import NoteMarkdown from '../../components/note-markdown/note-markdown.vue'
+import { createEditHistory } from '../../src/core/editHistory.js'
+import { extractFormulaCardsFromMarkdown } from '../../src/core/export.js'
+import { createFormulaCard, decodeFormulaCard, formulaTemplates, getFormulaTemplate, normalizeFormulaCards } from '../../src/core/formulaCards.js'
 import { ensureNotesLoaded, getNoteById, saveNote, createNoteId, storeState } from '../../src/core/notesStore.js'
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import { canEditNote, currentAuthorName } from '../../src/core/permissions.js'
@@ -187,6 +207,14 @@ const category = ref('')
 const tagsText = ref('')
 const published = ref(false)
 const attachments = ref([])
+const cards = ref([])
+const previewMarkdown = ref(false)
+const cardOptions = formulaTemplates()
+const cardNames = cardOptions.map(item => `${item.category} · ${item.name}`)
+let editHistory = null
+const historyTick = ref(0)
+const canUndo = computed(() => { historyTick.value; return Boolean(editHistory?.canUndo) })
+const canRedo = computed(() => { historyTick.value; return Boolean(editHistory?.canRedo) })
 const importing = ref(false)
 
 const fileLimitText = `支持 PDF / MD / PNG / JPG；附件 ≤ ${formatFileSize(
@@ -269,6 +297,7 @@ onLoad(async options => {
 		attachments.value = Array.isArray(existing.attachments)
 			? existing.attachments.map(item => ({ ...item }))
 			: []
+		cards.value = normalizeFormulaCards(existing.cards)
 		currentAuthor = existing.author
 		currentOwnerId = existing.ownerId
 		currentColor = existing.color
@@ -283,6 +312,7 @@ onLoad(async options => {
 		tagsText.value = ''
 		published.value = false
 		attachments.value = []
+		cards.value = []
 		currentAuthor = currentAuthorName()
 		currentOwnerId = 'local'
 		currentColor = ''
@@ -291,10 +321,18 @@ onLoad(async options => {
 		lastSavedAt.value = 0
 		status.value = 'idle'
 	}
+	const incomingCard = decodeFormulaCard(options?.card)
+	if (incomingCard && cards.value.length < 20) {
+		cards.value = [...cards.value, incomingCard]
+		if (!title.value) title.value = getFormulaTemplate(incomingCard)?.name || '交互知识笔记'
+	}
 
 	await nextTick()
 	hydrating = false
 	loaded.value = true
+	editHistory = createEditHistory(formState())
+	historyTick.value += 1
+	if (incomingCard) markDirty()
 
 	// 直接打开 /pages/editor/editor 时没有 id，把生成的 id 补进地址栏，
 	// 这样刷新后仍然打开同一条笔记，而不是又新建一条。
@@ -326,10 +364,36 @@ onUnload(finalize)
 onBeforeUnmount(finalize)
 
 // 表单变化 → 标记 dirty → 600ms 后写 IDB
-watch([title, content, category, tagsText, published], () => {
+watch([title, content, category, tagsText, published, cards], () => {
 	if (hydrating || !loaded.value || disposed) return
+	editHistory?.push(formState())
+	historyTick.value += 1
 	markDirty()
 })
+
+function formState() {
+	return { title: title.value, content: content.value, category: category.value, tagsText: tagsText.value, published: published.value, cards: normalizeFormulaCards(cards.value) }
+}
+async function restoreEdit(snapshot) {
+	if (!snapshot || !loaded.value) return
+	hydrating = true
+	title.value = snapshot.title; content.value = snapshot.content
+	category.value = snapshot.category; tagsText.value = snapshot.tagsText
+	published.value = snapshot.published; cards.value = normalizeFormulaCards(snapshot.cards)
+	await nextTick()
+	hydrating = false
+	historyTick.value += 1
+	markDirty()
+}
+function undoEdit() { if (editHistory?.canUndo) restoreEdit(editHistory.undo()) }
+function redoEdit() { if (editHistory?.canRedo) restoreEdit(editHistory.redo()) }
+function addSelectedCard(event) {
+	if (!loaded.value || cards.value.length >= 20) return uni.showToast({ title: '每篇笔记最多 20 张卡片', icon: 'none' })
+	const template = cardOptions[Number(event.detail.value)]
+	if (template) cards.value = [...cards.value, createFormulaCard(template.id)]
+}
+function updateCard(index, card) { cards.value = cards.value.map((item, i) => i === index ? card : item) }
+function removeCard(index) { cards.value = cards.value.filter((_, i) => i !== index) }
 
 function markDirty() {
 	editVersion += 1
@@ -354,6 +418,7 @@ function buildSnapshot() {
 		tags: parseTags(tagsText.value),
 		// IDB 不能克隆 Vue 响应式 Proxy，保存/草稿前转成普通数组
 		attachments: attachments.value.map(item => ({ ...item })),
+		cards: normalizeFormulaCards(cards.value),
 		published: published.value,
 		author: currentAuthor,
 		ownerId: currentOwnerId,
@@ -381,6 +446,7 @@ async function flushSave() {
 		!snapshot.title.trim() &&
 		!snapshot.content.trim() &&
 		(!Array.isArray(snapshot.attachments) || snapshot.attachments.length === 0)
+		&& !snapshot.cards.length
 	) {
 		return
 	}
@@ -448,6 +514,7 @@ async function importFile() {
 
 		if (checked.kind === 'markdown') {
 			const text = await readFileAsText(file)
+			const imported = extractFormulaCardsFromMarkdown(text)
 
 			if (!text.trim()) {
 				uni.showToast({ title: 'Markdown 文件是空的', icon: 'none' })
@@ -458,9 +525,10 @@ async function importFile() {
 				title.value = file.name.replace(/\.md$/i, '')
 			}
 
-			content.value = [content.value.trimEnd(), text.trim()]
+			content.value = [content.value.trimEnd(), imported.content]
 				.filter(Boolean)
 				.join('\n\n')
+			cards.value = normalizeFormulaCards([...cards.value, ...imported.cards])
 		} else {
 			const dataUrl = await readFileAsDataURL(file)
 
@@ -498,7 +566,7 @@ function removeAttachment(id) {
 function saveNow() {
 	if (!loaded.value) return
 
-	if (!title.value.trim() && !content.value.trim() && !attachments.value.length) {
+	if (!title.value.trim() && !content.value.trim() && !attachments.value.length && !cards.value.length) {
 		uni.showToast({ title: '先写点什么或导入文件再保存', icon: 'none' })
 		return
 	}
@@ -526,6 +594,7 @@ function persistDraft() {
 		tags: parseTags(tagsText.value),
 		// IDB 不能克隆 Vue 响应式 Proxy，保存/草稿前转成普通数组
 		attachments: attachments.value.map(item => ({ ...item })),
+		cards: normalizeFormulaCards(cards.value),
 		published: published.value,
 		author: currentAuthor,
 		ownerId: currentOwnerId,
@@ -670,6 +739,12 @@ function syncEditorUrl(id) {
 </script>
 
 <style scoped>
+.edit-tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 0; }
+.edit-tool { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink); font-size: 12px; line-height: 1.5; }
+.edit-tool[disabled] { opacity: .4; }
+.note-card-list { display: grid; gap: 20px; }
+.note-card-item { min-width: 0; }
+.card-remove { margin-top: 8px; color: var(--muted); }
 /* 页头 */
 .page-head {
 	padding: 48px 0 28px;

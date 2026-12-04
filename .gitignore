@@ -2,6 +2,7 @@ unpackage/
 .DS_Store
 .hbuilderx/
 node_modules/
+.codex_tmp/
 .env
 .env.*
 .claude/settings.local.json
@@ -12,3 +13,9 @@ node_modules/
 /claude协作
 /claude协作.md
 /token使用账单/
+
+# 临时 / 参考文件
+/version.json
+/参考网站/
+/注册报错.png
+/改动归属梳理.md

@@ -9,6 +9,10 @@
 				<text class="page-title">共享广场</text>
 				<text class="page-desc">看看大家正在记录什么。</text>
 			</view>
+			<view class="social-sync">
+				<text>{{ socialSyncState.message }}</text>
+				<button size="mini" :disabled="socialSyncState.syncing" @click="refreshSocial">{{ socialSyncState.syncing ? '同步中' : '刷新社交状态' }}</button>
+			</view>
 
 			<!-- 横幅 -->
 			<view class="banner">
@@ -16,7 +20,7 @@
 					<text class="eyebrow eyebrow-light">Open Notebook</text>
 					<text class="banner-title">好想法，值得被看见。</text>
 					<text class="banner-desc">把笔记分享给更多人，下一次灵感也许就来自这里。</text>
-					<view class="banner-action" @click="tip('分享笔记')">
+					<view class="banner-action" @click="manageShares">
 						<text>分享我的笔记</text>
 						<text class="banner-arrow">→</text>
 					</view>
@@ -24,14 +28,12 @@
 				<text class="banner-index">02</text>
 			</view>
 
-			<!-- 排序筛选（占位） -->
+			<!-- 推荐优先关注作者；云端同步成功后使用真实点赞计数。 -->
 			<view class="filters">
 				<view class="filters-list">
-					<text class="filter is-active">推荐</text>
-					<text class="filter">最新</text>
-					<text class="filter">热门</text>
+					<text v-for="option in sortOptions" :key="option.id" class="filter" :class="{ 'is-active': sortMode === option.id }" role="button" :aria-pressed="sortMode === option.id" tabindex="0" @click="sortMode = option.id" @keydown.enter="sortMode = option.id" @keydown.space.prevent="sortMode = option.id">{{ option.label }}</text>
 				</view>
-				<text class="filters-note">今日 {{ pad(sharedNotes.length) }} 篇</text>
+				<text class="filters-note">{{ sortHint }} · 共 {{ pad(sharedNotes.length) }} 篇</text>
 			</view>
 
 			<!-- 公开笔记 -->
@@ -47,9 +49,9 @@
 
 						<text
 							class="follow"
-							:class="{ 'is-active': isFollowing(note.author) }"
-							@click.stop="toggleFollow(note.author)"
-						>{{ isFollowing(note.author) ? '已关注' : '＋ 关注' }}</text>
+							:class="{ 'is-active': isFollowing(note) }"
+							@click.stop="toggleFollow(note)"
+							>{{ isFollowing(note) ? '已关注' : '＋ 关注' }}</text>
 					</view>
 
 					<text class="post-title">{{ note.title }}</text>
@@ -87,12 +89,14 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, openNewNote, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import {
 	ensureSocialLoaded,
+	socialSyncState,
+	syncSocialFromCloud,
 	isFavorite,
 	isFollowing,
 	isLiked,
@@ -102,16 +106,24 @@ import {
 	toggleLike
 } from '../../src/core/socialStore.js'
 import { copyNoteLink } from '../../src/core/share.js'
+import { sortPublicNotes } from '../../src/core/socialModel.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 onShow(() => {
-	ensureNotesLoaded()
 	ensureSocialLoaded()
+	ensureNotesLoaded().then(refreshSocial)
 })
 
-const sharedNotes = computed(() => notes.filter(note => note.published))
+const sortMode = ref('recommended')
+const sortOptions = [
+	{ id: 'recommended', label: '推荐' },
+	{ id: 'latest', label: '最新' },
+	{ id: 'popular', label: '热门' }
+]
+const sortHint = computed(() => ({ recommended: '优先关注作者', latest: '按最近更新', popular: socialSyncState.lastSyncedAt ? '按云端点赞' : '按本机点赞' })[sortMode.value])
+const sharedNotes = computed(() => sortPublicNotes(notes, sortMode.value, { likeCount, isFollowing }))
 
 function pad(value) {
 	return value < 10 ? '0' + value : String(value)
@@ -129,12 +141,19 @@ function shareNote(note) {
 	copyNoteLink(note.id)
 }
 
-function tip(name) {
-	uni.showToast({ title: name + '功能待接入', icon: 'none' })
+function manageShares() {
+	uni.navigateTo({ url: '/pages/manage/manage' })
+}
+
+function refreshSocial() {
+	return syncSocialFromCloud(notes.map(note => note.id))
 }
 </script>
 
 <style scoped>
+.social-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; color: var(--muted); font-size: 11px; }
+.social-sync button { margin: 0; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+
 /* 页头 */
 .page-head {
 	padding: 48px 0 28px;
@@ -266,6 +285,7 @@ function tip(name) {
 /* 排序 */
 .filters {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: 20px;
@@ -282,9 +302,15 @@ function tip(name) {
 
 .filter {
 	position: relative;
+	cursor: pointer;
 	padding-bottom: 4px;
 	color: var(--faint);
 	font-size: 13px;
+}
+
+.filter:focus-visible {
+	outline: 2px solid var(--blue);
+	outline-offset: 5px;
 }
 
 .filter.is-active {

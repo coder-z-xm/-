@@ -1,0 +1,13 @@
+{
+	"bsonType": "object",
+	"required": ["owner_id", "kind", "target_id", "active", "updated_at"],
+	"permission": { "read": false, "create": false, "update": false, "delete": false },
+	"properties": {
+		"_id": { "description": "作者、操作类型与目标的确定性哈希 ID" },
+		"owner_id": { "bsonType": "string", "maxLength": 64 },
+		"kind": { "bsonType": "string", "enum": ["like", "favorite", "follow"] },
+		"target_id": { "bsonType": "string", "maxLength": 64 },
+		"active": { "bsonType": "bool" },
+		"updated_at": { "bsonType": "timestamp" }
+	}
+}

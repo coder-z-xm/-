@@ -1,0 +1,39 @@
+[
+	{
+		"IndexName": "idx_comments_note",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [
+				{
+					"Name": "note_id",
+					"Direction": "1",
+					"Type": "varchar"
+				},
+				{
+					"Name": "_id",
+					"Direction": "-1"
+				}
+			],
+			"MgoIsUnique": false,
+			"MgoIsSparse": false
+		}
+	},
+	{
+		"IndexName": "idx_comments_parent",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [
+				{
+					"Name": "note_id",
+					"Direction": "1",
+					"Type": "varchar"
+				},
+				{
+					"Name": "parent_id",
+					"Direction": "1",
+					"Type": "varchar"
+				}
+			],
+			"MgoIsUnique": false,
+			"MgoIsSparse": false
+		}
+	}
+]

@@ -1,0 +1,44 @@
+[
+	{
+		"IndexName": "idx_grants_note",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [
+				{
+					"Name": "note_id",
+					"Direction": "1",
+					"Type": "varchar"
+				},
+				{
+					"Name": "role",
+					"Direction": "1",
+					"Type": "varchar"
+				},
+				{
+					"Name": "updated_at",
+					"Direction": "-1"
+				}
+			],
+			"MgoIsUnique": false,
+			"MgoIsSparse": false
+		}
+	},
+	{
+		"IndexName": "idx_grants_grantee",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [
+				{
+					"Name": "grantee_id",
+					"Direction": "1",
+					"Type": "varchar"
+				},
+				{
+					"Name": "role",
+					"Direction": "1",
+					"Type": "varchar"
+				}
+			],
+			"MgoIsUnique": false,
+			"MgoIsSparse": false
+		}
+	}
+]

@@ -5,6 +5,9 @@
  * App / 小程序端返回 unsupported，由页面提示复制或后续接原生分享。
  */
 
+import { buildFormulaCardView, formulaCardText, getFormulaTemplate, normalizeFormulaCard, normalizeFormulaCards } from './formulaCards.js'
+import { renderMarkdownHtml } from './markdown.js'
+
 const ILLEGAL_FILENAME = /[\\/:*?"<>|]/g
 
 function pad(value) {
@@ -72,6 +75,13 @@ export function noteToMarkdown(note) {
 	if (body) {
 		lines.push('---', '', body, '')
 	}
+	const cards = normalizeFormulaCards(note.cards)
+	if (cards.length) {
+		lines.push('## 可执行知识卡片', '')
+		for (const card of cards) {
+			lines.push(`### ${getFormulaTemplate(card).name}`, '', formulaCardText(card), '', `参数：${JSON.stringify(card.params)}`, '', '```zhixu-card', JSON.stringify(card), '```', '')
+		}
+	}
 
 	if (Array.isArray(note.attachments) && note.attachments.length) {
 		lines.push('## 附件', '')
@@ -83,6 +93,27 @@ export function noteToMarkdown(note) {
 	}
 
 	return lines.join('\n').trim() + '\n'
+}
+
+/** Recognized card blocks are restored on import; malformed blocks remain ordinary Markdown. */
+export function extractFormulaCardsFromMarkdown(markdown) {
+	const cards = []
+	const content = String(markdown || '').replace(/^```zhixu-card\s*\r?\n([\s\S]*?)^```\s*$/gm, (block, json) => {
+		try {
+			const card = normalizeFormulaCard(JSON.parse(json))
+			if (!card || cards.length >= 20) return block
+			cards.push(card)
+			return ''
+		} catch { return block }
+	})
+	return { content: content.trim(), cards: normalizeFormulaCards(cards) }
+}
+
+function cardsToPrintHtml(note) {
+	return normalizeFormulaCards(note.cards).map(card => {
+		const view = buildFormulaCardView(card, { dark: false })
+		return `<section class="formula-block"><h2>${escapeHtml(view.template.name)}</h2><p>${escapeHtml(view.formula)}</p>${view.graph.svg}<p class="meta">参数：${escapeHtml(JSON.stringify(card.params))}</p></section>`
+	}).join('')
 }
 
 export function notesToMarkdown(list, title = '知序笔记导出') {
@@ -123,8 +154,8 @@ export function buildPrintHtml(list, docTitle = '知序笔记') {
 		<p class="meta">${escapeHtml(note.category || '未分类')}${
 				note.author ? ` · ${escapeHtml(note.author)}` : ''
 			}${note.updatedAt ? ` · ${escapeHtml(formatExportTime(note.updatedAt))}` : ''}</p>
-		${note.summary ? `<p class="summary">${escapeHtml(note.summary)}</p>` : ''}
-		${noteBody(note) ? `<div class="body">${escapeHtml(noteBody(note))}</div>` : ''}
+		${note.content || note.summary ? `<div class="body">${renderMarkdownHtml(note.content || note.summary)}</div>` : ''}
+		${cardsToPrintHtml(note)}
 		${
 			Array.isArray(note.attachments) && note.attachments.length
 				? `<p class="attachments">附件：${note.attachments
@@ -148,7 +179,12 @@ export function buildPrintHtml(list, docTitle = '知序笔记') {
 	h1 { margin: 0 0 10px; font-size: 28px; line-height: 1.35; }
 	.meta { margin: 0 0 18px; color: #777; font-size: 12px; font-family: ui-monospace, monospace; }
 	.summary { margin: 0 0 22px; padding-left: 14px; border-left: 3px solid #6b57ff; color: #444; font-size: 15px; }
-	.body { margin: 0; font-size: 15px; white-space: pre-wrap; word-break: break-word; }
+	.body { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+	.body pre { white-space: pre; overflow: auto; }
+	.body img { max-width: 100%; }
+	.formula-block { margin-top: 24px; padding: 16px; border: 1px solid #ddd; break-inside: avoid; }
+	.formula-block h2 { font-size: 18px; }
+	.formula-block svg { display: block; width: 100%; height: auto; }
 	.attachments { margin-top: 26px; padding-top: 10px; border-top: 1px solid #e5e5e5; color: #888; font-size: 12px; }
 	@media print { body { padding: 0; } .note { max-width: none; } }
 </style>

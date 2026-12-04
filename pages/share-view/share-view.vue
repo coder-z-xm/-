@@ -25,13 +25,17 @@
 				<view class="article-rule"></view>
 
 				<view class="article-body">
-					<text v-if="note.summary" class="article-lead">{{ note.summary }}</text>
-					<text v-if="body" class="article-text">{{ body }}</text>
+					<note-markdown :content="note.content || note.summary" />
+				</view>
+
+				<view v-if="note.cards && note.cards.length" class="shared-cards">
+					<text class="shared-card-hint">可以试调参数，调整不会改变原笔记。</text>
+					<formula-card v-for="(card, index) in note.cards" :key="card.id" :model-value="card" @update:model-value="updateCard(index, $event)" />
 				</view>
 
 				<view class="article-end">
 					<text class="article-end-mark">知</text>
-					<text class="article-end-text">内容随二维码传入，未保存到本机</text>
+					<text class="article-end-text">{{ cloudId ? '云端公开笔记 · 未保存到本机' : '内容快照 · 不随原文更新或撤回 · 未保存到本机' }}</text>
 				</view>
 
 				<view class="actions">
@@ -43,8 +47,8 @@
 			<!-- 无效链接 -->
 			<view v-else class="empty">
 				<text class="empty-mark">◌</text>
-				<text class="empty-title">链接不完整或已损坏</text>
-				<text class="empty-desc">请让分享者重新生成二维码，或使用 Markdown / PDF 导出。</text>
+				<text class="empty-title">{{ loading ? '正在读取分享笔记…' : errorTitle }}</text>
+				<text class="empty-desc">{{ errorDescription }}</text>
 				<view class="btn btn-ghost empty-btn" @click="openApp">打开知序</view>
 			</view>
 		</view>
@@ -53,19 +57,55 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { decodeNotePayload, noteShareText } from '../../src/core/qrshare.js'
 import { noteBody, formatExportTime } from '../../src/core/export.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import FormulaCard from '../../components/formula-card/formula-card.vue'
+import NoteMarkdown from '../../components/note-markdown/note-markdown.vue'
+import { cloudGetNote } from '../../src/core/cloud.js'
+import { fromCloudNote } from '../../src/core/cloudModel.js'
 
 const note = ref(null)
+const cloudId = ref('')
+const loading = ref(false)
+const errorTitle = ref('链接不完整或已损坏')
+const errorDescription = ref('请让分享者重新生成二维码，或使用 Markdown / PDF 导出。')
 
 onLoad(options => {
+	cloudId.value = options?.id ? safeDecode(options.id) : ''
+	if (cloudId.value) { loadCloudShare(); return }
 	const decoded = decodeNotePayload(options?.d ? safeDecode(options.d) : '')
 	if (decoded) note.value = decoded
 })
+
+onShow(() => { if (cloudId.value) loadCloudShare() })
+
+async function loadCloudShare() {
+	if (loading.value) return
+	loading.value = true
+	note.value = null
+	try {
+		const remote = fromCloudNote(await cloudGetNote(cloudId.value))
+		// 分享链接始终要求公开，作者自己的会话也不能让私有分享链接看似有效。
+		if (!remote?.published) {
+			errorTitle.value = '分享已取消或笔记已删除'
+			errorDescription.value = '请联系作者确认这篇笔记的公开状态。'
+			return
+		}
+		note.value = remote
+	} catch (error) {
+		const revoked = ['NOT_FOUND', 'FORBIDDEN'].includes(error?.code)
+		errorTitle.value = revoked ? '分享已取消或笔记已删除' : '暂时无法读取分享'
+		errorDescription.value = revoked ? '请联系作者确认这篇笔记的公开状态。' : '请检查网络后重新打开；站点需要连接云服务。'
+	} finally { loading.value = false }
+}
+
+function updateCard(index, card) {
+	if (note.value) note.value = { ...note.value, cards: note.value.cards.map((item, i) => i === index ? card : item) }
+}
 
 const body = computed(() => (note.value ? noteBody(note.value) : ''))
 
@@ -94,6 +134,8 @@ function openApp() {
 </script>
 
 <style scoped>
+.shared-cards { display: grid; gap: 18px; margin: 28px 0; }
+.shared-card-hint { color: var(--muted); font-size: 12px; line-height: 1.8; }
 .shell {
 	max-width: 820px;
 }

@@ -10,8 +10,11 @@ import { deleteNote as deleteNoteFromIdb, getAllNotes, putNote, isFallbackMode }
 import { readDraft, readAllDrafts, clearDraft } from './draft.js'
 import { normalizeTitle, summaryFromContent } from './format.js'
 import { isNoteDeleted, registerSyncHandlers, syncAdapter } from './sync.js'
-import { cloudListMine, cloudListPublic, hasCloudSession } from './cloud.js'
-import { fromCloudNote, shouldAcceptRemote } from './cloudModel.js'
+import { cloudGetNote, cloudListMine, cloudListPublic, hasCloudSession, isCloudAvailable } from './cloud.js'
+import { CLOUD_NOTE_ID_PATTERN, fromCloudNote, shouldAcceptRemote } from './cloudModel.js'
+import { recordNoteVersion } from './noteHistory.js'
+import { recordNoteActivity } from './activity.js'
+import { normalizeFormulaCards } from './formulaCards.js'
 import { ensureUserLoaded, user } from './userStore.js'
 import { canEditNote, canReadNote } from './permissions.js'
 import { forgetNote } from './socialStore.js'
@@ -139,6 +142,7 @@ function normalizeNote(raw) {
 		category: raw.category || '未分类',
 		tags: Array.isArray(raw.tags) ? raw.tags.filter(Boolean) : [],
 		attachments: cloneAttachments(raw.attachments),
+		cards: normalizeFormulaCards(raw.cards),
 		published: Boolean(raw.published ?? raw.shared),
 		author: raw.author || '我',
 		color: raw.color || DEFAULT_COLORS[0],
@@ -253,9 +257,10 @@ async function recoverOne(draft) {
 	const rawTitle = String(draft.title || '').trim()
 	const rawContent = String(draft.content || '').trim()
 	const draftHasAttachments = Array.isArray(draft.attachments) && draft.attachments.length > 0
+	const draftHasCards = normalizeFormulaCards(draft.cards).length > 0
 
 	// 新笔记且没有文字也没有附件：没有恢复价值
-	if (!existing && !rawTitle && !rawContent && !draftHasAttachments) {
+	if (!existing && !rawTitle && !rawContent && !draftHasAttachments && !draftHasCards) {
 		clearDraft(draft.id)
 		return false
 	}
@@ -274,6 +279,7 @@ async function recoverOne(draft) {
 
 	// 没有对应笔记、且草稿声称是别人笔记：不凭空创建
 	if (!existing && draftOwnerId === 'demo-other') return false
+	if (!existing && (!canEditNote({ ownerId: draftOwnerId }) || draftOwnerId === 'local' && user.cloud)) return false
 
 	const draftNewer = Number(draft.updatedAt || 0) > Number(existing?.updatedAt || 0)
 	const sameVersion = Number(draft.baseRevision || 0) >= Number(existing?.revision || 0)
@@ -296,6 +302,7 @@ async function recoverOne(draft) {
 		attachments: cloneAttachments(
 			Array.isArray(draft.attachments) ? draft.attachments : existing?.attachments
 		),
+		cards: normalizeFormulaCards(draft.cards || existing?.cards),
 		published: Boolean(draft.published),
 		author: draft.author || existing?.author || '我',
 		color: draft.color || existing?.color || DEFAULT_COLORS[0],
@@ -318,6 +325,7 @@ function draftMatchesNote(draft, note) {
 		JSON.stringify(draft.tags || []) === JSON.stringify(note.tags || []) &&
 		attachmentSignature(draft.attachments) === attachmentSignature(note.attachments) &&
 		Boolean(draft.published) === Boolean(note.published)
+		&& JSON.stringify(draft.cards || []) === JSON.stringify(note.cards || [])
 	)
 }
 
@@ -353,31 +361,37 @@ export function getNoteById(id) {
  * 调用方可以高频调用；这里用 Promise 链串行化，最终 revision 由 IDB 事务内部决定。
  */
 export function saveNote(snapshot) {
-	const task = writeChain.then(() => commitNote(snapshot))
+	const identity = identityKey()
+	const task = writeChain.then(() => {
+		if (identityKey() !== identity) throw new Error('账号已切换，草稿已保留，请重新打开笔记')
+		return commitNote(snapshot, identity)
+	})
 	writeChain = task.catch(() => {})
 	return task
 }
 
-async function commitNote(snapshot) {
+async function commitNote(snapshot, identity) {
 	const rawTitle = String(snapshot.title || '').trim()
 	const rawContent = String(snapshot.content || '').trim()
 	const hasAttachments =
 		Array.isArray(snapshot.attachments) && snapshot.attachments.length > 0
 
 	// 没有文字也没有附件才不入库，避免列表里出现空条目
-	if (!rawTitle && !rawContent && !hasAttachments) return null
+	if (!rawTitle && !rawContent && !hasAttachments && !normalizeFormulaCards(snapshot.cards).length) return null
 
 	// 数据层兜底：即使有页面绕过按钮直接调用 saveNote，也不能改别人的笔记
 	const existing = snapshot.id ? notes.find(note => note.id === snapshot.id) : null
 	if (existing && !canEditNote(existing)) {
 		throw new Error('没有编辑权限')
 	}
+	if (existing) await recordNoteVersion(existing)
+	if (identityKey() !== identity) throw new Error('账号已切换，草稿已保留，请重新打开笔记')
 
 	const payload = {
 		...snapshot,
 		id: snapshot.id || createNoteId(),
 		// 已有笔记的归属和作者不可通过编辑器改写
-		ownerId: existing ? existing.ownerId : snapshot.ownerId || 'local',
+		ownerId: existing ? existing.ownerId : user.cloud && user.id ? user.id : 'local',
 		title: normalizeTitle(snapshot.title),
 		content: String(snapshot.content ?? ''),
 		summary: summaryFromContent(snapshot.content || snapshot.summary || ''),
@@ -385,17 +399,19 @@ async function commitNote(snapshot) {
 		// 调用方可能直接传响应式 note，tags 还是 Proxy；转成普通字符串数组再进 IDB
 		tags: Array.isArray(snapshot.tags) ? snapshot.tags.map(tag => String(tag)) : [],
 		attachments: cloneAttachments(snapshot.attachments),
+		cards: normalizeFormulaCards(snapshot.cards || existing?.cards),
 		published: Boolean(snapshot.published),
 		author: existing?.author || snapshot.author || '我',
 		color: snapshot.color || DEFAULT_COLORS[0],
 		createdAt: existing?.createdAt || snapshot.createdAt || Date.now(),
 		// 云端版本必须沿用，否则每次保存都会退化成「新建」，触发 ID 冲突
 		cloudVersion: existing?.cloudVersion || Number(snapshot.cloudVersion) || 0,
-		synced: existing ? Boolean(existing.synced) : false
+		synced: false
 	}
 
 	const saved = await putNote(payload)
 	upsertMemory(saved)
+	recordNoteActivity(saved, user)
 
 	// 只有草稿和刚提交的内容完全一致时才清；否则可能是提交期间又写入了更新的草稿。
 	const draft = readDraft()
@@ -455,6 +471,7 @@ async function fetchAllPages(fetcher, pageSize, maxPages) {
 async function runCloudSync() {
 	storeState.syncing = true
 	storeState.syncError = ''
+	const identity = identityKey()
 
 	try {
 		const [mine, shared] = await Promise.all([
@@ -463,11 +480,19 @@ async function runCloudSync() {
 		])
 
 		// 拉取期间退出 / 换账号：不要把上一账号的内容合并回本机页面
-		if (!hasCloudSession() || !user.cloud) {
+		if (!hasCloudSession() || !user.cloud || identityKey() !== identity) {
 			return { ok: false, reason: 'session-changed' }
 		}
 
 		await mergeCloudNotes([...mine, ...shared])
+		if (identityKey() !== identity) return { ok: false, reason: 'session-changed' }
+		// 列表可能分页截断，不能凭“本页没有”判定删除；对缺失缓存逐条确认。
+		const received = new Set([...mine, ...shared].map(note => note.id))
+		const missing = notes.filter(note => Number(note.cloudVersion) > 0 && canReadNote(note) && !received.has(note.id))
+		for (let offset = 0; offset < missing.length; offset += 4) {
+			if (identityKey() !== identity) return { ok: false, reason: 'session-changed' }
+			await Promise.all(missing.slice(offset, offset + 4).map(note => refreshNoteFromCloud(note.id).catch(() => {})))
+		}
 		await queueUnsyncedNotes()
 		await syncAdapter.flush()
 
@@ -503,6 +528,7 @@ async function mergeCloudNotes(list) {
 		}
 
 		if (shouldAcceptRemote(local, remote)) {
+			if (!local.synced && canEditNote(local)) await recordNoteVersion(local, 'conflict')
 			await persistCloudNote(remote, local)
 			continue
 		}
@@ -520,6 +546,7 @@ async function persistCloudNote(remote, local) {
 		id: remote.id,
 		// 附件与配色只在本机有意义，远端覆盖正文时保留
 		attachments: local?.attachments || [],
+		cards: remote.cards === undefined ? local?.cards || [] : remote.cards,
 		color: local?.color || DEFAULT_COLORS[0],
 		createdAt: local?.createdAt || remote.createdAt
 	})
@@ -533,7 +560,7 @@ async function persistCloudNote(remote, local) {
 /** 登录后把本机笔记（ownerId === 'local'）补传到云端；已同步的不重复入队 */
 async function queueUnsyncedNotes() {
 	const candidates = notes.filter(
-		note => canEditNote(note) && note.ownerId !== 'demo-other' && !note.cloudVersion
+		note => canEditNote(note) && note.ownerId !== 'demo-other' && (!note.cloudVersion || !note.synced)
 	)
 
 	for (const note of candidates) {
@@ -574,10 +601,69 @@ async function applyCloudNoteToLocal(remoteDoc, localId) {
 	if (!remote) return
 
 	const targetId = remote.id || localId
+	if (isNoteDeleted(targetId)) return
 	const existing = getNoteById(targetId) || (localId ? getNoteById(localId) : null)
 	if (!existing && !remote.title && !remote.content) return
 
 	await persistCloudNote({ ...remote, id: targetId }, existing)
+}
+
+function identityKey() {
+	return user.cloud && user.id ? `cloud:${user.id}` : `local:${user.id || ''}`
+}
+
+/** 云端明确删掉的本地修改另存为私有副本，避免把原 ID 重新发布。 */
+async function handleRemoteMissing(note) {
+	const current = getNoteById(note?.id)
+	if (!current) return null
+	let recovered = null
+	if (canEditNote(current) && !current.synced) {
+		await recordNoteVersion(current, 'remote-deleted')
+		recovered = await putNote({
+			...JSON.parse(JSON.stringify(current)), id: createNoteId(),
+			title: `${current.title}（恢复副本）`, published: false,
+			ownerId: user.cloud && user.id ? user.id : 'local',
+			cloudVersion: 0, synced: false, updatedAt: Date.now()
+		})
+		upsertMemory(recovered)
+	}
+	await deleteNoteFromIdb(current.id)
+	const index = notes.findIndex(item => item.id === current.id)
+	if (index >= 0) notes.splice(index, 1)
+	syncAdapter.discard(current.id)
+	clearDraft(current.id)
+	if (recovered) {
+		syncAdapter.push(recovered).catch(() => {})
+		showToast('原笔记已在云端删除，本机修改已另存为私有副本')
+	}
+	return recovered
+}
+
+const refreshRequests = new Map()
+/** 有缓存时也校验服务端状态；断网保留缓存，明确撤回/删除才失效。 */
+export function refreshNoteFromCloud(id) {
+	if (!id || !CLOUD_NOTE_ID_PATTERN.test(String(id)) || !isCloudAvailable()) return Promise.resolve(null)
+	const key = `${identityKey()}:${id}`
+	if (refreshRequests.has(key)) return refreshRequests.get(key)
+	const identity = identityKey()
+	const task = (async () => {
+		try {
+			const raw = await cloudGetNote(id)
+			if (identityKey() !== identity) return null
+			const remote = fromCloudNote(raw)
+			const local = getNoteById(id)
+			if (!remote) return null
+			if (!local || local.synced || !canEditNote(local)) return await persistCloudNote(remote, local)
+			return local
+		} catch (error) {
+			if (identityKey() === identity && (error?.code === 'NOT_FOUND' || error?.code === 'FORBIDDEN')) {
+				await handleRemoteMissing(getNoteById(id))
+			}
+			throw error
+		}
+	})().finally(() => refreshRequests.delete(key))
+	refreshRequests.set(key, task)
+	return task
 }
 
 /**
@@ -611,6 +697,7 @@ registerSyncHandlers({
 	getNote: getNoteById,
 	applyCloudNote: applyCloudNoteToLocal,
 	applyCloudMeta: applyCloudMetaToLocal,
+	remoteMissing: handleRemoteMissing,
 	notify: showToast
 })
 

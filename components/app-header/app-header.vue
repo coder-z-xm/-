@@ -51,7 +51,7 @@ const effectHint = computed(() => {
 	return `鼠标特效：${effectLabel.value}。点击切换为${POINTER_EFFECT_LABELS[next]}${note ? '。' + note : ''}`
 })
 
-defineProps({
+const props = defineProps({
 	active: {
 		type: String,
 		default: ''
@@ -63,6 +63,11 @@ defineProps({
 	back: {
 		type: Boolean,
 		default: false
+	},
+	// 页面可接管返回：返回 true 表示已处理，不再执行默认回退
+	backHook: {
+		type: Function,
+		default: null
 	},
 	// 编辑器用：右上角显示「保存中… / 已保存 3 秒前」
 	status: {
@@ -90,6 +95,7 @@ function go(url) {
 }
 
 function goBack() {
+	if (typeof props.backHook === 'function' && props.backHook() === true) return
 	const pages = getCurrentPages()
 
 	if (pages.length > 1) {

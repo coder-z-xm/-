@@ -1,0 +1,16 @@
+[
+	{
+		"IndexName": "idx_social_owner_id",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [ { "Name": "owner_id", "Direction": "1", "Type": "varchar" }, { "Name": "_id", "Direction": "1" } ],
+			"MgoIsUnique": false, "MgoIsSparse": false
+		}
+	},
+	{
+		"IndexName": "idx_social_like_count",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [ { "Name": "kind", "Direction": "1", "Type": "varchar" }, { "Name": "target_id", "Direction": "1", "Type": "varchar" }, { "Name": "active", "Direction": "1", "Type": "bool" } ],
+			"MgoIsUnique": false, "MgoIsSparse": false
+		}
+	}
+]

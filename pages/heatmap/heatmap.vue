@@ -71,7 +71,7 @@
 				</view>
 
 				<view class="calendar-foot">
-					<text class="calendar-hint">过去 53 周 · 悬停方格查看当天记录</text>
+				<text class="calendar-hint">过去 53 周 · 每天每篇笔记计一次，仅统计我的笔记</text>
 
 					<view class="calendar-legend">
 						<text class="calendar-legend-text">少</text>
@@ -96,15 +96,15 @@
 				<view class="heatmap-toolbar">
 					<view class="heatmap-legend">
 						<text class="legend-dot"></text>
-						<text class="legend-text">笔记关联度</text>
+						<text class="legend-text">{{ ownNotes.length }} 篇笔记 · {{ graph.totalTopics }} 个知识点</text>
 					</view>
 
-					<view class="heatmap-zoom" @click="openZoom">
+					<view v-if="nodes.length" class="heatmap-zoom" @click="openZoom">
 						<text>＋</text>
 					</view>
 				</view>
 
-				<view class="heatmap-stage">
+				<view v-if="nodes.length" class="heatmap-stage" :style="stageStyle">
 					<view class="heatmap-map">
 						<view
 							v-for="(node, index) in nodes"
@@ -127,21 +127,41 @@
 					</view>
 				</view>
 
-				<view class="heatmap-footer">
+				<view v-else class="heatmap-empty">
+					<text class="empty-title">从一篇自己的笔记开始</text>
+					<text class="empty-desc">给笔记添加标签或分类，知识点会在这里自动聚合。标题和正文也会匹配常见知识词。</text>
+					<text class="empty-action" @click="createNote">写一篇笔记 →</text>
+				</view>
+
+				<view v-if="selectedNode" class="heatmap-footer">
 					<text class="heatmap-selected">{{ selectedNode.label }}</text>
 					<text class="heatmap-meta">
-						{{
-							selectedNode.count > 0
-								? `${selectedNode.count} 条关联笔记 · 权重 ${selectedNode.weight.toFixed(2)}`
-								: `示例知识点 · 权重 ${selectedNode.weight.toFixed(2)}`
-						}}
+						{{ selectedNode.count }} 条关联笔记 · 热度 {{ selectedNode.heat.toFixed(1) }}
 					</text>
 				</view>
 			</view>
 
 			<text class="heatmap-note">
-				气泡底部绿色水位表示关联强度；拖动气泡可重新排布，周围气泡会自动避让。日历按笔记创建 / 最后编辑时间统计，热度仍为视觉原型。
+				大小按关联笔记数计算，绿色水位还考虑最近编辑时间。气泡展示热度前 {{ nodes.length }} 个知识点；标签、分类及常见知识词自动聚合，可拖动调整位置。
 			</text>
+			<text class="heatmap-note activity-note">
+				活动历史保存在当前设备，按账号隔离。新编辑会逐日保留；旧笔记仅能补算创建和最后编辑日期。
+				{{ activitySnapshot.persistent ? '' : '当前无法持久保存活动历史，记录暂留于本次会话。' }}
+			</text>
+
+			<view v-if="selectedNode" class="related-card">
+				<view class="related-head">
+					<text class="related-title">{{ selectedNode.label }} · 关联笔记</text>
+					<text class="related-count">{{ relatedNotes.length }} 篇</text>
+				</view>
+				<view v-for="note in relatedNotes" :key="note.id" class="related-note" @click="openNote(note.id)">
+					<view class="related-copy">
+						<text class="related-note-title">{{ note.title || '未命名笔记' }}</text>
+						<text class="related-summary">{{ note.summary || note.category || '查看笔记' }}</text>
+					</view>
+					<text class="related-arrow">↗</text>
+				</view>
+			</view>
 		</view>
 
 		<!-- 放大弹层：对齐力扣「全部知识点」弹窗（背景模糊 + 淡入 + 95% 缩放） -->
@@ -149,7 +169,7 @@
 			<view class="zoom-backdrop" @click="closeZoom"></view>
 			<view class="zoom-dialog" role="dialog" aria-modal="true" @click.stop>
 				<view class="zoom-head">
-					<text class="zoom-title">全部知识点</text>
+					<text class="zoom-title">知识点 · {{ nodes.length }} / {{ graph.totalTopics }}</text>
 					<view class="zoom-close" aria-label="关闭" @click="closeZoom">×</view>
 				</view>
 
@@ -174,6 +194,10 @@
 							<text class="heat-label">{{ node.label }}</text>
 						</view>
 					</view>
+				</view>
+				<view v-if="selectedNode" class="zoom-selection" @click="showRelatedNotes">
+					<text>{{ selectedNode.label }} · {{ selectedNode.count }} 篇笔记</text>
+					<text>查看关联 →</text>
 				</view>
 			</view>
 		</view>
@@ -204,9 +228,12 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
-import { ensureNotesLoaded, visibleNotes as notes } from '../../src/core/notesStore.js'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onHide, onShow } from '@dcloudio/uni-app'
+import { ensureNotesLoaded, openNewNote, visibleNotes as notes } from '../../src/core/notesStore.js'
+import { ensureUserLoaded, user } from '../../src/core/userStore.js'
+import { buildKnowledgeGraph, knowledgePositions, selectOwnNotes } from '../../src/core/knowledge.js'
+import { getActivitySnapshot, subscribeActivity } from '../../src/core/activity.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
@@ -226,44 +253,28 @@ function dayKey(value) {
 	return `${date.getFullYear()}-${month}-${day}`
 }
 
-// 位置是百分比，圆圈大小由权重决定；参考力扣的知识气泡布局
-const baseNodes = [
-	{ id: 'algebra', label: '代数', x: 18, y: 20, weight: 0.82 },
-	{ id: 'geometry', label: '几何', x: 38, y: 16, weight: 1.02 },
-	{ id: 'function', label: '函数', x: 61, y: 15, weight: 1.2 },
-	{ id: 'trig', label: '三角函数', x: 82, y: 26, weight: 0.96 },
-	{ id: 'sequence', label: '数列', x: 31, y: 33, weight: 0.82 },
-	{ id: 'vector', label: '向量', x: 51, y: 31, weight: 0.92 },
-	{ id: 'probability', label: '概率', x: 69, y: 35, weight: 0.76 },
-	{ id: 'derivative', label: '导数', x: 15, y: 45, weight: 1.05 },
-	{ id: 'integral', label: '积分', x: 37, y: 49, weight: 0.95 },
-	{ id: 'equation', label: '方程', x: 57, y: 47, weight: 0.72 },
-	{ id: 'inequality', label: '不等式', x: 76, y: 49, weight: 0.82 },
-	{ id: 'complex', label: '复数', x: 11, y: 68, weight: 0.62 },
-	{ id: 'solid', label: '立体几何', x: 29, y: 69, weight: 1.0 },
-	{ id: 'analytic', label: '解析几何', x: 48, y: 65, weight: 0.86 },
-	{ id: 'statistics', label: '统计', x: 67, y: 63, weight: 0.72 },
-	{ id: 'calculus', label: '微积分', x: 86, y: 65, weight: 0.9 },
-	{ id: 'matrix', label: '矩阵', x: 89, y: 43, weight: 0.66 },
-	{ id: 'linear', label: '线性代数', x: 84, y: 81, weight: 0.76 },
-	{ id: 'number', label: '数论', x: 67, y: 83, weight: 0.56 },
-	{ id: 'combinatorics', label: '组合', x: 47, y: 83, weight: 0.62 },
-	{ id: 'set', label: '集合', x: 24, y: 85, weight: 0.58 },
-	{ id: 'logic', label: '逻辑', x: 59, y: 77, weight: 0.62 },
-	{ id: 'conic', label: '圆锥曲线', x: 78, y: 91, weight: 0.62 },
-	{ id: 'quadratic', label: '二次函数', x: 11, y: 88, weight: 0.68 }
-]
-
-const selected = ref('function')
+const ownNotes = computed(() => selectOwnNotes(notes, user))
+const graph = computed(() => buildKnowledgeGraph(ownNotes.value))
+const nodes = computed(() => graph.value.nodes)
+const selected = ref('')
+const selectedNode = computed(() => nodes.value.find(node => node.id === selected.value) || null)
+const relatedNotes = computed(() => {
+	const ids = new Set(selectedNode.value?.noteIds || [])
+	return ownNotes.value.filter(note => ids.has(String(note.id)))
+		.slice().sort((a, b) => Number(b.updatedAt) - Number(a.updatedAt))
+})
+const stageStyle = computed(() => nodes.value.length > 24 ? { height: 'clamp(560px, 76vh, 820px)' } : {})
 const calendarScroll = ref(null)
+const layout = ref({})
+const activityRevision = ref(0)
+const activitySnapshot = computed(() => {
+	activityRevision.value
+	return getActivitySnapshot(ownNotes.value, user)
+})
+const stopActivitySubscription = subscribeActivity(() => { activityRevision.value += 1 })
+let clusterTimer = null
+let activePage = false
 
-// 气泡位置（百分比）。拖动后写回这里，主面板与放大弹层共用同一套布局。
-const layout = ref(
-	baseNodes.reduce((map, node) => {
-		map[node.id] = { x: node.x, y: node.y }
-		return map
-	}, {})
-)
 const dragId = ref('')
 
 const tip = ref(null)
@@ -308,7 +319,24 @@ let zoomTimer = null
 let previousHtmlOverflow = ''
 let previousBodyOverflow = ''
 
+watch(nodes, next => {
+	stopPhysics()
+	const defaults = knowledgePositions(next)
+	layout.value = Object.fromEntries(next.map(node => [node.id, layout.value[node.id] || defaults[node.id]]))
+	if (!next.some(node => node.id === selected.value)) selected.value = next[0]?.id || ''
+	if (!next.length && zoomOpen.value) {
+		clearTimeout(zoomTimer)
+		zoomOpen.value = false
+		zoomClosing.value = false
+		restorePageScroll()
+	}
+	hideTip()
+	clearTimeout(clusterTimer)
+	if (activePage) nextTick(() => { clusterTimer = setTimeout(startCluster, 100) })
+}, { immediate: true })
+
 onMounted(() => {
+	activePage = true
 	// 窄屏上日历横向滚动：默认停在最右侧，先看到最近的时间
 	nextTick(() => {
 		const element = calendarScroll.value
@@ -319,7 +347,8 @@ onMounted(() => {
 		}
 
 		// 首次进入让气泡在中心引力下自然聚成一团
-		setTimeout(startCluster, 160)
+		clearTimeout(clusterTimer)
+		clusterTimer = setTimeout(startCluster, 160)
 	})
 
 	// #ifdef H5
@@ -331,11 +360,16 @@ onMounted(() => {
 		window.addEventListener('pointermove', handlePointerMove, { passive: true })
 		window.addEventListener('pointerup', handlePointerUp)
 		window.addEventListener('pointercancel', handlePointerUp)
+		window.addEventListener('blur', stopPhysics)
+		window.addEventListener('storage', refreshActivity)
 	}
 	// #endif
 })
 
 onBeforeUnmount(() => {
+	activePage = false
+	stopActivitySubscription()
+	clearTimeout(clusterTimer)
 	clearTimeout(tipOpenTimer)
 	clearTimeout(tipHideTimer)
 	clearTimeout(zoomTimer)
@@ -349,6 +383,8 @@ onBeforeUnmount(() => {
 		window.removeEventListener('pointermove', handlePointerMove)
 		window.removeEventListener('pointerup', handlePointerUp)
 		window.removeEventListener('pointercancel', handlePointerUp)
+		window.removeEventListener('blur', stopPhysics)
+		window.removeEventListener('storage', refreshActivity)
 	}
 	// #endif
 
@@ -359,30 +395,41 @@ onBeforeUnmount(() => {
 })
 
 onShow(() => {
+	activePage = true
+	ensureUserLoaded()
 	ensureNotesLoaded()
+	refreshActivity()
+	clearTimeout(clusterTimer)
+	nextTick(() => { clusterTimer = setTimeout(startCluster, 160) })
 })
 
-// 某一天有「创建」或「编辑」过笔记，就算一次记录；同一天只算一次
-const activityByDay = computed(() => {
-	const counts = Object.create(null)
-
-	notes.forEach(note => {
-		const days = new Set()
-		const createdAt = Number(note.createdAt)
-		const updatedAt = Number(note.updatedAt)
-
-		if (createdAt) days.add(dayKey(createdAt))
-		if (updatedAt) days.add(dayKey(updatedAt))
-
-		days.forEach(key => {
-			counts[key] = (counts[key] || 0) + 1
-		})
-	})
-
-	return counts
+onHide(() => {
+	activePage = false
+	clearTimeout(clusterTimer)
+	stopPhysics()
+	hideTip()
+	if (zoomOpen.value) {
+		clearTimeout(zoomTimer)
+		zoomOpen.value = false
+		zoomClosing.value = false
+		restorePageScroll()
+	}
 })
 
-// 0 = 无记录，1 = 1 条，2 = 2 条，3 = 3–4 条，4 = 5 条以上
+function refreshActivity() { activityRevision.value += 1 }
+function createNote() { openNewNote() }
+function openNote(id) { uni.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) }) }
+function showRelatedNotes() {
+	closeZoom()
+	setTimeout(() => {
+		if (activePage && typeof document !== 'undefined') {
+			document.querySelector('.related-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+		}
+	}, 170)
+}
+
+const activityByDay = computed(() => activitySnapshot.value.counts)
+
 function levelFor(count) {
 	if (count <= 0) return 0
 	if (count === 1) return 1
@@ -584,7 +631,7 @@ function showNodeTip(node, scope) {
 		x: rect.left + rect.width / 2,
 		top: rect.top - 10,
 		bottom: rect.bottom + 8,
-		lines: [node.label, node.count > 0 ? `${node.count} 条关联笔记` : '示例知识点'],
+		lines: [node.label, `${node.count} 条关联笔记 · 热度 ${node.heat.toFixed(1)}`],
 		arrow: true,
 		kind: 'node',
 		key: node.id
@@ -614,6 +661,8 @@ function restorePageScroll() {
 }
 
 function openZoom() {
+	if (!nodes.value.length || zoomOpen.value) return
+	clearTimeout(clusterTimer)
 	clearTimeout(zoomTimer)
 	stopPhysics()
 	hideTip()
@@ -633,11 +682,13 @@ function closeZoom() {
 		zoomOpen.value = false
 		zoomClosing.value = false
 		restorePageScroll()
+		if (activePage) clusterTimer = setTimeout(startCluster, 100)
 	}, 150)
 }
 
 function handleKeydown(event) {
 	if (event.key !== 'Escape') return
+	if (dragState.active) stopPhysics()
 
 	if (zoomOpen.value) closeZoom()
 	else hideTip()
@@ -673,6 +724,7 @@ function createBubbleBodies(info) {
 }
 
 function handlePointerDown(event) {
+	if (!activePage || event.isPrimary === false) return
 	if (event.button !== undefined && event.button !== 0) return
 
 	const target = event.target
@@ -772,6 +824,10 @@ function handlePointerMove(event) {
 function handlePointerUp(event) {
 	if (!dragState.active) return
 	if (event.pointerId !== undefined && event.pointerId !== dragState.pointerId) return
+	if (event.type === 'pointercancel') {
+		stopPhysics()
+		return
+	}
 
 	const moved = dragState.moved
 
@@ -971,7 +1027,8 @@ function stopPhysics() {
 
 /** 首屏 / 返回时让散点气泡在中心引力下自然聚成一团 */
 function startCluster() {
-	if (typeof document === 'undefined') return
+	if (!activePage || zoomOpen.value || typeof document === 'undefined') return
+	if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
 
 	const stage = document.querySelector('.heatmap-stage')
 	if (!stage) return
@@ -993,48 +1050,6 @@ function startCluster() {
 	if (!physicsFrame) physicsFrame = requestAnimationFrame(stepPhysics)
 }
 
-// 笔记里出现过的标签 / 分类 / 知识点，会轻微增加对应圈的权重
-const topicCounts = computed(() => {
-	const counts = Object.create(null)
-
-	notes.forEach(note => {
-		// 同一篇笔记即使分类、标签、正文都命中同一个知识点，也只算 1 条
-		const matched = new Set()
-		const keys = [note.category, ...(note.tags || [])].filter(Boolean)
-
-		keys.forEach(key => matched.add(key))
-
-		const text = `${note.title || ''} ${note.content || ''}`
-
-		baseNodes.forEach(node => {
-			if (text.includes(node.label)) matched.add(node.label)
-		})
-
-		matched.forEach(key => {
-			counts[key] = (counts[key] || 0) + 1
-		})
-	})
-
-	return counts
-})
-
-const nodes = computed(() =>
-	baseNodes.map(node => {
-		const count = topicCounts.value[node.label] || 0
-		const weight = Math.min(1.35, node.weight + count * 0.08)
-
-		return {
-			...node,
-			count,
-			weight
-		}
-	})
-)
-
-const selectedNode = computed(
-	() => nodes.value.find(node => node.id === selected.value) || nodes.value[0]
-)
-
 function selectNode(node) {
 	selected.value = node.id
 }
@@ -1053,7 +1068,7 @@ function nodeStyle(node, index) {
 	const position = layout.value[node.id] || node
 
 	// 力扣式「水位」：权重越高，底部绿色水面越高（约 8%–42%），选中态由 CSS 全绿覆盖
-	const normalized = Math.min(1, Math.max(0, (node.weight - 0.5) / 0.85))
+	const normalized = Math.min(1, Math.max(0, node.heatRatio))
 	const fill = Math.round(8 + normalized * 34)
 
 	return {
@@ -1066,6 +1081,7 @@ function nodeStyle(node, index) {
 					? 99
 					: index + 1,
 		'--w': node.weight,
+		'--density': Math.min(1, Math.sqrt(24 / Math.max(1, nodes.value.length))),
 		'--waterline': `${100 - fill}%`
 	}
 }
@@ -1486,7 +1502,7 @@ function nodeStyle(node, index) {
 }
 
 .zoom-map .heat-node {
-	--size: calc(clamp(48px, 7.2vw, 126px) * var(--w));
+	--size: calc(clamp(48px, 7.2vw, 126px) * var(--w) * var(--density, 1));
 }
 
 .zoom-map .heat-label {
@@ -1633,7 +1649,7 @@ function nodeStyle(node, index) {
 }
 
 .heat-node {
-	--size: calc(clamp(34px, 7vw, 112px) * var(--w));
+	--size: calc(clamp(42px, 7vw, 112px) * var(--w) * var(--density, 1));
 	position: absolute;
 	display: flex;
 	align-items: center;
@@ -1683,6 +1699,10 @@ function nodeStyle(node, index) {
 	line-height: 1.25;
 	text-align: center;
 	white-space: nowrap;
+	max-width: 100%;
+	box-sizing: border-box;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	pointer-events: none;
 }
 
@@ -1732,6 +1752,117 @@ function nodeStyle(node, index) {
 	text-align: center;
 }
 
+.activity-note {
+	margin-top: 5px;
+}
+
+.heatmap-empty {
+	display: flex;
+	min-height: 240px;
+	padding: 32px 24px;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	text-align: center;
+}
+
+.empty-title {
+	color: #d8d8dc;
+	font-size: 18px;
+}
+
+.empty-desc {
+	max-width: 360px;
+	color: #a3a3a3;
+	font-size: 12px;
+	line-height: 1.8;
+}
+
+.empty-action {
+	margin-top: 8px;
+	padding: 10px 16px;
+	border-radius: 8px;
+	background: rgba(127, 225, 139, 0.12);
+	color: #7fe18b;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.related-card {
+	margin-top: 24px;
+	padding: 20px 24px 8px;
+	border: 1px solid var(--line);
+	border-radius: 18px;
+	background: var(--card);
+	scroll-margin-top: 100px;
+}
+
+.related-head,
+.related-note,
+.zoom-selection {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+}
+
+.related-head {
+	padding-bottom: 12px;
+}
+
+.related-title {
+	color: var(--ink);
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.related-count,
+.related-summary {
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.related-note {
+	padding: 15px 0;
+	border-top: 1px solid var(--line);
+	cursor: pointer;
+}
+
+.related-copy {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.related-note-title,
+.related-summary {
+	display: block;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	overflow: hidden;
+}
+
+.related-note-title {
+	color: var(--ink);
+	font-size: 13px;
+}
+
+.related-arrow {
+	color: var(--muted);
+	font-size: 16px;
+}
+
+.zoom-selection {
+	flex: none;
+	padding: 14px 20px;
+	border-top: 1px solid rgba(255, 255, 255, 0.08);
+	color: #7fe18b;
+	font-size: 12px;
+	cursor: pointer;
+}
+
 @media (hover: hover) {
 	.heatmap-zoom:hover {
 		background: rgba(255, 255, 255, 0.08);
@@ -1778,7 +1909,7 @@ function nodeStyle(node, index) {
 	}
 
 	.heat-node {
-		--size: calc(clamp(30px, 11vw, 82px) * var(--w));
+		--size: calc(clamp(38px, 11vw, 82px) * var(--w) * var(--density, 1));
 	}
 
 	.heat-label {

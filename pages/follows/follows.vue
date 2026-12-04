@@ -8,16 +8,20 @@
 				<text class="page-title">关注列表</text>
 				<text class="page-desc">在共享广场关注作者后，会在这里看到他们的公开笔记。</text>
 			</view>
+			<view class="social-sync">
+				<text>{{ socialSyncState.message }}</text>
+				<button size="mini" :disabled="socialSyncState.syncing" @click="refreshSocial">{{ socialSyncState.syncing ? '同步中' : '刷新社交状态' }}</button>
+			</view>
 
 			<view v-if="followed.length" class="follow-list">
-				<view v-for="item in followed" :key="item.name" class="follow-item">
+				<view v-for="item in followed" :key="item.key" class="follow-item">
 					<view class="follow-head">
 						<view class="follow-avatar">{{ item.name.slice(0, 1) }}</view>
 						<view class="follow-copy">
 							<text class="follow-name">{{ item.name }}</text>
 							<text class="follow-meta">{{ item.notes.length }} 篇公开笔记</text>
 						</view>
-						<text class="follow-action" @click="unfollow(item.name)">取消关注</text>
+						<text class="follow-action" @click="unfollow(item)">取消关注</text>
 					</view>
 
 					<view v-if="item.notes.length" class="follow-notes">
@@ -48,7 +52,9 @@ import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, visibleNotes as notes } from '../../src/core/notesStore.js'
 import {
 	ensureSocialLoaded,
-	social,
+	socialSyncState,
+	syncSocialFromCloud,
+	followedAuthors,
 	toggleFollow
 } from '../../src/core/socialStore.js'
 import { isDark } from '../../src/theme.js'
@@ -56,25 +62,20 @@ import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 onShow(() => {
-	ensureNotesLoaded()
 	ensureSocialLoaded()
+	ensureNotesLoaded().then(refreshSocial)
 })
 
-const followed = computed(() =>
-	Object.keys(social.follows)
-		.filter(name => social.follows[name])
-		.map(name => ({
-			name,
-			notes: notes.filter(note => note.published && note.author === name)
-		}))
-)
+function refreshSocial() { return syncSocialFromCloud(notes.map(note => note.id)) }
+
+const followed = computed(() => followedAuthors(notes))
 
 function pad(value) {
 	return value < 10 ? '0' + value : String(value)
 }
 
-function unfollow(name) {
-	toggleFollow(name)
+function unfollow(author) {
+	toggleFollow(author)
 	uni.showToast({ title: '已取消关注', icon: 'none' })
 }
 
@@ -88,6 +89,9 @@ function goShare() {
 </script>
 
 <style scoped>
+.social-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; color: var(--muted); font-size: 11px; }
+.social-sync button { margin: 0; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+
 .page-head {
 	padding: 48px 0 28px;
 }

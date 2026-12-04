@@ -1,0 +1,75 @@
+{
+	"bsonType": "object",
+	"required": ["note_id", "owner_id", "author_id", "author_name", "content", "parent_id", "created_at"],
+	"permission": {
+		"read": false,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "服务端生成：c_ + 时间戳 + 随机后缀"
+		},
+		"note_id": {
+			"bsonType": "string",
+			"label": "所属笔记 ID",
+			"maxLength": 64
+		},
+		"owner_id": {
+			"bsonType": "string",
+			"label": "笔记作者 UID",
+			"maxLength": 64
+		},
+		"author_id": {
+			"bsonType": "string",
+			"label": "评论作者 UID",
+			"maxLength": 64
+		},
+		"author_name": {
+			"bsonType": "string",
+			"label": "评论作者昵称快照",
+			"maxLength": 20,
+			"defaultValue": "知序用户"
+		},
+		"content": {
+			"bsonType": "string",
+			"label": "评论文本",
+			"maxLength": 2000
+		},
+		"parent_id": {
+			"bsonType": "string",
+			"label": "父评论 ID；空字符串表示顶层评论",
+			"maxLength": 64,
+			"defaultValue": ""
+		},
+		"anchor": {
+			"bsonType": "object",
+			"label": "正文锚点",
+			"description": "短引用 {type:'quote',quote} 或范围 {type:'range',start,end,quote}，quote 最多 300 字",
+			"properties": {
+				"type": {
+					"bsonType": "string",
+					"enum": ["quote", "range"]
+				},
+				"quote": {
+					"bsonType": "string",
+					"maxLength": 300
+				},
+				"start": {
+					"bsonType": "int"
+				},
+				"end": {
+					"bsonType": "int"
+				}
+			}
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"label": "发表时间",
+			"defaultValue": {
+				"$env": "now"
+			}
+		}
+	}
+}

@@ -52,6 +52,7 @@ const handlers = {
 	getNote: null,
 	applyCloudNote: null,
 	applyCloudMeta: null,
+	remoteMissing: null,
 	notify: null
 }
 
@@ -59,6 +60,7 @@ export function registerSyncHandlers(next = {}) {
 	if (typeof next.getNote === 'function') handlers.getNote = next.getNote
 	if (typeof next.applyCloudNote === 'function') handlers.applyCloudNote = next.applyCloudNote
 	if (typeof next.applyCloudMeta === 'function') handlers.applyCloudMeta = next.applyCloudMeta
+	if (typeof next.remoteMissing === 'function') handlers.remoteMissing = next.remoteMissing
 	if (typeof next.notify === 'function') handlers.notify = next.notify
 }
 
@@ -72,6 +74,9 @@ export const syncAdapter = {
 		}
 
 		if (note.ownerId === 'demo-other') {
+			return { ok: false, skipped: true, reason: 'read-only-note' }
+		}
+		if (note.ownerId !== 'local' && note.ownerId !== user.id) {
 			return { ok: false, skipped: true, reason: 'read-only-note' }
 		}
 
@@ -487,17 +492,9 @@ async function handlePushError(error, item, local) {
 	}
 
 	if (code === 'NOT_FOUND') {
-		// 云端被删除 / 没创建成功：改成按新建处理
-		const index = queue.findIndex(entry => entry.id === item.id)
-		if (index >= 0) {
-			queue[index] = {
-				...queue[index],
-				baseVersion: 0,
-				payload: toCloudPayload(local)
-			}
-			persistQueue()
-			scheduleFlush(200)
-		}
+		// 禁止用旧 ID 重建另一台设备已删除的笔记；本机修改另存私有副本。
+		removeIfSame(item)
+		if (handlers.remoteMissing) await handlers.remoteMissing(local)
 		return 'continue'
 	}
 

@@ -31,6 +31,320 @@
 
 ---
 
+## 2026-12-04 21:01 ｜ 多模型停止快照补录 20261204：逐模型AI使用六要素
+
+> 时间与文件明细见 `gpt协作.md`；本段补录历史活动，不把暂停后的118公式/3D修改归入本轮。
+
+### 根代理：并行调度与笔记主线集成
+
+- **任务**：根代理：并行调度与笔记主线集成。
+- **用的工具**：Codex、PowerShell/Python、apply_patch、Node测试、HBuilderX compiler-sfc。
+- **提示要点**：用户授权auto并行、DeepSeek优先、UP/PUSH、禁止Git；后要求停止、完整配色回退及详细日志。
+- **AI给出的方案**：按文件独占拆分模型任务，接真实知识/卡片/分享/历史/Markdown，建立停止验证与审计。
+- **哪里错了/哪里不可靠**：基线测试覆盖不足；独立对抗测试发现9个同步/草稿缺陷。初次局部主题回退漏Bash修改，完整基线比对检出。
+- **最终怎么改**：保留失败测试不宣称全绿，用户停止后不续开发；完整Read恢复三颜色文件并保存hash，追加完整审计和交接。
+- **涉及文件**：notesStore/sync/cloudModel/qrshare/export、editor/detail/share-view/qrcode、noteHistory/editHistory、scripts及测试。
+- **记录人**：Codex根据真实会话/文件/模型日志代录，组员待核对。
+
+### 内置social_isolation：本地隔离/公式35条/社交云
+
+- **任务**：内置social_isolation：本地隔离/公式35条/社交云。
+- **用的工具**：Codex内置子代理、Node测试、Vue编译、uniCloud官方数据库文档。
+- **提示要点**：按UID隔离、幂等社交、持久outbox；按学科拆公式，不碰root文件。
+- **AI给出的方案**：v2身份分区、稳定UID关注、真实广场排序、35公式、zhixu-social及客户端重试。
+- **哪里错了/哪里不可靠**：新云对象未部署；mine/detail手动社交同步入口未全面接入；不能以本机测试认定跨设备已通。
+- **最终怎么改**：28项社交测试与页面编译通过；未部署/待接入口明确交接。
+- **涉及文件**：socialModel/Store/Cloud、share/follows/favorites、algebra/trigonometry、zhixu-social及schemas/tests。
+- **记录人**：Codex根据真实会话/文件/模型日志代录，组员待核对。
+
+### 内置knowledge_data：真实热力图/曲线32条/附件客户端
+
+- **任务**：内置knowledge_data：真实热力图/曲线32条/附件客户端。
+- **用的工具**：Codex内置子代理、Node测试、Vue响应式冒烟、MathWorld核对。
+- **提示要点**：不显示假知识点、只统计本人、活动独立记录、附件固定协议并防切号。
+- **AI给出的方案**：规则图谱与活动日志、32参数/极坐标曲线、192KiB可恢复附件客户端。
+- **哪里错了/哪里不可靠**：旧活动仅有两端时间；活动暂不跨设备；附件客户端未接编辑器且中止前未完成全部边界复核。
+- **最终怎么改**：热力图10测试、几何43测试及附件阶段性14测试通过；未接通部分不标完成。
+- **涉及文件**：heatmap、knowledge/activity、geometry/polar、attachmentCloud及相关tests。
+- **记录人**：Codex根据真实会话/文件/模型日志代录，组员待核对。
+
+### 内置formula_cards：引擎/100目录/交互与集成审查
+
+- **任务**：内置formula_cards：引擎/100目录/交互与集成审查。
+- **用的工具**：Codex内置子代理、Node测试、Vue编译。
+- **提示要点**：安全AST不使用eval、数据驱动100公式、保留SHM、组件可嵌入笔记。
+- **AI给出的方案**：表达式/图形/卡片注册表，播放取点收藏缩放导数；识别导出、草稿、原型键和切号问题。
+- **哪里错了/哪里不可靠**：函数级单测未捕获所有uni-app真实DOM事件问题；浏览器/真机未由本轮验收，后来其他模型另有修复。
+- **最终怎么改**：收紧类型/原型键/扫描上限，root接入与补部分问题；集成新测试尚未交付时停止。
+- **涉及文件**：formulaEngine/Graph/Cards/Registry、formula-card、lab及公式测试。
+- **记录人**：Codex根据真实会话/文件/模型日志代录，组员待核对。
+
+### DeepSeek：安全Markdown
+
+- **任务**：DeepSeek：安全Markdown。
+- **用的工具**：Claude CLI代理DeepSeek Flash，Node测试。
+- **提示要点**：原始HTML转义、协议白名单、无依赖、递归上限、深浅色适配。
+- **AI给出的方案**：纯渲染模块+H5/rich-text组件，覆盖Markdown常用语法与攻击载荷。
+- **哪里错了/哪里不可靠**：支持轻量子集而非完整CommonMark；本轮仍缺浏览器端到端视觉验证。
+- **最终怎么改**：18项测试通过，root接详情/分享/编辑预览/打印。
+- **涉及文件**：markdown.js、note-markdown.vue、markdown.test.mjs。
+- **记录人**：Codex根据真实会话/文件/模型日志代录，组员待核对。
+
+### DeepSeek：主题方案与用户要求回退
+
+- **任务**：DeepSeek：主题方案与用户要求回退。
+- **用的工具**：Claude CLI代理DeepSeek Flash、日志反向追踪、SHA256。
+- **提示要点**：按深浅匹配方案补环境色；后用户明确回退。
+- **AI给出的方案**：四套环境色与状态色配套并新增推荐接口。
+- **哪里错了/哪里不可靠**：用户不接受新方案；仅逆转Edit不足，Bash曾整块修改App.vue。
+- **最终怎么改**：新方案不保留；依据首次完整Read恢复3文件，逐字/hash对照与编译通过，测试归档到备份。
+- **涉及文件**：App.vue、palette.js、theme.js、归档theme-palette测试与color-rollback证据。
+- **记录人**：Codex根据真实会话/文件/模型日志代录，组员待核对。
+
+### DeepSeek：附件私有云服务
+
+- **任务**：DeepSeek：附件私有云服务。
+- **用的工具**：Claude CLI代理DeepSeek Flash、uniCloud官方存储文档、mockDB测试。
+- **提示要点**：自建token、私有配置就绪开关、分片/魔数/hash/幂等、不能匿名直传私有文件。
+- **AI给出的方案**：zhixu-files与元数据/分片集合及192KiB上传协议。
+- **哪里错了/哪里不可靠**：停止快照仍2项server测试失败，未真实部署/私有配置/多设备实测，入口未接。
+- **最终怎么改**：收到用户停止后中断，不补假完成报告；产物/失败输出全部保留。
+- **涉及文件**：zhixu-files、files/upload-parts schemas/index、attachment-cloud-server.test.mjs。
+- **记录人**：Codex根据真实会话/文件/模型日志代录，组员待核对。
+
+### DeepSeek：授权与多人批注
+
+- **任务**：DeepSeek：授权与多人批注。
+- **用的工具**：Claude CLI代理DeepSeek Flash、Node mock权限测试。
+- **提示要点**：reader/commenter权限、私有拒绝、同笔记回复、撤权生效、文本安全、无编辑者角色。
+- **AI给出的方案**：zhixu-collab、授权/评论集合、collabCloud与discussion组件。
+- **哪里错了/哪里不可靠**：未挂详情、未上线、无CRDT/实时共同编辑；停止前无最终报告。
+- **最终怎么改**：保留未集成状态和任务轨迹，未宣称功能已对用户可用。
+- **涉及文件**：zhixu-collab、grants/comments schemas/index、collabCloud、note-discussion、collaboration.test.mjs。
+- **记录人**：Codex根据真实会话/文件/模型日志代录，组员待核对。
+
+### DeepSeek：同步对抗审查
+
+- **任务**：DeepSeek：同步对抗审查。
+- **用的工具**：Claude CLI代理DeepSeek Flash，node:test+vm依赖注入。
+- **提示要点**：只读业务源，真实对抗流程，不用实现文本断言充数。
+- **AI给出的方案**：16流程检出删除/草稿/旧队列/同步假成功/卡片字段兼容等9缺陷。
+- **哪里错了/哪里不可靠**：结果7通过9失败，说明先前基线14项不足；审查期间root并发修过部分问题。
+- **最终怎么改**：记录复现/根因/最小修法与审查版本hash，用户停止后不继续改。
+- **涉及文件**：sync-adversarial.test.mjs与deepseek-sync-review.md。
+- **记录人**：Codex根据真实会话/文件/模型日志代录，组员待核对。
+
+### GLM：压缩与导入（未完成）
+
+- **任务**：GLM：压缩与导入（未完成）。
+- **用的工具**：Claude CLI代理glm-5.3-flash[1m]。
+- **提示要点**：1600px、保透明、质量降级、只采用更小产物、资源释放、兼容现有API。
+- **AI给出的方案**：imageCompression、prepareFileForImport和测试。
+- **哪里错了/哪里不可靠**：auto检查无法检查并拒绝Node/Bash动作后停止；set src()测试语法错误，未接editor。
+- **最终怎么改**：如实记录部分代码与未验收，未将权限拒绝当通过。
+- **涉及文件**：imageCompression.js、fileImport.js、file-import.test.mjs。
+- **记录人**：Codex根据真实会话/文件/模型日志代录，组员待核对。
+
+### Bailian：回收站（未完成）
+
+- **任务**：Bailian：回收站（未完成）。
+- **用的工具**：Claude CLI代理Bailian auto（具体底层型号未证实）。
+- **提示要点**：IDB隔离、30天/50条、完整快照、新ID私有恢复、写失败不得假删。
+- **AI给出的方案**：recycleBin、trash页面与测试。
+- **哪里错了/哪里不可靠**：auto验证权限拒绝后停止；5项测试失败；未接删除/路由，原删除仍永久。
+- **最终怎么改**：未勾完成，保留代码/失败与接入清单，未部署。
+- **涉及文件**：recycleBin.js、trash.vue、recycle-bin.test.mjs。
+- **记录人**：Codex根据真实会话/文件/模型日志代录，组员待核对。
+
+
+---
+
+## 2026-12-04 17:53 ｜ 任务：三维参考平面随视角无限延展
+
+- **任务**：用户明确参考平面的无限延展是针对三维卡片。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；headless Chrome 截图；Node 原生测试。
+- **提示要点**：「平面无线延展是针对三维」。
+- **AI 给出的方案**：把有限采样窗口网格改为围绕当前视角中心的整齐步长大网格，平移 / 缩放时重新铺展；高度场使用 z = 0，参数曲面在最低点增加一层更淡的参考平面；二维不变。
+- **哪里错了 / 哪里不可靠**：此前只有高度场的有限网格，参数曲面没有平面，且网格在采样窗口边缘结束，平移后会看到边。现在用「大范围 + 视口裁剪 + 随视角重铺」近似无限，不是严格数学无限；每方向最多 80 条线，极端缩放会变稀。
+- **最终怎么改**：`buildSurfaceGraph` 重写 ground 网格生成：整齐步长、约 6 倍跨度、随 view 中心重铺、高度场/参数曲面不同 z 与透明度；浅 / 深截图确认平面延展到画布边缘。公式测试 148 项全通过，全量 317 项中 300 通过、17 项既有失败不变。未改 CSS，未构建 / 部署 / 提交。
+- **涉及文件**：`src/core/formulaGraph.js`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 17:52 ｜ 任务：修复 z 轴中点点击被 x/y 轴抢选
+
+- **任务**：用户反馈 z 轴没有缩放；定位并修复。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；headless Chrome + CDP；Node 原生测试。
+- **提示要点**：「z轴缩放为什么没有」。
+- **AI 给出的方案**：三维轴缩放本身存在；问题在三条轴于原点交叉，点击 z 轴中点时距离全为 0，命中测试按顺序选中 x。改为用「点击方向与轴方向的对齐度」做平局判定，并给 z 轴 1 分优先级；坐标轴移到曲面之后绘制，z 轴不再被实体挡住。
+- **哪里错了 / 哪里不可靠**：上一轮只验证了点击轴端点；没有覆盖原点交叉处。z 轴视觉上被曲面遮挡，也让用户难以确信选中。方向平局判定仍是启发式，精确点击原点时默认 z。
+- **最终怎么改**：`inspectPoint` 增加对齐度评分和 z 优先级；SVG 顺序改为曲面后再画轴；新增 z 轴中点测试。实测点击 z 中点选中 z、Ctrl+ 到 1.15× 且端点外移；公式测试 148 项全通过，全量 317 项中 300 通过、17 项既有失败不变。未构建 / 部署 / 提交。
+- **涉及文件**：`components/formula-card/formula-card.vue`、`src/core/formulaGraph.js`、`tests/formula-card-interaction.test.mjs`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 17:50 ｜ 任务：公式图形下方增加颜色选择
+
+- **任务**：在公式图形下面单独做一个颜色选择。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；headless Chrome + CDP；Node 原生测试；Vue SFC 编译器。
+- **提示要点**：「图像下面单独做个颜色选择」。
+- **AI 给出的方案**：在图形与提示下方加「图形颜色」行，含自动 + 8 个色块；选中色覆盖主题强调色，作用于曲线 / 曲面 / 选中轴高亮；按公式类型存入本机，切换类型自动恢复；未改动已有样式。
+- **哪里错了 / 哪里不可靠**：颜色是本机显示偏好，不进入笔记 cards 字段，也不上云；换设备或清理存储后不会保留。没有使用原生 color input，避免跨平台兼容问题；固定 8 色是取舍。
+- **最终怎么改**：新增 `graphColors / graphColor / graphAccent` 与 `loadGraphColor / setGraphColor`，键为 `zhixu:formula-color:v1:<type>`；新增组件测试；headless Chrome 实测点击色块、SVG 变色、存储写入与复位。公式测试 148 项全通过，全量 317 项中 300 通过、17 项既有失败不变。未构建 / 部署 / 提交。
+- **涉及文件**：`components/formula-card/formula-card.vue`、`tests/formula-card-interaction.test.mjs`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 17:46 ｜ 任务：反转二维视角手势的平移方向
+
+- **任务**：用户反馈三维视角正常，但二维视角手势方向反了，需要单独反转。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；Node 原生测试；Vue SFC 编译器。
+- **提示要点**：「视角那个针对三维的没问题 二维的反了」。
+- **AI 给出的方案**：二维卡片的双指 wheel 平移把 `deltaX / deltaY` 同时取反；二维右键拖动记录 `reverse` 并对窗口位移再取反；单指 / 左键拖动保持不变，三维视角完全不改。
+- **哪里错了 / 哪里不可靠**：上一轮只按三维视角方向调整，没有单独校验二维的双指 / 右键方向；二维与三维共用 `startGraphPan`，需要额外区分 `reverse`。方向仍依赖用户手感，单测只能保证与左键相反。
+- **最终怎么改**：`wheelZoom` 二维分支取反 x/y，`startGraphPan` / `moveGraphPan` 增加二维右键反向平移；新增方向测试。交互测试 11 项、公式测试 146 项全通过，全量 315 项中 298 通过、17 项既有失败不变。未改 CSS，未构建 / 部署 / 提交。
+- **涉及文件**：`components/formula-card/formula-card.vue`、`tests/formula-card-interaction.test.mjs`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 17:33 ｜ 任务：三维轴线选中与轴向缩放
+
+- **任务**：点击三维坐标轴选中，使用 Ctrl + "+" 缩放该轴，并让平面随缩放自动延展。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；headless Chrome + CDP；Node 原生测试；Vue SFC 编译器。
+- **提示要点**：「点击轴线选中 ctrl+"+"可以缩放轴线」「而且平面应该随缩放自动延展」。
+- **AI 给出的方案**：`buildSurfaceGraph` 增加 `axisScale` 与 `selectedAxis`，缩放同时作用于投影、背面剔除法线和深度；返回屏幕轴端点做点击命中；组件用焦点 + 原生 keydown 处理 Ctrl +/-，提示显示选中轴和倍率；高度场地面网格复用同一缩放，x/y 缩放时自动延展。
+- **哪里错了 / 哪里不可靠**：最初只缩放坐标轴线本身，曲面和网格不动；随后把缩放统一到 `scaledPoint` 并应用到法线与深度，避免缩放后背面剔除和深度排序错位。第一次浏览器复测因页面滚动导致合成点击坐标与矩形不一致，误判为失败；改为先滚入视口再取矩形后通过。快捷键依赖图形焦点，未在真实触控板上验收。
+- **最终怎么改**：`formulaGraph` 支持每轴缩放与轴选中；`formula-card` 增加轴选择、键盘处理、提示和复位；新增组件级与投影级测试。公式测试 145 项全通过，全量 314 项中 297 通过、17 项既有失败不变；headless Chrome 实测选中、缩放、复位和网格延展。未改 CSS，未构建 / 部署 / 提交。
+- **涉及文件**：`src/core/formulaGraph.js`、`components/formula-card/formula-card.vue`、`tests/formula-card-interaction.test.mjs`、`tests/formula-catalog-surfaces.test.mjs`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 17:25 ｜ 任务：加入鞍面系列全部三维卡片
+
+- **任务**：把鞍面系列全部加入交互卡片公式目录。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；Node 原生测试；headless Chrome 截图。
+- **提示要点**：「所有鞍面系列都加入」。
+- **AI 给出的方案**：新增「鞍面系列」分类，加入双曲柱面、一般二次鞍面、旋转马鞍面 `z = a x y`、猴鞍面、悬链面、螺旋面、恩尼佩尔曲面；已有的双曲抛物面与单叶双曲面保留在二次曲面。开放 / 双面曲面用 `cull:false` 关闭背面剔除。
+- **哪里错了 / 哪里不可靠**：螺旋面最初把 `u` 取成负值，等于把第二张错位螺旋面叠进来；悬链面初始范围太短且默认剔除，看起来像一只碗。修正为 `u ≥ 0`、加大悬链面高度并关闭剔除。双曲柱面高斯曲率为 0，严格说不是负曲率鞍面；恩尼佩尔边缘会自交。
+- **最终怎么改**：新增 `saddles.js` 与 7 项测试，注册到公式目录；`formulaGraph` 支持 `cull:false`；公式测试 143 项全通过，全量 312 项中 295 通过、17 项既有失败不变。未改 CSS，未构建 / 部署 / 提交。
+- **涉及文件**：`src/core/formulaRegistry/saddles.js`、`src/core/formulaRegistry/index.js`、`src/core/formulaGraph.js`、`tests/formula-catalog-saddles.test.mjs`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 17:22 ｜ 任务：公式实验页返回先回公式目录
+
+- **任务**：浏览器从公式卡片详情视图返回时先回公式目录，不要直接回首页。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；headless Chrome + CDP 连真实 Vite 服务器；Vue SFC 编译器；Node 原生测试。
+- **提示要点**：「浏览器公式卡片详情页回退的话回退到上一级 不要到首页」；确认选择「先回公式目录」。
+- **AI 给出的方案**：把卡片视图当作目录的下一级：用同 URL 的 `history.pushState` 记录层级，`popstate` 时恢复目录，页头通过新增的 `backHook` 复用同一逻辑；工具栏按钮也走 `handleBack()`。
+- **哪里错了 / 哪里不可靠**：此前页头返回只判断页面栈，栈为空时直接回首页，完全没有「目录 → 卡片」的层级。直接改 `showCatalog` 又不会同步浏览器历史，返回键仍会离开页面。History API 只在 H5 生效，App / 小程序需要另做。
+- **最终怎么改**：`app-header` 增加 `backHook`；`lab.vue` 增加 `pushCardHistory / handleBack / handlePopState / toggleCatalog`，挂载与卸载管理 `popstate`。CDP 实测卡片 → 目录 → 首页、前进恢复卡片、工具栏切换均正常；SFC 编译通过，全量 305 项中 288 通过、17 项既有失败不变。未改 CSS，未构建 / 部署 / 提交。
+- **涉及文件**：`components/app-header/app-header.vue`、`pages/lab/lab.vue`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 17:16 ｜ 任务：单独反转三维视角左右方向
+
+- **任务**：用户反馈「左右也反了」，在上一轮整体反转后单独调整横向旋转方向。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；Node 原生测试。
+- **提示要点**：「左右也反了」。
+- **AI 给出的方案**：保留上一轮的仰角方向，只把方位角符号取反；双指 `wheel` 与右键拖动同步。
+- **哪里错了 / 哪里不可靠**：上一轮把横竖两轴一起反转，导致上下修正后左右反而错了。视角方向依赖真实手感，单测只能验证符号一致，不能替代实际体验。
+- **最终怎么改**：方位角改为随 `deltaX / dx` 减小，仰角保持随 `deltaY / dy` 减小；方向断言同步更新；交互测试 9 项、全量 305 项中 288 通过、17 项既有失败不变。未构建 / 部署 / 提交。
+- **涉及文件**：`components/formula-card/formula-card.vue`、`tests/formula-card-interaction.test.mjs`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 17:14 ｜ 任务：反转三维视角拖动方向
+
+- **任务**：用户反馈双指视角方向反了，要求反过来。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；Node 原生测试。
+- **提示要点**：「双指的视角你弄反了 反过来就好」。
+- **AI 给出的方案**：把双指 `wheel` 与右键拖动的方位角 / 仰角符号统一取反，保持两种手势一致；2D 平移不变。
+- **哪里错了 / 哪里不可靠**：上一版只按常见相机制定方向，没有让用户实际操作确认；方向属于手感问题，代码测试只能保证「发生变化」，不能保证符合用户直觉。
+- **最终怎么改**：`azimuth` 改为随 `deltaX / dx` 增大，`elevation` 改为随 `deltaY / dy` 减小；新增方向断言；交互测试 9 项、全量 305 项中 288 通过、17 项既有失败不变。未构建 / 部署 / 提交。
+- **涉及文件**：`components/formula-card/formula-card.vue`、`tests/formula-card-interaction.test.mjs`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 17:09 ｜ 任务：单指平移 / 双指与右键移动三维视角
+
+- **任务**：把拖动语义拆成「单指平移、双指移动视角」，并要求鼠标左右键做同样映射。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；headless Chrome + CDP 连真实 Vite 服务器；Node 原生测试；Vue SFC 编译器。
+- **提示要点**：「现在可以了 改成单指平移 双指移动视角」「同样做鼠标左右键映射」。
+- **AI 给出的方案**：3D 渲染器增加 `view { azimuth, elevation }` 相机参数，默认值与原来的等距投影等价；组件中左键 / 单指只改窗口平移，右键 / 双指 wheel 改视角；2D 卡片保持平移；复位同时重置窗口与视角。
+- **哪里错了 / 哪里不可靠**：首版只做了平移，没有区分左 / 右键；把视角与窗口混在同一个 `viewWindow` 中。改为独立 `viewAngles` 后，需要同时更新背面剔除与投影，否则旋转后会出现背面朝前或深度排序错误。双指视角依赖触控板 wheel，触摸屏双指未实现；旋转方向未在真实触控板上验收。
+- **最终怎么改**：`buildSurfaceGraph` 支持相机基向量投影与按视角剔除；组件新增 `viewAngles`、左 / 右键模式、wheel 分派；新增 2 项交互测试与 1 项视角投影测试。CDP 实测 3D 左拖平移、右拖/双指旋转、2D wheel 平移；交互测试 9 项、公式测试 136 项通过，全量 305 项中 288 通过、17 项既有失败不变。未改 CSS，未构建 / 部署 / 提交。
+- **涉及文件**：`src/core/formulaGraph.js`、`components/formula-card/formula-card.vue`、`tests/formula-card-interaction.test.mjs`、`tests/formula-catalog-surfaces.test.mjs`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 17:06 ｜ 任务：修复 H5 图形拖动 / 双指平移无响应
+
+- **任务**：用户反馈拖动「没反应」；在真实 H5 页面中定位并修复拖动、双指平移与点击取点。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；本机 headless Chrome + CDP 连接真实 Vite 开发服务器（`127.0.0.1:5173`）；Node 原生测试；Vue SFC 编译器。
+- **提示要点**：「没反应」；此前明确要求单指 / 双指触控板拖动图像。
+- **AI 给出的方案**：用 CDP 直接读取 Vue 组件状态与事件对象，发现 uni-app 事件归一化只保留 `type / target / detail / currentTarget / preventDefault / stopPropagation`，没有 `clientX / clientY / button / pointerId / deltaY`，导致模板级处理器第一行就返回。改用模板 `ref` 取图形根节点 `$el`，在 `onMounted` 绑定原生 DOM 事件；`wheel` 使用 `{ passive: false }`。
+- **哪里错了 / 哪里不可靠**：此前只看单测和源码，没有在真实 H5 事件链里验证；单测直接调用 `startGraphPan` / `wheelZoom`，绕过了 uni-app 的归一化，造成「测试通过但页面无反应」。原生监听仅 H5 有效，App / 小程序端需要另做。
+- **最终怎么改**：模板移除 `@pointer* / @wheel / @click / @dblclick`；组件新增 `graphEl` ref 与 `graphNode()`、`attachNative()` / `detachNative()`，卸载时清理。CDP 实测指针拖动、wheel 平移、点击取点均生效；交互测试 8 项、公式测试 134 项通过，全量 303 项中 286 通过、17 项既有失败不变。未改 CSS，未构建 / 部署 / 提交。
+- **涉及文件**：`components/formula-card/formula-card.vue`、`tests/formula-card-interaction.test.mjs`、`指令集/log.md`、`指令集/problem.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 16:58 ｜ 任务：单指 / 双指触控板拖动平移
+
+- **任务**：让公式卡片图形支持单指或双指按住触控板拖动平移，而不是先点「拖动平移」按钮。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；Node 原生测试。
+- **提示要点**：「我是说拖动平移功能」「希望单指或双指点按住触控板拖动图像」。
+- **AI 给出的方案**：公式卡默认开启平移；单指 / 鼠标用原有指针拖动；触控板双指滑动改为处理 `wheel` 的 `deltaX / deltaY` 并 `preventDefault`；双指按下被识别为右键拖动时也接受；`Ctrl / ⌘ + 滚轮` 保留缩放。
+- **哪里错了 / 哪里不可靠**：上一轮只处理了指针拖动与 3D 方向，没有意识到触控板双指走的是 wheel 事件，且拖动默认关闭；不同操作系统的「自然滚动」方向可能相反，本次按常规方向实现，未在真实触控板验收。
+- **最终怎么改**：`panEnabled = ref(true)`；`wheelZoom` 增加非 Ctrl / ⌘ 的平移分支；`startGraphPan` 接受 `button 0/2`；图形增加 `@contextmenu.prevent`。交互测试 7 项、公式测试 133 项全通过，全量 302 项中 285 通过、17 项既有失败不变。未改 CSS，未构建 / 部署 / 提交。
+- **涉及文件**：`components/formula-card/formula-card.vue`、`tests/formula-card-interaction.test.mjs`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 16:53 ｜ 任务：检查并修复三维曲面卡片拖动
+
+- **任务**：检查新增三维曲面卡片的拖动平移是否正常。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；Node 原生测试；本机 headless Chrome 预览。
+- **提示要点**：「检查一下拖动功能是不是有问题」。
+- **AI 给出的方案**：复核 `formula-card.vue` 的 `moveGraphPan` 窗口换算；2D 卡片正常，但 `surface3d` 渲染器把窗口 x/y 变化再经过等距基变换，导致拖动方向斜偏。改为直接按组件使用的 `488 × 242` 窗口比例生成屏幕偏移，使曲面 1:1 跟随指针。
+- **哪里错了 / 哪里不可靠**：上一轮只验证了「窗口变化会重绘」，没有验证拖动方向；向下拖会同时向右上漂移。修复后仅用数学模型与单测核对，未在真机触摸、低配设备和四套配色下复测手感。
+- **最终怎么改**：`buildSurfaceGraph` 改为 `shiftX = −(dx/spanX) × 488`、`shiftY = (dy/spanY) × 242`；新增 7 组拖动方向测试和 1 项组件级拖动测试；131 项公式测试全通过，全量 300 项中 283 通过、17 项既有失败不变。未改组件与样式，未构建 / 部署 / 提交。
+- **涉及文件**：`src/core/formulaGraph.js`、`tests/formula-catalog-surfaces.test.mjs`、`指令集/log.md`
+- **记录人**：待补充
+
+---
+
+## 2026-12-04 16:49 ｜ 任务：交互卡片新增二次曲面与三维立体公式
+
+- **任务**：在现有交互卡片中只增加公式，不改卡片样式；新增二次曲面与三维立体公式。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；Node 原生测试；本机 Chrome headless 截图。
+- **提示要点**：「公式部分再扩展」「代码思路沿用 gpt 的」「不希望看到交互卡片网页的任何样式被你改动」「增加二次曲面和三维的一些立体公式」。
+- **AI 给出的方案**：不改组件与 CSS，沿用 GPT 建立的注册表 / 表达式引擎 / SVG 渲染器：新增 6 条二次曲面（椭球面、单叶双曲面、双叶双曲面、椭圆抛物面、双曲抛物面、椭圆锥面）和 4 条立体（球体、圆柱体、圆锥体、圆环体）；在 `formulaGraph.js` 增加 `surface3d` 分支，用固定等距投影、背面剔除和深度排序生成 SVG 线框，缩放/平移复用现有 `viewWindow`。
+- **哪里错了 / 哪里不可靠**：
+  - 第一版双叶双曲面与椭圆锥的背面方向判断错误，剔除后保留的是远侧；改用逐曲面 `flipNormal` 并新增「可见面平均深度应近于整体」的测试才定位。
+  - 高度场最初也做背面剔除，马鞍面被裁掉一半远坡；改为高度场不剔除、只做深度排序。
+  - 球/椭球极点与圆锥/双曲面顶点的重合顶点让边缘四边形退化为零面积，图上出现小孔；把参数域内缩 0.001 后消失。
+  - 3D 仍是固定视角的 SVG 线框，不是可旋转的三维引擎；曲面卡没有二维采样点，点击不会显示坐标；未做真机性能验收。
+- **最终怎么改**：新增 `quadrics.js`、`solids.js` 与 `formula-catalog-surfaces.test.mjs`，注册表接入两分类；`formula-cards.test.mjs` 的默认图形检查兼容 surface3d；129 项公式测试全通过，全量 298 项中 17 项为既有失败。未改组件、样式、页面；未构建、未部署、未提交。
+- **涉及文件**：`src/core/formulaGraph.js`、`src/core/formulaRegistry/{index,quadrics,solids}.js`、`tests/formula-catalog-surfaces.test.mjs`、`tests/formula-cards.test.mjs`、`指令集/log.md`、`指令集/problem.md`
+- **记录人**：待补充
+
+---
+
 ## 2026-12-03 16:24 ｜ 任务：水波触边回弹
 
 - **任务**：水波扩散到网页边缘后回弹。

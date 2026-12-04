@@ -5,6 +5,8 @@
  * 附件只存在本机 IndexedDB，不上传，也不从云端覆盖回来。
  */
 
+import { normalizeFormulaCards } from './formulaCards.js'
+
 export const CLOUD_NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{6,64}$/
 
 // 与 notes.schema.json / zhixu-notes 云对象保持一致
@@ -25,7 +27,7 @@ export function validateCloudNote(note) {
 	const category = String(note?.category ?? '')
 	const tags = Array.isArray(note?.tags) ? note.tags.map(tag => String(tag)) : []
 
-	if (!title && !content.trim()) {
+	if (!title && !content.trim() && !normalizeFormulaCards(note?.cards).length) {
 		return { ok: false, message: '标题和正文不能同时为空' }
 	}
 	if (content.length > CLOUD_LIMITS.content) {
@@ -77,6 +79,8 @@ export function fromCloudNote(doc) {
 		category: String(doc.category || '未分类'),
 		tags: Array.isArray(doc.tags) ? doc.tags.map(tag => String(tag)).filter(Boolean) : [],
 		attachments: [],
+		// 老版本云对象不认识 cards 时，不用空数组抹掉本机知识块。
+		...(Array.isArray(doc.cards) ? { cards: normalizeFormulaCards(doc.cards) } : {}),
 		published: Boolean(doc.published),
 		author: String(doc.author || '知序用户'),
 		createdAt: toMillis(doc.createdAt),
@@ -95,6 +99,7 @@ export function toCloudPayload(note) {
 		summary: String(note?.summary || ''),
 		category: String(note?.category || '未分类'),
 		tags: Array.isArray(note?.tags) ? note.tags.map(tag => String(tag)).filter(Boolean) : [],
+		cards: normalizeFormulaCards(note?.cards),
 		shared: Boolean(note?.published)
 	}
 }
