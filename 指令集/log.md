@@ -5,6 +5,15 @@
 
 ---
 
+## 2026-12-04 21:20 ｜ 修正 Git 提交身份并补记指令集
+
+- **修改概括 / 文件**：用户确认 GitHub 账号为 `cnncckdeep-afk`，仓库 owner `coder-z-xm` 是同事；本仓库 `.git/config` 原先沿用 `coder-z-xm`，导致已推送的 `fdeedfe` author / committer 记在同事名下。已将本仓库 `user.name` / `user.email` 改为 `cnncckdeep-afk` / `261859807+cnncckdeep-afk@users.noreply.github.com`，后续提交记在用户名下；同步更新指令集与 AI_LOG。
+- **涉及文件**：`.git/config`（本机配置，不纳入版本库）、`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`AI_details/AI_LOG.md`。
+- **决策 / 边界**：`fdeedfe` 已推送，不改写共享历史，也不 force push；仅在 problem.md P51 记录。推送认证仍取决于本机 Git 凭据（此前为 `coder-z-xm`），提交作者已改为用户；未使用任何 GitHub 会话 Cookie。GitHub 直连超时，fetch / push 走本机 Clash `127.0.0.1:7890`。
+- **验证**：`git config --local --show-origin --get user.name/email` 已核对；新提交将以 `cnncckdeep-afk` 为作者。未部署、未改业务代码。
+
+---
+
 ## 2026-12-04 21:01 ｜ 多模型停止快照补录 20261204、完整交接与皮肤原方案恢复
 
 - **时间口径**：功能推进发生于 2026-12-04 15:36–16:29，停止验收/配色回退至16:33；本条是恢复会话后的文档补录。17:00后其他模型/成员已追加3D与118公式等更新，不覆盖、不归入本轮成果。

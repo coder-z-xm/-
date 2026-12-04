@@ -31,6 +31,19 @@
 
 ---
 
+## 2026-12-04 21:20 ｜ 任务：修正 Git 提交身份并补记指令集
+
+- **任务**：用户指出 GitHub 账号是 `cnncckdeep-afk`，仓库 owner `coder-z-xm` 是同事；修正提交归属并再提交一次，同步更新指令集。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）；`git config` / `git log`；本机 Clash 代理 `127.0.0.1:7890`。
+- **提示要点**：「cnncckdeep-afk是我 这个仓库是我同事开的 别搞错了推送人」「再提交一次 修改对应指令集」。
+- **AI 给出的方案**：把本仓库 `user.name` / `user.email` 改为 `cnncckdeep-afk` / `261859807+cnncckdeep-afk@users.noreply.github.com`；`fdeedfe` 已推送历史保持原样，不重写；在 log / problem / stage / AI_LOG 记录本次修正。
+- **哪里错了 / 哪里不可靠**：此前把 `coder-z-xm` 当成用户本人，导致 `fdeedfe` 归属错误；已推送提交不能在不重写历史的情况下改作者。推送认证仍可能是同事账号，需用户自行切换凭据；GitHub 直连超时，需走 Clash 代理。
+- **最终怎么改**：本地配置已核对；新增 P51 与指令集记录，并提交推送；未使用 Cookie，未 force push。
+- **涉及文件**：`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`AI_details/AI_LOG.md`
+- **记录人**：cnncckdeep-afk
+
+---
+
 ## 2026-12-04 21:01 ｜ 多模型停止快照补录 20261204：逐模型AI使用六要素
 
 > 时间与文件明细见 `gpt协作.md`；本段补录历史活动，不把暂停后的118公式/3D修改归入本轮。

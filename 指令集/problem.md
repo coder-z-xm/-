@@ -10,6 +10,12 @@
 
 ## 一、当前改动遗留的问题
 
+### P51 已推送 fdeedfe 的提交作者是 coder-z-xm
+- **状态**：已知边界（2026-12-04 21:20）。
+- **现象**：本仓库原先沿用同事 `coder-z-xm` 的 git 身份，`fdeedfe` 的 author / committer 显示为同事；用户实际账号为 `cnncckdeep-afk`。
+- **已处理**：本仓库 `user.name` / `user.email` 已改为 `cnncckdeep-afk` / `261859807+cnncckdeep-afk@users.noreply.github.com`，后续提交记在用户名下；未使用 GitHub 会话 Cookie 推送。
+- **边界 / 建议**：已推送历史保持原样，不改写共享分支、不 force push；如需修正 `fdeedfe` 归属，由仓库所有者与同事确认后处理。推送认证如需切换到用户账号，需在本机 Git 凭据管理器中登录 `cnncckdeep-afk` 并确认仓库写权限。
+
 ### 多模型停止快照补录 20261204（2026-12-04 21:01）
 
 以下是**16:31停止快照**的问题；17:00后已有他人/其他模型修改，当前是否仍可复现需按现版本重跑，不覆盖既有P38–P41结论。完整逐项复现与最小修法见 `gpt协作.md` 和 `.codex_tmp/models/deepseek-sync-review.md`。
