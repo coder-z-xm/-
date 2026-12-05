@@ -108,6 +108,10 @@
 			"style": {
 				"navigationBarTitleText": "关于知序"
 			}
+		},
+		{
+			"path": "pages/trash/trash",
+			"style": { "navigationBarTitleText": "回收站" }
 		}
 	],
 	"globalStyle": {

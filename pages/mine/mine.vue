@@ -232,7 +232,7 @@ import {
 } from '../../src/core/notesStore.js'
 import { user, ensureUserLoaded, logout } from '../../src/core/userStore.js'
 import { canEditNote } from '../../src/core/permissions.js'
-import { ensureSocialLoaded, favoriteCount, social } from '../../src/core/socialStore.js'
+import { ensureSocialLoaded, favoriteCount, social, syncSocialFromCloud } from '../../src/core/socialStore.js'
 import {
 	autoBatteryEnabled,
 	autoStatus,
@@ -299,8 +299,9 @@ async function syncNow() {
 	if (storeState.syncing) return
 
 	const result = await syncNotesFromCloud()
+	const socialResult = result.ok ? await syncSocialFromCloud().catch(error => ({ ok: false, error })) : null
 	const title = result.ok
-		? '云端已同步'
+		? socialResult?.ok === false ? '笔记已同步，社交状态稍后重试' : '云端已同步'
 		: result.reason === 'no-cloud-session'
 			? '请先登录云端账号'
 			: '同步失败，请稍后重试'
@@ -319,7 +320,8 @@ const contentRows = computed(() => {
 		{ index: '01', title: '我的收藏', desc: '稍后阅读与喜欢的笔记', action: `${pad(favoriteCount())} 篇`, to: '/pages/favorites/favorites' },
 		{ index: '02', title: '分享管理', desc: '管理已经公开的笔记', action: `${pad(sharedCount)} 篇`, to: '/pages/manage/manage' },
 		{ index: '03', title: '导出到本地', desc: 'Markdown 下载 / 打印 PDF', action: '打开', to: '/pages/export/export' },
-		{ index: '04', title: '关注列表', desc: '已关注作者的公开笔记', action: `${pad(followCount.value)} 位`, to: '/pages/follows/follows' }
+		{ index: '04', title: '关注列表', desc: '已关注作者的公开笔记', action: `${pad(followCount.value)} 位`, to: '/pages/follows/follows' },
+		{ index: '05', title: '回收站', desc: '恢复最近 30 天在本机删除的笔记', action: '打开', to: '/pages/trash/trash' }
 	]
 })
 

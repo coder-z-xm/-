@@ -20,11 +20,14 @@ export function currentAuthorName() {
 export function canEditNote(note) {
 	if (!note) return false
 
-	if (note.ownerId === 'local') return true
+	// 可编辑必须同时可读：登录云端后，本机 local 笔记不再可读，
+	// 因此也不能通过直接打开编辑 URL 绕过列表继续修改 / 被当前账号隐式认领。
+	// 需要迁移时走 notesStore.migrateLocalNoteToCloud 的明确接口。
+	if (note.ownerId === 'local') return !user.cloud
 	if (note.ownerId === 'demo-other') return false
 
 	// 云端笔记：必须已登录且 uid 与 ownerId 一致
-	if (user.loggedIn && user.id && note.ownerId === user.id) return true
+	if (user.cloud && user.loggedIn && user.id && note.ownerId === user.id) return true
 
 	return false
 }

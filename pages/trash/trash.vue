@@ -8,7 +8,7 @@
 				<text class="page-title">回收站</text>
 				<text class="page-desc">
 					删除笔记前，本机会先留一份完整快照，保留 {{ TRASH_RETENTION_DAYS }} 天、最多 {{ TRASH_LIMIT }} 条。
-					快照只属于当前账号；恢复时作为一条新笔记放回本机，不会自动重新公开，也不会对云端做任何删除。
+					快照只属于当前账号；恢复时以新 ID 保存为私有笔记，云端账号可按正常同步流程上传。回收站操作不会再次删除云端内容。
 				</text>
 			</view>
 
@@ -75,7 +75,7 @@
 			<view v-if="items.length" class="trash-tip">
 				<text class="tip-title">恢复规则</text>
 				<text class="tip-desc">
-					恢复得到的是一个全新的本机笔记：不沿用原 ID、不带云端版本，也默认不公开。
+					恢复得到的是当前账号的一条新笔记：不沿用原 ID、不带原云端版本，默认不公开。
 					只有笔记确实写进本机之后，回收站里的这条快照才会被移除；彻底删除只清本机快照，不会去云端删除任何内容。
 				</text>
 			</view>
@@ -84,9 +84,9 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { createNoteId, ensureNotesLoaded, saveNote } from '../../src/core/notesStore.js'
+import { createNoteId, ensureNotesLoaded, getNoteById, saveNote } from '../../src/core/notesStore.js'
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import {
 	TRASH_LIMIT,
@@ -94,6 +94,7 @@ import {
 	clearTrash,
 	listTrash,
 	removeTrash,
+	trashScope,
 	restoreTrash
 } from '../../src/core/recycleBin.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
@@ -105,6 +106,18 @@ const DAY_MS = 86400000
 
 const items = ref([])
 const state = reactive({ loading: false, busy: false, error: '' })
+let identityEpoch = 0
+let refreshEpoch = 0
+
+watch(() => trashScope(identity()), () => {
+	identityEpoch += 1
+	refreshEpoch += 1
+	items.value = []
+	state.loading = false
+	state.busy = false
+	state.error = ''
+	refresh()
+}, { flush: 'sync' })
 
 onShow(() => {
 	ensureUserLoaded()
@@ -128,20 +141,30 @@ const accountLabel = computed(() => {
 })
 
 async function refresh() {
-	if (state.loading) return
-
+	const request = ++refreshEpoch
+	const context = operationContext()
 	state.loading = true
 	state.error = ''
 
 	try {
-		items.value = await listTrash(identity())
+		const entries = await listTrash(context.identity, { isCurrent: context.isCurrent })
+		if (request === refreshEpoch && context.isCurrent()) items.value = entries
 	} catch (error) {
 		// 读取失败不编造内容，页面保留提示让用户重试
-		state.error = error?.message || '回收站读取失败'
-		items.value = []
+		if (request === refreshEpoch && context.isCurrent()) {
+			state.error = error?.message || '回收站读取失败'
+			items.value = []
+		}
 	} finally {
-		state.loading = false
+		if (request === refreshEpoch && context.isCurrent()) state.loading = false
 	}
+}
+
+function operationContext() {
+	const captured = identity()
+	const scope = trashScope(captured)
+	const epoch = identityEpoch
+	return { identity: captured, isCurrent: () => epoch === identityEpoch && scope === trashScope(identity()) }
 }
 
 function pad(value) {
@@ -160,14 +183,16 @@ function daysLeft(item) {
 
 function restore(item) {
 	if (state.busy) return
-	performRestore(item)
+	return performRestore(item)
 }
 
-async function performRestore(item) {
+async function performRestore(item, context = operationContext()) {
+	if (state.busy || !context.isCurrent()) return
 	state.busy = true
 
 	try {
-		const result = await restoreTrash(item.id, identity(), { saveNote, createId: createNoteId })
+		const result = await restoreTrash(item.id, context.identity, { saveNote, createId: createNoteId, getNoteById, isCurrent: context.isCurrent })
+		if (!context.isCurrent()) return
 
 		toast(
 			result.removed
@@ -175,15 +200,15 @@ async function performRestore(item) {
 				: '笔记已恢复，但回收站条目没清掉，可稍后再点一次彻底删除'
 		)
 	} catch (error) {
-		toast(error?.message || '恢复失败，快照仍然保留在回收站')
+		if (context.isCurrent()) toast(error?.message || '恢复失败，快照仍然保留在回收站')
 	} finally {
-		state.busy = false
-		await refresh()
+		if (context.isCurrent()) { state.busy = false; await refresh() }
 	}
 }
 
 function confirmRemove(item) {
 	if (state.busy) return
+	const context = operationContext()
 
 	uni.showModal({
 		title: '彻底删除',
@@ -192,29 +217,31 @@ function confirmRemove(item) {
 		confirmColor: '#b42318',
 		success(result) {
 			if (!result.confirm) return
+			if (!context.isCurrent()) { toast('账号已切换，请重新操作'); return }
 
 			// 不要把 async 函数直接当 success 回调：uni 会等返回值，弹窗迟迟不关
-			performRemove(item)
+			performRemove(item, context)
 		}
 	})
 }
 
-async function performRemove(item) {
+async function performRemove(item, context = operationContext()) {
+	if (state.busy || !context.isCurrent()) return
 	state.busy = true
 
 	try {
-		const removed = await removeTrash(item.id, identity())
-		toast(removed ? '已彻底删除' : '这条快照已经不在了，可能刚被自动清理')
+		const removed = await removeTrash(item.id, context.identity, { isCurrent: context.isCurrent })
+		if (context.isCurrent()) toast(removed ? '已彻底删除' : '这条快照已经不在了，可能刚被自动清理')
 	} catch (error) {
-		toast(error?.message || '删除失败，快照仍然保留')
+		if (context.isCurrent()) toast(error?.message || '删除失败，快照仍然保留')
 	} finally {
-		state.busy = false
-		await refresh()
+		if (context.isCurrent()) { state.busy = false; await refresh() }
 	}
 }
 
 function confirmClear() {
 	if (state.busy || !items.value.length) return
+	const context = operationContext()
 
 	uni.showModal({
 		title: '清空回收站',
@@ -223,23 +250,24 @@ function confirmClear() {
 		confirmColor: '#b42318',
 		success(result) {
 			if (!result.confirm) return
+			if (!context.isCurrent()) { toast('账号已切换，请重新操作'); return }
 
-			performClear()
+			performClear(context)
 		}
 	})
 }
 
-async function performClear() {
+async function performClear(context = operationContext()) {
+	if (state.busy || !context.isCurrent()) return
 	state.busy = true
 
 	try {
-		const cleared = await clearTrash(identity())
-		toast(cleared ? `已清空 ${cleared} 条快照` : '回收站已经是空的')
+		const cleared = await clearTrash(context.identity, { isCurrent: context.isCurrent })
+		if (context.isCurrent()) toast(cleared ? `已清空 ${cleared} 条快照` : '回收站已经是空的')
 	} catch (error) {
-		toast(error?.message || '清空失败，快照仍然保留')
+		if (context.isCurrent()) toast(error?.message || '清空失败，快照仍然保留')
 	} finally {
-		state.busy = false
-		await refresh()
+		if (context.isCurrent()) { state.busy = false; await refresh() }
 	}
 }
 
@@ -266,7 +294,7 @@ function toast(title) {
 
 .notice-text {
 	flex: 1;
-	color: var(--danger);
+	color: var(--danger, var(--clay));
 	font-size: 12px;
 	line-height: 1.6;
 }
@@ -301,7 +329,7 @@ function toast(title) {
 	border: 1px solid var(--line-strong);
 	border-radius: var(--r-sm);
 	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
-	color: var(--danger);
+	color: var(--danger, var(--clay));
 	font-size: 11px;
 	cursor: pointer;
 	transition: background 0.2s ease, transform 0.2s ease;
@@ -365,7 +393,7 @@ function toast(title) {
 }
 
 .trash-days.is-soon {
-	color: var(--danger);
+	color: var(--danger, var(--clay));
 }
 
 .trash-title {
@@ -435,7 +463,7 @@ function toast(title) {
 }
 
 .trash-action.is-danger {
-	color: var(--danger);
+	color: var(--danger, var(--clay));
 }
 
 .is-busy .trash-action {

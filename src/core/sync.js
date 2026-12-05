@@ -76,6 +76,11 @@ export const syncAdapter = {
 		if (note.ownerId === 'demo-other') {
 			return { ok: false, skipped: true, reason: 'read-only-note' }
 		}
+		// 登录云端后，本机（ownerId === 'local'）笔记不再隐式上云。
+		// 需要用户通过 notesStore.migrateLocalNoteToCloud 明确认领后再推送。
+		if (user.cloud && note.ownerId === 'local') {
+			return { ok: false, skipped: true, reason: 'local-not-claimed' }
+		}
 		if (note.ownerId !== 'local' && note.ownerId !== user.id) {
 			return { ok: false, skipped: true, reason: 'read-only-note' }
 		}
@@ -341,76 +346,119 @@ async function runFlush() {
 	syncState.lastError = ''
 
 	let pushed = 0
+	let failed = false
 	const snapshot = queue.slice()
 
-	for (const item of snapshot) {
-		// 换账号后，旧账号的待推送内容保留在队列里，等原账号登录再继续
-		if (item.uid && user.id && item.uid !== user.id) {
-			continue
-		}
-
-		// 旧版本可能已经把 n1 / n3 这类短 ID 入队；直接清掉，避免继续弹云端错误
-		if (!CLOUD_NOTE_ID_PATTERN.test(String(item.id))) {
-			removeIfSame(item)
-			continue
-		}
-
-		if ((item.type || 'save') === 'delete') {
-			const result = await flushDelete(item)
-			if (result === 'stop') break
-			pushed += 1
-			continue
-		}
-
-		const local = handlers.getNote ? handlers.getNote(item.id) : null
-		if (!local) {
-			removeIfSame(item)
-			continue
-		}
-
-		// 入队之后本地又改过：用最新内容替换当前条目
-		if (Number(local.updatedAt) > Number(item.updatedAt)) {
-			enqueue(local)
-			continue
-		}
-
-		try {
-			const remote =
-				item.baseVersion > 0
-					? await cloudUpdateNote(item.id, item.payload, item.baseVersion)
-					: await cloudCreateNote(item.payload)
-
-			// 请求期间退出 / 切换账号：不要把这批内容回写到当前身份下
-			if (item.uid && (!user.cloud || !user.id || user.id !== item.uid)) {
-				continue
-			}
-
-			// 等待网络期间可能有更新的保存；有就不回写旧正文，只合并云端元信息后再排队
-			const latest = handlers.getNote ? handlers.getNote(item.id) : null
-
-			if (latest && Number(latest.updatedAt) > Number(item.updatedAt)) {
-				if (handlers.applyCloudMeta) await handlers.applyCloudMeta(remote, item.id)
-				const refreshed = handlers.getNote ? handlers.getNote(item.id) : latest
-				enqueue(refreshed || latest)
+	try {
+		for (const item of snapshot) {
+			// 旧版本队列可能没有 uid；不能把来源不明的内容用当前账号 token 回放。
+			// 本地笔记仍在 IDB，确实属于当前身份的内容会由新的保存 / 明确迁移重新入队。
+			if (!item.uid) {
 				removeIfSame(item)
-				scheduleFlush(200)
 				continue
 			}
 
-			removeIfSame(item)
-			if (handlers.applyCloudNote) await handlers.applyCloudNote(remote, item.id)
-			pushed += 1
-		} catch (error) {
-			const handled = await handlePushError(error, item, local)
-			if (handled === 'stop') break
+			// 换账号后，旧账号的待推送内容保留在队列里，等原账号登录再继续
+			if (!user.cloud || !user.id || item.uid !== user.id) {
+				continue
+			}
+
+			// 旧版本可能已经把 n1 / n3 这类短 ID 入队；直接清掉，避免继续弹云端错误
+			if (!CLOUD_NOTE_ID_PATTERN.test(String(item.id))) {
+				removeIfSame(item)
+				continue
+			}
+
+			if ((item.type || 'save') === 'delete') {
+				const result = await flushDelete(item)
+				if (result === 'stop') {
+					failed = true
+					break
+				}
+				pushed += 1
+				continue
+			}
+
+			const local = handlers.getNote ? handlers.getNote(item.id) : null
+			if (!local) {
+				removeIfSame(item)
+				continue
+			}
+
+			// 入队之后本地又改过：用最新内容替换当前条目
+			if (Number(local.updatedAt) > Number(item.updatedAt)) {
+				enqueue(local)
+				continue
+			}
+
+			let remote = null
+			try {
+				remote =
+					item.baseVersion > 0
+						? await cloudUpdateNote(item.id, item.payload, item.baseVersion)
+						: await cloudCreateNote(item.payload)
+
+				// 请求期间退出 / 切换账号：不要把这批内容回写到当前身份下
+				if (!user.cloud || !user.id || user.id !== item.uid) {
+					continue
+				}
+
+				// 等待网络期间可能有更新的保存；有就不回写旧正文，只合并云端元信息后再排队
+				const latest = handlers.getNote ? handlers.getNote(item.id) : null
+
+				if (latest && Number(latest.updatedAt) > Number(item.updatedAt)) {
+					if (handlers.applyCloudMeta) await handlers.applyCloudMeta(remote, item.id)
+					const refreshed = handlers.getNote ? handlers.getNote(item.id) : latest
+					enqueue(refreshed || latest)
+					removeIfSame(item)
+					scheduleFlush(200)
+					continue
+				}
+
+				// 云端已成功，但本地回写可能失败。只有回写成功后才移除队列并计入 pushed，
+				// 否则保留条目重试；重试时用服务端版本走 update，避免重复 create。
+				if (handlers.applyCloudNote) await handlers.applyCloudNote(remote, item.id)
+				removeIfSame(item)
+				pushed += 1
+			} catch (error) {
+				// create / update 已经在服务端成功、只是本地回写失败：
+				// 记住服务端版本，下一次重试走 update（create 本身也由服务端幂等兜底）。
+				if (remote) rememberRemoteVersion(item, remote, local)
+				const handled = await handlePushError(error, item, local)
+				if (handled === 'stop') {
+					failed = true
+					break
+				}
+			}
 		}
+	} finally {
+		// 无论 handler 是否抛错，都必须复位，避免 UI 永久显示「同步中」
+		syncState.syncing = false
+		syncState.pending = queue.length
+		if (failed) syncState.lastError = syncState.lastError || '部分笔记未能同步，稍后重试'
 	}
 
-	syncState.syncing = false
-	syncState.pending = queue.length
-	if (!queue.length) syncState.lastSyncedAt = Date.now()
+	if (!failed && !queue.length) syncState.lastSyncedAt = Date.now()
 
-	return { ok: true, pushed, pending: queue.length }
+	const result = { ok: !failed, pushed, pending: queue.length }
+	if (failed) result.reason = syncState.lastError || 'flush-failed'
+	return result
+}
+
+/** 远端已成功但本地回写失败时，把服务端版本写进队列，重试走 update 而不是再 create。 */
+function rememberRemoteVersion(item, remote, local) {
+	const version = Number(remote?.cloudVersion) || 0
+	if (!version) return
+	const index = queue.findIndex(entry => entry.id === item.id && (entry.type || 'save') === 'save')
+	if (index < 0) return
+
+	queue[index] = {
+		...queue[index],
+		baseVersion: version,
+		payload: toCloudPayload(local),
+		attempts: 0
+	}
+	persistQueue()
 }
 
 async function flushDelete(item) {
@@ -465,8 +513,9 @@ async function handlePushError(error, item, local) {
 
 		// 云端时间更新（另一台设备刚改过）：直接采用远端，不覆盖
 		if (remote && Number(remote.updatedAt) > Number(local.updatedAt)) {
-			removeIfSame(item)
+			// 先应用远端元信息，成功后才移除队列；回写失败时保留条目重试。
 			if (handlers.applyCloudNote) await handlers.applyCloudNote(remoteDoc, item.id)
+			removeIfSame(item)
 			notify('云端有更新的版本，已载入远端内容')
 			return 'continue'
 		}
@@ -484,9 +533,9 @@ async function handlePushError(error, item, local) {
 			return 'continue'
 		}
 
-		// 多次冲突后远端获胜，避免本地反复覆盖
-		removeIfSame(item)
+		// 多次冲突后远端获胜，避免本地反复覆盖；回写成功后才移除队列。
 		if (remoteDoc && handlers.applyCloudNote) await handlers.applyCloudNote(remoteDoc, item.id)
+		removeIfSame(item)
 		notify('云端有更新，已载入远端版本')
 		return 'continue'
 	}

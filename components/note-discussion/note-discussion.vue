@@ -8,7 +8,7 @@
 			</view>
 			<view v-if="cloudLoggedIn" class="discussion-state">
 				<text class="state-dot"></text>
-				<text>{{ own ? '作者' : '已登录' }}</text>
+				<text>{{ isAuthor ? '作者' : '已登录' }}</text>
 			</view>
 		</view>
 
@@ -166,7 +166,7 @@
 				</view>
 
 				<view v-else class="permission-hint">
-					<text>{{ commentDenied ? '当前账号只有阅读权限，不能发表批注。' : '当前账号暂时不能发表批注。' }}</text>
+					<text>{{ commentDenied || canComment === false ? '当前账号只有阅读权限，不能发表批注。' : '当前账号暂时不能发表批注。' }}</text>
 				</view>
 			</view>
 		</view>
@@ -174,6 +174,7 @@
 </template>
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { onHide, onShow } from '@dcloudio/uni-app'
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import {
@@ -198,15 +199,25 @@ const cloudLoggedIn = computed(() => Boolean(user.loggedIn && user.cloud && user
 const identityKey = computed(() => (user.cloud ? 'cloud' : 'local') + ':' + (user.loggedIn ? user.id : 'guest'))
 const activeNoteId = computed(() => String(props.noteId || props.note?.id || '').trim())
 const notePublished = computed(() => Boolean(props.note?.published))
+// 详情页的 own 来自本机可编辑副本；作者从共享链接打开时本机可能还没有副本，
+// 再用云端 ownerId 兜底判断一次。真正的授权写权限仍由服务端校验。
+const isAuthor = computed(() => Boolean(
+	props.own ||
+	(cloudLoggedIn.value && props.note?.ownerId && user.id && props.note.ownerId === user.id)
+))
 const showGrants = computed(() => Boolean(
-	props.own &&
+	isAuthor.value &&
 	cloudLoggedIn.value &&
 	activeNoteId.value &&
 	props.note &&
 	props.note.ownerId &&
 	!['local', 'demo-other'].includes(String(props.note.ownerId))
 ))
-const canAttemptComment = computed(() => Boolean(cloudLoggedIn.value && !commentDenied.value))
+const canAttemptComment = computed(() => Boolean(
+	cloudLoggedIn.value &&
+	canComment.value !== false &&
+	!commentDenied.value
+))
 const threads = computed(() => buildCommentThreads(comments.value))
 const discussionDesc = computed(() => {
 	if (showGrants.value) return '作者可以按账号授予只读 / 批注权限；授权只影响这篇私有笔记，不会改变现有笔记编辑权限。'
@@ -216,6 +227,8 @@ const discussionDesc = computed(() => {
 
 const comments = ref([])
 const grants = ref([])
+// null = 还没拿到服务端权限；false = 明确只读，不能显示输入框。
+const canComment = ref(null)
 const loading = ref(false)
 const loadingMore = ref(false)
 const refreshing = ref(false)
@@ -237,6 +250,9 @@ const grantsLoading = ref(false)
 const revoking = ref('')
 
 let mounted = false
+// uni-app 页面 onHide 与浏览器 visibilitychange 任一发生就暂停；两者都恢复才继续。
+let pageActive = true
+let ownerPage = null
 let pollTimer = null
 let requestSeq = 0
 
@@ -247,15 +263,35 @@ function stopPolling() {
 	}
 }
 
-function isPageVisible() {
+function isDocumentVisible() {
 	if (typeof document === 'undefined' || !document.visibilityState) return true
 	return document.visibilityState === 'visible'
+}
+
+/** 页面级隐藏（切到其它页面）也暂停轮询；DOM 不可见或 onHide 先触发。 */
+function isPageVisible() {
+	return pageActive && isDocumentVisible()
+}
+
+/**
+ * 组件挂在详情页里，uni-app 的 onHide 不一定会传到子组件；
+ * 用 getCurrentPages() 栈顶判断当前页面是否仍在前台，避免被覆盖后还轮询。
+ */
+function isOwnerPageTop() {
+	if (!ownerPage || typeof getCurrentPages !== 'function') return true
+	try {
+		const pages = getCurrentPages()
+		return Boolean(pages && pages.length && pages[pages.length - 1] === ownerPage)
+	} catch (error) {
+		// 非 uni 运行时（或页面栈尚未就绪）时不要阻断轮询。
+		return true
+	}
 }
 
 function startPolling() {
 	stopPolling()
 	if (!mounted || !activeNoteId.value || serviceUnavailable.value || loadError.value) return
-	if (!isPageVisible()) return
+	if (!isPageVisible() || !isOwnerPageTop()) return
 
 	pollTimer = setInterval(() => {
 		if (!mounted || serviceUnavailable.value || loadError.value) {
@@ -266,8 +302,24 @@ function startPolling() {
 			stopPolling()
 			return
 		}
+		// 被其它页面覆盖时保留定时器但跳过请求；返回后下一次 tick 自动恢复。
+		if (!isOwnerPageTop()) return
 		refreshComments()
 	}, COLLAB_POLL_INTERVAL)
+}
+
+/** 权限被收回 / 登录失效后，不能继续把上一次成功读取的私有批注留在页面上。 */
+function clearDiscussionContent() {
+	comments.value = []
+	grants.value = []
+	canComment.value = false
+	hasMore.value = false
+	nextSkip.value = 0
+	pagesLoaded.value = 0
+	replyTo.value = null
+	draft.value = ''
+	quote.value = ''
+	commentDenied.value = true
 }
 
 function resetDiscussion() {
@@ -275,6 +327,7 @@ function resetDiscussion() {
 	stopPolling()
 	comments.value = []
 	grants.value = []
+	canComment.value = null
 	loading.value = false
 	loadingMore.value = false
 	refreshing.value = false
@@ -307,10 +360,13 @@ function handleReadError(error) {
 
 	serviceUnavailable.value = false
 	if (code === 'NOT_AVAILABLE') {
+		// 撤权后服务端立即拒绝；组件必须同步清掉旧正文批注，不能靠轮询等下一条。
+		clearDiscussionContent()
 		loadError.value = '批注暂不可用：笔记尚未同步到云端，或当前账号没有访问权限。'
 		return
 	}
 	if (['TOKEN_INVALID', 'TOKEN_EXPIRED', 'NO_SESSION', 'ACCOUNT_NOT_FOUND'].includes(code)) {
+		clearDiscussionContent()
 		loadError.value = '云端登录已失效，请重新登录后再查看批注。'
 		return
 	}
@@ -334,6 +390,7 @@ async function loadDiscussion({ manual = false } = {}) {
 
 		comments.value = result.comments
 		hasMore.value = result.hasMore
+		canComment.value = result.canComment
 		nextSkip.value = result.comments.length
 		pagesLoaded.value = 1
 		loadError.value = ''
@@ -361,6 +418,8 @@ async function refreshComments() {
 		const collected = []
 		let skip = 0
 		let more = false
+		let permission = undefined
+		let fetchedPages = 0
 
 		for (let page = 0; page < pages; page += 1) {
 			const result = await listComments({ noteId: activeNoteId.value, skip, limit: 30 })
@@ -368,14 +427,18 @@ async function refreshComments() {
 			collected.push(...result.comments)
 			skip += result.comments.length
 			more = result.hasMore
+			permission = result.canComment
+			fetchedPages = page + 1
 			if (!result.hasMore) break
 		}
 
 		comments.value = mergeCommentPages([], collected)
 		hasMore.value = more
+		canComment.value = permission === undefined ? canComment.value : permission
 		nextSkip.value = skip
-		pagesLoaded.value = pages
+		pagesLoaded.value = Math.max(1, fetchedPages)
 		loadError.value = ''
+		serviceUnavailable.value = false
 	} catch (error) {
 		if (!mounted || seq !== requestSeq) return
 		handleReadError(error)
@@ -397,6 +460,7 @@ async function loadMore() {
 		comments.value = mergeCommentPages(comments.value, result.comments)
 		nextSkip.value += result.comments.length
 		hasMore.value = result.hasMore
+		if (result.canComment !== null) canComment.value = result.canComment
 		pagesLoaded.value += 1
 		loadError.value = ''
 	} catch (error) {
@@ -421,9 +485,14 @@ async function loadGrants() {
 	} catch (error) {
 		if (!mounted || seq !== requestSeq) return
 		const code = error?.code || ''
-		if (code === 'CLOUD_NOT_DEPLOYED' || code === 'CLOUD_UNAVAILABLE') grantError.value = COLLAB_NOT_DEPLOYED_MESSAGE
-		else if (code === 'NOT_AVAILABLE') grantError.value = '没有授权管理权限。'
-		else grantError.value = error?.message || '读取授权失败。'
+		if (code === 'CLOUD_NOT_DEPLOYED' || code === 'CLOUD_UNAVAILABLE') {
+			grantError.value = COLLAB_NOT_DEPLOYED_MESSAGE
+		} else if (code === 'NOT_AVAILABLE') {
+			grants.value = []
+			grantError.value = '没有授权管理权限。'
+		} else {
+			grantError.value = error?.message || '读取授权失败。'
+		}
 	} finally {
 		if (seq === requestSeq) grantsLoading.value = false
 	}
@@ -471,6 +540,7 @@ async function submitComment() {
 		draft.value = ''
 		quote.value = ''
 		replyTo.value = null
+		canComment.value = true
 		commentDenied.value = false
 		loadError.value = ''
 		uni.showToast({ title: wasReply ? '已发表回复' : '已发表批注', icon: 'none' })
@@ -479,8 +549,12 @@ async function submitComment() {
 		if (!mounted || seq !== requestSeq) return
 		const code = error?.code || ''
 		if (code === 'NOT_AVAILABLE') {
+			canComment.value = false
 			commentDenied.value = true
 			uni.showToast({ title: '当前账号只有阅读权限，不能发表批注', icon: 'none' })
+			// 可能是 reader 尝试发言，也可能是刚被撤权。重新读一次：
+			// reader 仍能读，内容保留；被撤权则这次读取会立即 NOT_AVAILABLE 并清空旧批注。
+			loadDiscussion({ manual: true })
 		} else if (['TOKEN_INVALID', 'TOKEN_EXPIRED', 'NO_SESSION', 'ACCOUNT_NOT_FOUND'].includes(code)) {
 			uni.showToast({ title: '登录已失效，请重新登录', icon: 'none' })
 		} else {
@@ -606,18 +680,24 @@ function retryRead() {
 	loadDiscussion({ manual: true })
 }
 
+/** 页面重新可见：失败态按一次重试，正常态恢复轮询并顺手补一次刷新。 */
+function resumeAfterVisible() {
+	if (!mounted || serviceUnavailable.value || !isPageVisible() || !isOwnerPageTop()) return
+	if (loadError.value) {
+		retryRead()
+		return
+	}
+	if (comments.value.length) refreshComments()
+	if (!pollTimer) startPolling()
+}
+
 function handleVisibilityChange() {
 	if (!mounted) return
 	if (!isPageVisible()) {
 		stopPolling()
 		return
 	}
-	if (serviceUnavailable.value) return
-	if (loadError.value) {
-		retryRead()
-		return
-	}
-	if (!pollTimer) startPolling()
+	resumeAfterVisible()
 }
 
 function handleOnline() {
@@ -675,19 +755,44 @@ watch(activeNoteId, () => {
 })
 
 watch(showGrants, visible => {
-	if (!mounted || !visible) return
+	if (!mounted) return
+	if (!visible) {
+		grants.value = []
+		return
+	}
 	loadGrants()
 })
 
 onMounted(() => {
 	ensureUserLoaded()
 	mounted = true
+	pageActive = true
+	try {
+		const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+		ownerPage = pages && pages.length ? pages[pages.length - 1] : null
+	} catch (error) {
+		ownerPage = null
+	}
 	bindEvents()
 	if (activeNoteId.value) loadDiscussion()
 })
 
+// 页面被 navigateTo / tab 切换覆盖时，组件不会卸载；必须在这里停掉定时器，
+// 否则隐藏页面仍会每 10 秒请求一次私有批注。
+onHide(() => {
+	pageActive = false
+	stopPolling()
+})
+
+onShow(() => {
+	if (!mounted) return
+	pageActive = true
+	resumeAfterVisible()
+})
+
 onUnmounted(() => {
 	mounted = false
+	pageActive = false
 	requestSeq += 1
 	stopPolling()
 	unbindEvents()

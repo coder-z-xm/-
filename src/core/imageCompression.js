@@ -2,7 +2,7 @@
  * 图片导入压缩（纯前端，H5 浏览器可用；无浏览器 API 时静默降级）。
  *
  * 目标：
- * - PNG/JPEG 解码后按原比例缩放，最长边不超过 MAX_IMAGE_EDGE(1600px)，只缩不放。
+ * - PNG/JPEG 压缩候选按原比例缩放，最长边不超过 MAX_IMAGE_EDGE(1600px)，只缩不放。
  * - JPEG 按质量阶梯逐步降低编码质量，直到体积进入预算（预算 = 单文件上限与
  *   总量余量取小，由 fileImport 传入，本模块不自带限额，不扩大 2MB/4MB 约束）。
  * - 带透明的 PNG 保持透明：绘制时不铺任何底色，输出仍是 image/png。
@@ -25,8 +25,9 @@ export const MAX_IMAGE_EDGE = 1600
 /** JPEG 质量阶梯：从高到低逐档尝试，进入预算即停 */
 export const JPEG_QUALITY_STEPS = [0.85, 0.72, 0.6, 0.5, 0.4]
 
-/** 解码像素总量护栏（约 40MP）：防止“解码炸弹”撑爆 canvas，超限按解码失败兜底 */
+/** PNG/JPEG 头部预检与解码后的二次像素护栏；超限不能回退为原图导入。 */
 export const MAX_IMAGE_PIXELS = 40000000
+export const MAX_SOURCE_IMAGE_EDGE = 32768
 
 /** 扩展名 → 输出 MIME。PNG 仍输出 PNG（保透明），JPEG 仍输出 JPEG */
 export const MIME_BY_EXTENSION = {
@@ -41,16 +42,16 @@ export const MIME_BY_EXTENSION = {
  * @returns {{width:number,height:number,scaled:boolean,scale:number}|null}
  */
 export function computeScaledDimensions(width, height, maxEdge = MAX_IMAGE_EDGE) {
-	const w = Math.max(0, Math.floor(Number(width) || 0))
-	const h = Math.max(0, Math.floor(Number(height) || 0))
-	if (!w || !h) return null
+	const w = Math.floor(Number(width)), h = Math.floor(Number(height))
+	const edge = Math.min(MAX_IMAGE_EDGE, Math.floor(Number(maxEdge)))
+	if (![w, h, edge].every(Number.isFinite) || w <= 0 || h <= 0 || edge <= 0) return null
 
 	const longest = Math.max(w, h)
-	if (longest <= maxEdge) {
+	if (longest <= edge) {
 		return { width: w, height: h, scaled: false, scale: 1 }
 	}
 
-	const scale = maxEdge / longest
+	const scale = edge / longest
 	return {
 		width: Math.max(1, Math.round(w * scale)),
 		height: Math.max(1, Math.round(h * scale)),
@@ -64,8 +65,9 @@ export function computeScaledDimensions(width, height, maxEdge = MAX_IMAGE_EDGE)
  * 纯函数；上限数值由调用方（fileImport 的 2MB/4MB 常量）传入。
  */
 export function resolveBudgetBytes({ existingTotal = 0, maxSingle, maxTotal }) {
-	const remaining = Math.max(0, (Number(maxTotal) || 0) - (Number(existingTotal) || 0))
-	const single = Math.max(0, Number(maxSingle) || 0)
+	const existing = Number(existingTotal), total = Number(maxTotal), single = Number(maxSingle)
+	if (![existing, total, single].every(Number.isFinite) || total <= 0 || single <= 0) return 0
+	const remaining = Math.max(0, total - Math.max(0, existing))
 	return Math.min(single, remaining)
 }
 
@@ -76,10 +78,10 @@ export function resolveBudgetBytes({ existingTotal = 0, maxSingle, maxTotal }) {
  */
 export function shouldAttemptImageDecode(extension, size, decodeLimit) {
 	const ext = String(extension || '').toLowerCase()
-	if (!MIME_BY_EXTENSION[ext]) return false
+	if (!Object.prototype.hasOwnProperty.call(MIME_BY_EXTENSION, ext)) return false
 
-	const bytes = Number(size) || 0
-	if (bytes <= 0) return false
+	const bytes = Number(size)
+	if (!Number.isFinite(bytes) || bytes <= 0) return false
 
 	return bytes <= (Number(decodeLimit) || 0)
 }
@@ -92,7 +94,7 @@ export function shouldAttemptImageDecode(extension, size, decodeLimit) {
  */
 export function chooseLadderResult(results, budget) {
 	const list = (Array.isArray(results) ? results : []).filter(
-		item => item && (Number(item.size) || 0) > 0
+		item => item && Number.isFinite(Number(item.size)) && Number(item.size) > 0
 	)
 	if (!list.length) return null
 
@@ -114,11 +116,75 @@ export function chooseLadderResult(results, budget) {
 export function decideAdoption({ originalSize, outputSize, budget }) {
 	const original = Number(originalSize) || 0
 	const output = Number(outputSize) || 0
-
-	if (output <= 0) return 'reject'
+	if (![original, output, budget].every(Number.isFinite) || original <= 0 || output <= 0 || budget <= 0) return 'reject'
 	if (output > budget) return 'reject'
 	if (output >= original) return 'keep-original'
 	return 'adopt'
+}
+
+function abortError() {
+	const error = new Error('导入已取消')
+	error.name = 'AbortError'
+	return error
+}
+
+// Native bitmap decoding and toBlob cannot be stopped. Drop late outputs and,
+// for bitmaps, close a result that arrives after the caller has cancelled.
+function withAbort(pending, signal, releaseLate = () => {}) {
+	return new Promise((resolve, reject) => {
+		let settled = false
+		const disposeLate = value => { try { releaseLate(value) } catch { /* Already released by the decoder. */ } }
+		const cleanup = () => signal?.removeEventListener?.('abort', cancel)
+		function cancel() { if (!settled) { settled = true; cleanup(); reject(abortError()) } }
+		if (signal?.aborted) cancel()
+		else signal?.addEventListener?.('abort', cancel, { once: true })
+		Promise.resolve(pending).then(value => {
+			if (settled) { disposeLate(value); return }
+			if (signal?.aborted) { disposeLate(value); cancel(); return }
+			settled = true; cleanup(); resolve(value)
+		}, error => {
+			if (settled) return
+			settled = true; cleanup(); reject(signal?.aborted ? abortError() : error)
+		})
+	})
+}
+
+function once(action) {
+	let released = false
+	return () => { if (!released) { released = true; try { action() } catch { /* Best effort cleanup. */ } } }
+}
+
+/** Read only a bounded header so huge PNG/JPEG dimensions can fail before full decode. */
+export async function readImageHeaderDimensions(file, { signal } = {}) {
+	if (typeof file?.slice !== 'function') return null
+	const slice = file.slice(0, 256 * 1024)
+	if (typeof slice.arrayBuffer !== 'function') return null
+	const bytes = new Uint8Array(await withAbort(slice.arrayBuffer(), signal))
+	if (bytes.length >= 24 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => bytes[index] === value)) {
+		const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+		return { width: view.getUint32(16), height: view.getUint32(20), mime: 'image/png' }
+	}
+	if (bytes[0] !== 255 || bytes[1] !== 216) return null
+	let offset = 2
+	while (offset + 3 < bytes.length) {
+		if (bytes[offset++] !== 255) return null
+		while (bytes[offset] === 255) offset += 1
+		const marker = bytes[offset++]
+		if (marker === 217 || marker === 218) return null
+		if (marker === 216 || marker === 1 || marker >= 208 && marker <= 215) continue
+		if (offset + 2 > bytes.length) return null
+		const length = bytes[offset] * 256 + bytes[offset + 1]
+		if (length < 2 || offset + length > bytes.length) return null
+		if ([192, 193, 194, 195, 197, 198, 199, 201, 202, 203, 205, 206, 207].includes(marker) && length >= 7) {
+			return { width: bytes[offset + 5] * 256 + bytes[offset + 6], height: bytes[offset + 3] * 256 + bytes[offset + 4], mime: 'image/jpeg' }
+		}
+		offset += length
+	}
+	return null
+}
+
+function excessiveDimensions(width, height) {
+	return width > MAX_SOURCE_IMAGE_EDGE || height > MAX_SOURCE_IMAGE_EDGE || width * height > MAX_IMAGE_PIXELS
 }
 
 /**
@@ -147,7 +213,7 @@ export function createBrowserEnv(hooks = {}) {
 		return typeof ctor === 'function' ? ctor : null
 	}
 
-	function loadImageElement(url) {
+	function loadImageElement(url, signal) {
 		return new Promise((resolve, reject) => {
 			const ImageCtor = getImageCtor()
 			if (!ImageCtor) {
@@ -155,9 +221,19 @@ export function createBrowserEnv(hooks = {}) {
 				return
 			}
 			const img = new ImageCtor()
-			img.onload = () => resolve(img)
-			img.onerror = () => reject(new Error('image-decode-failed'))
-			img.src = url
+			let settled = false
+			const cleanup = () => { img.onload = null; img.onerror = null; signal?.removeEventListener?.('abort', cancel) }
+			const finish = (error, value) => {
+				if (settled) return
+				settled = true; cleanup()
+				if (error) reject(error); else resolve(value)
+			}
+			function cancel() { finish(abortError()); try { img.src = '' } catch { /* Already detached. */ } }
+			img.onload = () => finish(null, img)
+			img.onerror = () => finish(new Error('image-decode-failed'))
+			if (signal?.aborted) { cancel(); return }
+			signal?.addEventListener?.('abort', cancel, { once: true })
+			try { img.src = url } catch (error) { finish(error) }
 		})
 	}
 
@@ -165,19 +241,22 @@ export function createBrowserEnv(hooks = {}) {
 		/** 同步探测：缺少任一关键能力即视为不支持（SSR / 隐私模式 / 旧内核） */
 		supported() {
 			if (!getBitmapDecoder() && !getImageCtor()) return false
-			if (!getUrlApi()) return false
+			if (!getBitmapDecoder() && !getUrlApi()) return false
 			if (!getFileReaderCtor()) return false
 
 			const doc = pick('document')
 			if (!doc || typeof doc.createElement !== 'function') return false
 
+			let canvas
 			try {
-				const canvas = doc.createElement('canvas')
+				canvas = doc.createElement('canvas')
 				if (!canvas || typeof canvas.getContext !== 'function') return false
 				if (!canvas.getContext('2d')) return false
 				if (typeof canvas.toBlob !== 'function') return false
 			} catch (error) {
 				return false
+			} finally {
+				try { if (canvas) { canvas.width = 0; canvas.height = 0 } } catch { /* Unsupported surface. */ }
 			}
 			return true
 		},
@@ -186,17 +265,20 @@ export function createBrowserEnv(hooks = {}) {
 		 * 解码为一个可绘制的源。返回 { source, width, height, release() }。
 		 * release() 负责 close() ImageBitmap 或 revoke() ObjectURL，调用方必须在 finally 里执行。
 		 */
-		async decode(blob) {
+		async decode(blob, { signal } = {}) {
+			if (signal?.aborted) throw abortError()
 			const bitmapDecoder = getBitmapDecoder()
 			if (bitmapDecoder) {
 				let bitmap = null
 				// 优先按 EXIF 方向解码；旧内核不认识该选项时退回无参调用
 				try {
-					bitmap = await bitmapDecoder(blob, { imageOrientation: 'from-image' })
+					bitmap = await withAbort(bitmapDecoder(blob, { imageOrientation: 'from-image' }), signal, value => value?.close?.())
 				} catch (errorWithOption) {
+					if (signal?.aborted || errorWithOption.name === 'AbortError') throw errorWithOption
 					try {
-						bitmap = await bitmapDecoder(blob)
+						bitmap = await withAbort(bitmapDecoder(blob), signal, value => value?.close?.())
 					} catch (errorPlain) {
+						if (signal?.aborted || errorPlain.name === 'AbortError') throw errorPlain
 						bitmap = null
 					}
 				}
@@ -206,13 +288,13 @@ export function createBrowserEnv(hooks = {}) {
 						source: bitmap,
 						width: bitmap.width,
 						height: bitmap.height,
-						release() {
+						release: once(() => {
 							try {
 								if (typeof bitmap.close === 'function') bitmap.close()
 							} catch (error) {
 								// close 失败只能交给 GC，不再影响导入流程
 							}
-						}
+						})
 					}
 				}
 				if (bitmap) {
@@ -232,27 +314,18 @@ export function createBrowserEnv(hooks = {}) {
 			}
 
 			const objectUrl = urlApi.createObjectURL(blob)
+			const revoke = once(() => urlApi.revokeObjectURL(objectUrl))
 			try {
-				const img = await loadImageElement(objectUrl)
+				const img = await loadImageElement(objectUrl, signal)
 				return {
 					source: img,
 					width: img.naturalWidth || img.width || 0,
 					height: img.naturalHeight || img.height || 0,
-					release() {
-						try {
-							urlApi.revokeObjectURL(objectUrl)
-						} catch (error) {
-							// revoke 失败交给 GC
-						}
-					}
+					release: once(() => { revoke(); img.onload = null; img.onerror = null; img.src = '' })
 				}
 			} catch (error) {
 				// 解码失败也必须释放 ObjectURL
-				try {
-					urlApi.revokeObjectURL(objectUrl)
-				} catch (revokeError) {
-					// 忽略
-				}
+				revoke()
 				throw error
 			}
 		},
@@ -265,13 +338,14 @@ export function createBrowserEnv(hooks = {}) {
 			const canvas = doc.createElement('canvas')
 			canvas.width = width
 			canvas.height = height
-			const ctx = canvas.getContext('2d')
-			if (!ctx) throw new Error('no-2d-context')
+			let ctx
+			try { ctx = canvas.getContext('2d'); if (!ctx) throw new Error('no-2d-context') }
+			catch (error) { canvas.width = 0; canvas.height = 0; throw error }
 			return { canvas, ctx }
 		},
 
-		canvasToBlob(canvas, mime, quality) {
-			return new Promise((resolve, reject) => {
+		canvasToBlob(canvas, mime, quality, { signal } = {}) {
+			const pending = new Promise((resolve, reject) => {
 				if (!canvas || typeof canvas.toBlob !== 'function') {
 					reject(new Error('encode-unsupported'))
 					return
@@ -289,9 +363,10 @@ export function createBrowserEnv(hooks = {}) {
 					reject(error)
 				}
 			})
+			return withAbort(pending, signal)
 		},
 
-		blobToDataURL(blob) {
+		blobToDataURL(blob, { signal } = {}) {
 			return new Promise((resolve, reject) => {
 				const ReaderCtor = getFileReaderCtor()
 				if (!ReaderCtor) {
@@ -300,9 +375,20 @@ export function createBrowserEnv(hooks = {}) {
 				}
 				try {
 					const reader = new ReaderCtor()
-					reader.onload = () => resolve(String(reader.result || ''))
-					reader.onerror = () => reject(reader.error || new Error('读取文件失败'))
-					reader.readAsDataURL(blob)
+					let settled = false
+					const cleanup = () => { reader.onload = null; reader.onerror = null; reader.onabort = null; signal?.removeEventListener?.('abort', cancel) }
+					const finish = (error, value) => {
+						if (settled) return
+						settled = true; cleanup()
+						if (error) reject(error); else resolve(value)
+					}
+					function cancel() { finish(abortError()); try { reader.abort?.() } catch { /* Reader already finished. */ } }
+					reader.onload = () => signal?.aborted ? cancel() : finish(null, String(reader.result || ''))
+					reader.onerror = () => finish(reader.error || new Error('读取文件失败'))
+					reader.onabort = () => finish(abortError())
+					if (signal?.aborted) { cancel(); return }
+					signal?.addEventListener?.('abort', cancel, { once: true })
+					try { reader.readAsDataURL(blob) } catch (error) { finish(error) }
 				} catch (error) {
 					reject(error)
 				}
@@ -324,7 +410,7 @@ function releaseDecoded(decoded) {
 }
 
 /**
- * 压缩一张图片文件。永不抛错，永不阻塞主线程；结果一律带 reason。
+ * 异步解码与编码一张图片，质量轮数有界；结果一律带 reason。
  *
  * @param {File|Blob} file 原始图片
  * @param {object} options
@@ -345,48 +431,61 @@ function releaseDecoded(decoded) {
 export async function compressImageFile(file, options = {}) {
 	const originalSize = Number(file && file.size) || 0
 	const budget = Math.max(0, Number(options.budget) || 0)
-	const maxEdge = Math.max(1, Number(options.maxEdge) || MAX_IMAGE_EDGE)
+	const maxEdge = Number.isFinite(Number(options.maxEdge)) && Number(options.maxEdge) > 0 ? Math.min(MAX_IMAGE_EDGE, Number(options.maxEdge)) : MAX_IMAGE_EDGE
 	const steps = (Array.isArray(options.qualitySteps) && options.qualitySteps.length
 		? options.qualitySteps
 		: JPEG_QUALITY_STEPS
 	)
-		.slice()
+		.slice(0, JPEG_QUALITY_STEPS.length)
+		.filter(value => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1)
 		.sort((a, b) => b - a)
 
-	const mime =
+	let mime =
 		options.mime ||
 		(options.extension ? MIME_BY_EXTENSION[String(options.extension).toLowerCase()] : null) ||
 		(file && file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png')
 
 	const signal = options.signal || null
 	const aborted = () => Boolean(signal && signal.aborted)
-	const fail = reason => ({ applied: false, reason, mime, originalSize, budget })
+	let header = null
+	const fail = reason => ({ applied: false, reason, mime, originalSize, budget, ...(header ? { originalWidth: header.width, originalHeight: header.height } : {}) })
 
-	if (!file || originalSize <= 0) return fail('empty-file')
+	if (!file || !Number.isFinite(originalSize) || originalSize <= 0) return fail('empty-file')
 	if (aborted()) return fail('cancelled')
+	if (!Number.isFinite(budget) || budget <= 0) return fail('no-budget')
+	if (!['image/png', 'image/jpeg'].includes(mime)) return fail('unsupported-type')
+	try {
+		header = await readImageHeaderDimensions(file, { signal })
+		if (aborted()) return fail('cancelled')
+		if (header && excessiveDimensions(header.width, header.height)) return fail('too-many-pixels')
+		// An incorrectly named transparent PNG must never be flattened into JPEG.
+		if (header?.mime === 'image/png') mime = 'image/png'
+	} catch (error) { return fail(aborted() || error.name === 'AbortError' ? 'cancelled' : 'decode-failed') }
 
 	const env = options.env || createBrowserEnv()
-	const supported = typeof env.supported === 'function' ? env.supported() : Boolean(env)
+	let supported = false
+	try { supported = typeof env.supported === 'function' ? env.supported() : Boolean(env) } catch { return fail('no-support') }
 	if (!supported) return fail('no-support')
 
 	let decoded = null
 	try {
-		decoded = await env.decode(file)
+		decoded = await env.decode(file, { signal })
 	} catch (error) {
-		return fail('decode-failed')
+		return fail(aborted() || error.name === 'AbortError' ? 'cancelled' : 'decode-failed')
 	}
 
+	let wrap = null
 	try {
 		if (aborted()) return fail('cancelled')
+		if (!decoded || !Number.isFinite(decoded.width) || !Number.isFinite(decoded.height) || decoded.width <= 0 || decoded.height <= 0) return fail('decode-failed')
 
-		if (decoded.width * decoded.height > MAX_IMAGE_PIXELS) {
+		if (excessiveDimensions(decoded.width, decoded.height)) {
 			return fail('too-many-pixels')
 		}
 
 		const dims = computeScaledDimensions(decoded.width, decoded.height, maxEdge)
 		if (!dims) return fail('decode-failed')
 
-		let wrap = null
 		try {
 			wrap = env.createCanvas(dims.width, dims.height)
 		} catch (error) {
@@ -409,11 +508,14 @@ export async function compressImageFile(file, options = {}) {
 				if (aborted()) return fail('cancelled')
 				let blob = null
 				try {
-					blob = await env.canvasToBlob(wrap.canvas, mime, quality)
+					blob = await env.canvasToBlob(wrap.canvas, mime, quality, { signal })
 				} catch (error) {
-					return fail('encode-failed')
+					return fail(aborted() || error.name === 'AbortError' ? 'cancelled' : 'encode-failed')
 				}
+				if (aborted()) return fail('cancelled')
+				if (!blob || blob.type !== mime) return fail('mime-mismatch')
 				const size = Number(blob && blob.size) || 0
+				if (!Number.isFinite(size) || size <= 0) return fail('encode-failed')
 				ladderResults.push({ quality, size, blob })
 				if (size <= budget) break // 已进入预算，停止降质
 			}
@@ -421,10 +523,12 @@ export async function compressImageFile(file, options = {}) {
 			// PNG：单次编码（toBlob 的 quality 参数对 PNG 无意义）
 			let blob = null
 			try {
-				blob = await env.canvasToBlob(wrap.canvas, mime)
+				blob = await env.canvasToBlob(wrap.canvas, mime, undefined, { signal })
 			} catch (error) {
-				return fail('encode-failed')
+				return fail(aborted() || error.name === 'AbortError' ? 'cancelled' : 'encode-failed')
 			}
+			if (aborted()) return fail('cancelled')
+			if (!blob || blob.type !== mime) return fail('mime-mismatch')
 			const size = Number(blob && blob.size) || 0
 			ladderResults = [{ quality: null, size, blob }]
 		}
@@ -441,7 +545,9 @@ export async function compressImageFile(file, options = {}) {
 			width: dims.width,
 			height: dims.height,
 			scaled: dims.scaled,
-			quality: chosen.quality
+			quality: chosen.quality,
+			originalWidth: decoded.width,
+			originalHeight: decoded.height
 		}
 
 		if (decision === 'reject') {
@@ -454,11 +560,12 @@ export async function compressImageFile(file, options = {}) {
 
 		let dataUrl = ''
 		try {
-			dataUrl = await env.blobToDataURL(chosen.blob)
+			dataUrl = await env.blobToDataURL(chosen.blob, { signal })
 		} catch (error) {
-			return { applied: false, reason: 'dataurl-failed', ...base }
+			return { applied: false, reason: aborted() || error.name === 'AbortError' ? 'cancelled' : 'dataurl-failed', ...base }
 		}
-		if (!dataUrl) return { applied: false, reason: 'dataurl-failed', ...base }
+		if (aborted()) return fail('cancelled')
+		if (typeof dataUrl !== 'string' || !dataUrl.startsWith(`data:${mime};base64,`)) return { applied: false, reason: 'dataurl-failed', ...base }
 
 		return {
 			applied: true,
@@ -470,5 +577,6 @@ export async function compressImageFile(file, options = {}) {
 	} finally {
 		// 无论成功、失败还是取消，解码源都只在这里释放一次
 		releaseDecoded(decoded)
+		try { if (wrap?.canvas) { wrap.canvas.width = 0; wrap.canvas.height = 0 } } catch { /* Backing store already released. */ }
 	}
 }

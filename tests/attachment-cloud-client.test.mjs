@@ -148,6 +148,23 @@ test('changing bytes under the same attachment ID cancels old staging and begins
 	assert.equal(h.uploads.size, 1)
 })
 
+test('failed cancellation during a content change retains the old staging id so the next retry can release its reservation', async () => {
+	let failPart = true
+	const h = harness({ hooks: { beforePart(payload) { if (payload.index === 1 && failPart) { failPart = false; throw Error('offline part') } } } })
+	const { file, bytes } = makeFile()
+	await assert.rejects(h.client.uploadNoteAttachment(noteId, file))
+	const old = structuredClone([...h.records.values()][0])
+	bytes[51] ^= 0x5f
+	file.dataUrl = 'data:application/pdf;base64,' + bytes.toString('base64')
+	const cancel = h.server.cancelUpload
+	h.server.cancelUpload = async () => { throw Error('offline during cancellation') }
+	await assert.rejects(h.client.uploadNoteAttachment(noteId, file), error => error.code === 'NETWORK_ERROR')
+	assert.equal([...h.records.values()][0].uploadId, old.uploadId)
+	assert.equal([...h.records.values()][0].sha256, old.sha256)
+	h.server.cancelUpload = cancel
+	assert.equal((await h.client.uploadNoteAttachment(noteId, file)).sha256, sha(bytes))
+})
+
 test('in-flight edits cannot attach an old upload response to changed local bytes', async () => {
 	const h = harness(), { file, bytes } = makeFile()
 	bytes[45] ^= 0x7f

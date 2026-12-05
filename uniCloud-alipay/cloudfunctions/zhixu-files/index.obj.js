@@ -4,8 +4,8 @@
  * 知序 · 私有附件云对象。
  *
  * 设计目标：
- * - 附件只进「私有存储」，客户端永远拿不到 fileID / 存储路径，只能拿服务端派生
- *   的附件 id，再通过 getFileAccess 换取短期 URL。
+ * - 附件只进「私有存储」，不把永久 fileID / 存储路径作为元数据下发；客户端拿
+ *   服务端派生的附件 id，再通过 getFileAccess 换取临时 URL（有效期由存储服务决定）。
  * - 上传走 192KiB 分片，支持断点续传；会话、分片和配额都由服务端校验。
  * - 只有笔记作者、且笔记已经同步到云端，才允许上传 / 删除附件。
  * - 公开笔记（shared === true）匿名可读；私有笔记只有作者可读；「不存在」与
@@ -33,6 +33,7 @@ const authCore = require('zhixu-auth-core')
 const db = uniCloud.database()
 const notes = db.collection('notes')
 const users = db.collection('zhixu-users')
+const grants = db.collection('zhixu-note-grants')
 const files = db.collection('zhixu-files')
 const uploads = db.collection('zhixu-upload-parts')
 
@@ -42,6 +43,7 @@ const MAX_NOTE_TOTAL = 4 * 1024 * 1024
 const MAX_FILES_PER_NOTE = 20
 const MAX_NAME_LENGTH = 200
 const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000
+const COMPLETION_LEASE_MS = 2 * 60 * 1000
 
 const NOTE_ID = /^[A-Za-z0-9_-]{6,64}$/
 const ATTACHMENT_ID = /^[A-Za-z0-9_-]{1,128}$/
@@ -94,11 +96,23 @@ async function requireUser(token) {
 }
 
 /** 可选 token：无效 token 按匿名处理，和 zhixu-notes.get 的读取策略保持一致。 */
-function optionalUid(token) {
+async function optionalUid(token) {
 	if (token === undefined || token === null || token === '') return ''
 	if (typeof token !== 'string' || token.length > 4096) return ''
 	const checked = authCore.verifyToken(token)
-	return checked.ok ? String(checked.payload.uid || '') : ''
+	if (!checked.ok) return ''
+	const user = await getDocument(users, String(checked.payload.uid || ''))
+	return user ? String(user._id) : ''
+}
+
+async function canReadNote(note, uid) {
+	if (!note) return false
+	if (note.shared === true || (uid && note.owner_id === uid)) return true
+	if (!uid) return false
+	const id = 'g_' + crypto.createHash('sha256').update(note._id + '\0' + uid).digest('hex').slice(0, 40)
+	const grant = await getDocument(grants, id)
+	return Boolean(grant && grant.note_id === note._id && grant.owner_id === note.owner_id &&
+		grant.grantee_id === uid && ['reader', 'commenter'].includes(grant.role))
 }
 
 function toMillis(value) {
@@ -179,7 +193,7 @@ function decodeBase64(value) {
 	if (typeof value !== 'string') return null
 	const normalized = value.replace(/\s+/g, '')
 	if (!normalized) return null
-	if (normalized.length > Math.ceil(MAX_FILE_SIZE / 3) * 4) return null
+	if (normalized.length > Math.ceil(PART_SIZE / 3) * 4) return null
 	if (normalized.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(normalized)) return null
 
 	let buffer
@@ -236,6 +250,7 @@ function toFileMeta(doc) {
 	return {
 		id: String(doc._id),
 		noteId: String(doc.note_id),
+		attachmentId: String(doc.attachment_id || ''),
 		name: String(doc.name || '附件').slice(0, MAX_NAME_LENGTH),
 		type: String(doc.type),
 		size: Number(doc.size) || 0,
@@ -269,12 +284,16 @@ async function findIdempotentSession(ownerId, noteId, attachmentId, sha256, now)
 	const rows = (result.data || []).filter(row =>
 		row.kind === 'session' &&
 		row.sha256 === sha256 &&
-		(row.status === 'open' || row.status === 'completed') &&
+		(row.status === 'open' || row.status === 'completing' || row.status === 'completed') &&
 		!isExpired(row, now)
 	)
 	// 已完成优先，其次是仍可续传的 open 会话。
 	rows.sort((left, right) => (left.status === 'completed' ? -1 : 0) - (right.status === 'completed' ? -1 : 0))
 	return rows[0] || null
+}
+
+function sameDeclaration(session, value) {
+	return session.size === value.size && session.mime === value.mime && session.part_count === value.partCount
 }
 
 /**
@@ -284,18 +303,22 @@ async function findIdempotentSession(ownerId, noteId, attachmentId, sha256, now)
 async function cleanupExpired(ownerId, now) {
 	let result
 	try {
-		result = await uploads.where({ owner_id: ownerId }).limit(200).get()
+		result = await uploads.where({ owner_id: ownerId }).orderBy('expires_at', 'asc').limit(200).get()
 	} catch (error) {
 		return
 	}
 	for (const row of result.data || []) {
-		if (!['session', 'part', 'lock'].includes(row.kind)) continue
+		if (!['session', 'part', 'lock', 'cleanup'].includes(row.kind)) continue
 		if (!isExpired(row, now)) continue
 
 		const current = await getDocument(uploads, row._id)
 		if (!current || current.owner_id !== ownerId) continue
-		if (!['session', 'part', 'lock'].includes(current.kind)) continue
+		if (!['session', 'part', 'lock', 'cleanup'].includes(current.kind)) continue
 		if (!isExpired(current, now)) continue
+		if (['session', 'cleanup'].includes(current.kind) && current.staged_file_id) {
+			const ready = await getDocument(files, deriveFileId(current.upload_id))
+			if ((!ready || ready.status !== 'ready' || ready.file_id !== current.staged_file_id) && !await safeDeleteCloud(current.staged_file_id)) continue
+		}
 
 		try {
 			await uploads.where({
@@ -309,7 +332,7 @@ async function cleanupExpired(ownerId, now) {
 	}
 }
 
-async function acquireLock(noteId, ownerId, uploadIdValue, now) {
+async function acquireLock(noteId, ownerId, uploadIdValue, now, reservedSize) {
 	const id = lockId(noteId)
 	for (let attempt = 0; attempt < 2; attempt += 1) {
 		try {
@@ -319,6 +342,7 @@ async function acquireLock(noteId, ownerId, uploadIdValue, now) {
 				note_id: noteId,
 				owner_id: ownerId,
 				upload_id: uploadIdValue,
+				reserved_size: reservedSize,
 				created_at: new Date(now),
 				expires_at: new Date(now + UPLOAD_TTL_MS)
 			})
@@ -351,34 +375,71 @@ async function releaseLock(noteId, uploadIdValue) {
 	}
 }
 
-async function revertToOpen(sessionIdValue, ownerId) {
+async function revertToOpen(sessionIdValue, ownerId, completionToken) {
 	try {
-		await uploads.where({ _id: sessionIdValue, kind: 'session', owner_id: ownerId, status: 'completing' })
+		await uploads.where({ _id: sessionIdValue, kind: 'session', owner_id: ownerId, status: 'completing', completion_token: completionToken })
 			.update({ status: 'open', updated_at: new Date() })
 	} catch (error) {
 		// 保持 completing 时，后续 complete 会通过确定性 file id 恢复或等待过期。
 	}
 }
 
+/** Poisoned parts cannot be replaced safely in place: retire this session and release its reservation. */
+async function rejectUpload(session, ownerId, completionToken) {
+	const result = await uploads.where({ _id: session._id, kind: 'session', owner_id: ownerId, status: 'completing', completion_token: completionToken })
+		.update({ status: 'canceled', updated_at: new Date() })
+	if (!(Number(result && result.updated) > 0)) return
+	try { await uploads.where({ upload_id: session.upload_id, kind: 'part', owner_id: ownerId }).remove() } finally {
+		await releaseLock(session.note_id, session.upload_id)
+	}
+}
+
+async function hasCompletionLease(sid, ownerId, completionToken, noteId) {
+	const [session, note] = await Promise.all([getDocument(uploads, sid), findNote(noteId)])
+	return Boolean(storageConfigured() && session && session.owner_id === ownerId && session.status === 'completing' &&
+		session.completion_token === completionToken && !isExpired(session, Date.now()) && note && note.owner_id === ownerId)
+}
+
 async function completedFileResult(session, ownerId) {
 	const file = session.file_id ? await getDocument(files, session.file_id) : null
 	if (!file || file.status !== 'ready' || file.owner_id !== ownerId) return unavailable()
+	const note = await findNote(file.note_id)
+	if (!storageConfigured() || !note || note.owner_id !== ownerId) return unavailable()
 	return authCore.ok({ file: toFileMeta(file) })
 }
 
 async function safeDeleteCloud(fileID) {
-	if (!fileID) return
+	if (!fileID) return true
 	try {
-		await uniCloud.deleteFile({ fileList: [fileID] })
+		return deleteSucceeded(await uniCloud.deleteFile({ fileList: [fileID] }), fileID)
 	} catch (error) {
 		console.error('[zhixu-files] cleanup uploaded object failed', error)
+		return false
 	}
+}
+
+/** Retain a private cleanup record if storage is temporarily unavailable; never lose its object id. */
+async function deleteOrDefer(fileID, session) {
+	if (await safeDeleteCloud(fileID)) return true
+	try {
+		await uploads.add({
+			_id: 'cleanup_' + sha256Hex(Buffer.from(fileID, 'utf8')).slice(0, 40), kind: 'cleanup',
+			owner_id: session.owner_id, note_id: session.note_id, upload_id: session.upload_id,
+			staged_file_id: fileID, created_at: new Date(), expires_at: new Date()
+		})
+	} catch (error) {
+		// A duplicate means another request already retained this same cleanup task.
+		if (!await getDocument(uploads, 'cleanup_' + sha256Hex(Buffer.from(fileID, 'utf8')).slice(0, 40))) {
+			console.error('[zhixu-files] retain private cleanup task failed', error)
+		}
+	}
+	return false
 }
 
 function deleteSucceeded(result, fileID) {
 	const list = result && Array.isArray(result.fileList) ? result.fileList : null
 	if (!list || !list.length) return false
-	const entry = list.find(item => String(item && item.fileID) === String(fileID)) || list[0]
+	const entry = list.find(item => String(item && item.fileID) === String(fileID))
 	if (!entry) return false
 	if (entry.status === undefined || entry.status === null) return true
 	if (Number(entry.status) === 0) return true
@@ -411,15 +472,17 @@ module.exports = {
 			: receivedIndexes(session.upload_id, auth.uid, session.part_count, now)
 		const idempotent = await findIdempotentSession(auth.uid, value.noteId, value.attachmentId, value.sha256, now)
 		if (idempotent) {
+			if (!sameDeclaration(idempotent, value)) return invalid('相同附件校验值的大小或类型声明不一致')
 			return authCore.ok({ uploadId: idempotent.upload_id, received: await resumed(idempotent), partSize: PART_SIZE })
 		}
 
 		const uploadId = 'up_' + crypto.randomBytes(24).toString('hex')
-		const locked = await acquireLock(value.noteId, auth.uid, uploadId, now)
+		const locked = await acquireLock(value.noteId, auth.uid, uploadId, now, value.size)
 		if (!locked) {
 			// 同附件并发：对方可能刚创建好会话，优先做幂等返回。
 			const raced = await findIdempotentSession(auth.uid, value.noteId, value.attachmentId, value.sha256, now)
 			if (raced) {
+				if (!sameDeclaration(raced, value)) return invalid('相同附件校验值的大小或类型声明不一致')
 				return authCore.ok({ uploadId: raced.upload_id, received: await resumed(raced), partSize: PART_SIZE })
 			}
 			return authCore.fail('UPLOAD_IN_PROGRESS', '这条笔记已有附件正在上传，请稍后继续')
@@ -430,6 +493,7 @@ module.exports = {
 			const again = await findIdempotentSession(auth.uid, value.noteId, value.attachmentId, value.sha256, now)
 			if (again) {
 				await releaseLock(value.noteId, uploadId)
+				if (!sameDeclaration(again, value)) return invalid('相同附件校验值的大小或类型声明不一致')
 				return authCore.ok({ uploadId: again.upload_id, received: await resumed(again), partSize: PART_SIZE })
 			}
 
@@ -562,6 +626,12 @@ module.exports = {
 			console.error('[zhixu-files] save part failed', error)
 			return authCore.fail('DB_ERROR', '保存分片失败，请稍后重试')
 		}
+		const [latestSession, currentNote] = await Promise.all([getDocument(uploads, sessionId(uploadId)), findNote(session.note_id)])
+		if (!storageConfigured() || !latestSession || latestSession.status !== 'open' || latestSession.owner_id !== auth.uid ||
+			!currentNote || currentNote.owner_id !== auth.uid || isExpired(latestSession, Date.now())) {
+			await uploads.where({ _id: id, kind: 'part', owner_id: auth.uid, part_sha256: digest }).remove()
+			return unavailable()
+		}
 
 		return authCore.ok({})
 	},
@@ -601,19 +671,24 @@ module.exports = {
 			return authCore.ok({ file: toFileMeta(knownFile) })
 		}
 
-		if (session.status === 'open') {
-			const cas = await uploads.where({
-				_id: sid,
-				kind: 'session',
-				owner_id: auth.uid,
-				status: 'open'
-			}).update({ status: 'completing', updated_at: new Date(now) })
-			if (!(Number(cas && cas.updated) > 0)) {
-				const fresh = await getDocument(uploads, sid)
-				if (!fresh || fresh.owner_id !== auth.uid) return unavailable()
-				if (fresh.status === 'completed') return completedFileResult(fresh, auth.uid)
-				return authCore.fail('UPLOAD_IN_PROGRESS', '附件正在完成上传，请稍后重试')
-			}
+		const completionToken = crypto.randomBytes(12).toString('hex')
+		const completionFilter = { _id: sid, kind: 'session', owner_id: auth.uid, status: session.status }
+		if (session.status === 'completing') {
+			const deadline = toMillis(session.completion_expires_at) || toMillis(session.updated_at) + COMPLETION_LEASE_MS
+			if (deadline > now) return authCore.fail('UPLOAD_IN_PROGRESS', '附件正在完成上传，请稍后重试')
+			// A crashed completer may be replaced only by a CAS against its own lease.
+			if (session.completion_token) completionFilter.completion_token = session.completion_token
+			else completionFilter.updated_at = session.updated_at
+		}
+		const cas = await uploads.where(completionFilter).update({
+			status: 'completing', completion_token: completionToken,
+			completion_expires_at: new Date(now + COMPLETION_LEASE_MS), updated_at: new Date(now)
+		})
+		if (!(Number(cas && cas.updated) > 0)) {
+			const fresh = await getDocument(uploads, sid)
+			if (!fresh || fresh.owner_id !== auth.uid) return unavailable()
+			if (fresh.status === 'completed') return completedFileResult(fresh, auth.uid)
+			return authCore.fail('UPLOAD_IN_PROGRESS', '附件正在完成上传，请稍后重试')
 		}
 
 		const partResult = await uploads
@@ -631,8 +706,8 @@ module.exports = {
 		for (let partIndex = 0; partIndex < session.part_count; partIndex += 1) {
 			const record = byIndex.get(partIndex)
 			const chunk = record ? decodeBase64(record.data) : null
-			if (!chunk || chunk.length !== expectedPartSize(session, partIndex)) {
-				await revertToOpen(sid, auth.uid)
+			if (!chunk || isExpired(record, now) || chunk.length !== expectedPartSize(session, partIndex) || sha256Hex(chunk) !== record.part_sha256) {
+				await revertToOpen(sid, auth.uid, completionToken)
 				return authCore.fail('UPLOAD_INCOMPLETE', '附件分片不完整，请继续上传后再完成')
 			}
 			chunks.push(chunk)
@@ -640,26 +715,27 @@ module.exports = {
 
 		const content = Buffer.concat(chunks)
 		if (content.length !== session.size) {
-			await revertToOpen(sid, auth.uid)
+			await revertToOpen(sid, auth.uid, completionToken)
 			return authCore.fail('UPLOAD_INCOMPLETE', '附件分片大小与声明不一致，请重新上传')
 		}
 		if (sha256Hex(content) !== session.sha256) {
-			await revertToOpen(sid, auth.uid)
+			await rejectUpload(session, auth.uid, completionToken)
 			return authCore.fail('HASH_MISMATCH', '附件校验失败，请重新上传')
 		}
 		if (!hasMagic(content, session.mime)) {
-			await revertToOpen(sid, auth.uid)
+			await rejectUpload(session, auth.uid, completionToken)
 			return authCore.fail('INVALID_FILE_TYPE', '附件内容与声明类型不匹配')
 		}
 
 		// 校验期间可能被取消：只有仍处于 completing 且属于本人时才继续写存储。
-		const guard = await getDocument(uploads, sid)
-		if (!guard || guard.owner_id !== auth.uid || guard.status !== 'completing') return unavailable()
+		if (!await hasCompletionLease(sid, auth.uid, completionToken, session.note_id)) return unavailable()
 
 		const fileId = deriveFileId(uploadId)
-		const cloudPath = cloudPathFor(auth.uid, session.note_id, fileId, session.ext)
+		// Each completion attempt has its own private object. Cleaning up a stale attempt
+		// must never delete the canonical object's bytes from a newer successful attempt.
+		const cloudPath = cloudPathFor(auth.uid, session.note_id, fileId + '_' + completionToken, session.ext)
 		if (!cloudPath) {
-			await revertToOpen(sid, auth.uid)
+			await revertToOpen(sid, auth.uid, completionToken)
 			return invalid('附件存储路径不合法')
 		}
 
@@ -672,13 +748,23 @@ module.exports = {
 			})
 		} catch (error) {
 			console.error('[zhixu-files] uploadFile failed', error)
-			await revertToOpen(sid, auth.uid)
+			await revertToOpen(sid, auth.uid, completionToken)
 			return authCore.fail('STORAGE_UPLOAD_FAILED', '附件写入私有存储失败，请稍后重试')
 		}
 		const fileID = uploaded && uploaded.fileID
 		if (typeof fileID !== 'string' || !fileID) {
-			await revertToOpen(sid, auth.uid)
+			await revertToOpen(sid, auth.uid, completionToken)
 			return authCore.fail('STORAGE_UPLOAD_FAILED', '私有存储未返回文件标识，请稍后重试')
+		}
+		if (!await hasCompletionLease(sid, auth.uid, completionToken, session.note_id)) {
+			await deleteOrDefer(fileID, session)
+			return unavailable()
+		}
+		await uploads.where({ _id: sid, kind: 'session', owner_id: auth.uid, status: 'completing', completion_token: completionToken })
+			.update({ staged_file_id: fileID, updated_at: new Date() })
+		if (!await hasCompletionLease(sid, auth.uid, completionToken, session.note_id)) {
+			await deleteOrDefer(fileID, session)
+			return unavailable()
 		}
 
 		const fileDoc = {
@@ -706,13 +792,15 @@ module.exports = {
 			const existing = await getDocument(files, fileId)
 			if (!existing) {
 				// 没有文件记录时，尽量把刚写进去的对象清理掉，不留下悬空文件。
-				await safeDeleteCloud(fileID)
-				await revertToOpen(sid, auth.uid)
+				await deleteOrDefer(fileID, session)
+				await revertToOpen(sid, auth.uid, completionToken)
 				console.error('[zhixu-files] save file metadata failed', error)
 				return authCore.fail('DB_ERROR', '保存附件信息失败，请稍后重试')
 			}
 			finalDoc = existing
+			if (existing.file_id !== fileID) await deleteOrDefer(fileID, session)
 		}
+		if (finalDoc.status !== 'ready' || finalDoc.owner_id !== auth.uid || finalDoc.note_id !== session.note_id || finalDoc.sha256 !== session.sha256) return unavailable()
 
 		await uploads.where({ _id: sid, kind: 'session', owner_id: auth.uid }).update({
 			status: 'completed',
@@ -728,7 +816,8 @@ module.exports = {
 		}
 		await releaseLock(session.note_id, uploadId)
 
-		if (finalDoc.status !== 'ready' || finalDoc.owner_id !== auth.uid) return unavailable()
+		const currentNote = await findNote(session.note_id)
+		if (!storageConfigured() || !currentNote || currentNote.owner_id !== auth.uid) return unavailable()
 		return authCore.ok({ file: toFileMeta(finalDoc) })
 	},
 
@@ -739,17 +828,19 @@ module.exports = {
 		if (!Number.isInteger(limit) || limit < 1) return invalid('分页参数不合法')
 		const take = Math.min(limit, MAX_FILES_PER_NOTE)
 
-		const uid = optionalUid(token)
+		const uid = await optionalUid(token)
 		const note = await findNote(noteId)
-		if (!note || (note.shared !== true && note.owner_id !== uid)) return unavailable()
+		if (!await canReadNote(note, uid)) return unavailable()
 
 		const result = await files
-			.where({ note_id: noteId, status: 'ready' })
+			.where({ note_id: noteId, owner_id: note.owner_id, status: 'ready' })
 			.orderBy('created_at', 'asc')
 			.skip(skip)
 			.limit(take)
 			.get()
 		const rows = (result.data || []).filter(row => row.status === 'ready')
+		const currentNote = await findNote(noteId)
+		if (!storageConfigured() || !currentNote || currentNote.owner_id !== note.owner_id || !await canReadNote(currentNote, uid)) return unavailable()
 		return authCore.ok({
 			files: rows.map(toFileMeta),
 			hasMore: rows.length === take,
@@ -761,12 +852,12 @@ module.exports = {
 		if (!storageConfigured()) return notConfigured()
 		if (!SAFE_SEGMENT.test(String(id || ''))) return invalid('附件 ID 不合法')
 
-		const uid = optionalUid(token)
+		const uid = await optionalUid(token)
 		const file = await getDocument(files, id)
 		if (!file || file.status !== 'ready') return unavailable()
 
 		const note = await findNote(file.note_id)
-		if (!note || (note.shared !== true && note.owner_id !== uid)) return unavailable()
+		if (!await canReadNote(note, uid)) return unavailable()
 		// 文件必须仍然属于该笔记的作者，避免历史脏数据越权。
 		if (file.owner_id !== note.owner_id) return unavailable()
 		if (!file.file_id) return authCore.fail('STORAGE_URL_FAILED', '附件存储信息不完整，请联系管理员')
@@ -779,11 +870,17 @@ module.exports = {
 			return authCore.fail('STORAGE_URL_FAILED', '获取附件访问地址失败，请稍后重试')
 		}
 		const list = result && Array.isArray(result.fileList) ? result.fileList : []
-		const entry = list.find(item => String(item && item.fileID) === String(file.file_id)) || list[0]
+		const entry = list.find(item => String(item && item.fileID) === String(file.file_id))
 		const url = entry && entry.tempFileURL
-		if (!url || !/^https?:\/\//i.test(String(url))) {
+		if (!url || (entry.status !== undefined && Number(entry.status) !== 0) || !/^https:\/\//i.test(String(url))) {
 			return authCore.fail('STORAGE_URL_FAILED', '获取附件访问地址失败，请稍后重试')
 		}
+		// Signing is asynchronous. Unpublishing/deleting while it is in flight must
+		// prevent disclosure of its URL, even when the initial authorization passed.
+		const [currentNote, currentFile, currentUid] = await Promise.all([findNote(file.note_id), getDocument(files, id), optionalUid(token)])
+		if (!storageConfigured() || !currentNote || currentNote.owner_id !== file.owner_id ||
+			currentUid !== uid || !await canReadNote(currentNote, currentUid) ||
+			!currentFile || currentFile.status !== 'ready' || currentFile.file_id !== file.file_id) return unavailable()
 
 		return authCore.ok({ file: toFileMeta(file), url: String(url) })
 	},
@@ -801,6 +898,8 @@ module.exports = {
 			return unavailable()
 		}
 		if (file.owner_id !== auth.uid) return unavailable()
+		const note = await findNote(file.note_id)
+		if (!note || note.owner_id !== auth.uid) return unavailable()
 		if (!file.file_id) return authCore.fail('STORAGE_DELETE_FAILED', '附件存储信息不完整，未执行删除')
 
 		let result
@@ -849,7 +948,16 @@ module.exports = {
 		if (session.status === 'completing') {
 			return authCore.fail('UPLOAD_IN_PROGRESS', '附件正在完成上传，请稍后重试')
 		}
-		if (session.status === 'canceled') return authCore.ok({ uploadId })
+		if (session.status !== 'open' && session.status !== 'canceled') return unavailable()
+		if (session.status === 'open') {
+			const canceled = await uploads.where({ _id: sid, kind: 'session', owner_id: auth.uid, status: 'open' })
+				.update({ status: 'canceled', updated_at: new Date() })
+			if (!(Number(canceled && canceled.updated) > 0)) {
+				const current = await getDocument(uploads, sid)
+				if (current && current.status === 'completed') return authCore.ok({ uploadId })
+				return authCore.fail('UPLOAD_IN_PROGRESS', '附件正在完成上传，请稍后重试')
+			}
+		}
 
 		try {
 			await uploads.where({ upload_id: uploadId, kind: 'part', owner_id: auth.uid }).remove()
@@ -857,10 +965,6 @@ module.exports = {
 			console.error('[zhixu-files] remove parts failed', error)
 			return authCore.fail('DB_ERROR', '取消上传失败，请稍后重试')
 		}
-		await uploads.where({ _id: sid, kind: 'session', owner_id: auth.uid }).update({
-			status: 'canceled',
-			updated_at: new Date()
-		})
 		await releaseLock(session.note_id, uploadId)
 		return authCore.ok({ uploadId })
 	}

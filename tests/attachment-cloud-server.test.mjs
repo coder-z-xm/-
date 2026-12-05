@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import crypto from 'node:crypto'
 import { createRequire } from 'node:module'
+import { createAttachmentCloudClient } from '../src/core/attachmentCloud.js'
 
 const require = createRequire(import.meta.url)
 const auth = require('../uniCloud-alipay/cloudfunctions/common/zhixu-auth-core/index.js')
@@ -118,16 +119,20 @@ function createMockStorage() {
 			if (input.cloudPathAsRealPath !== true) throw Error('private storage requires cloudPathAsRealPath')
 			const fileID = 'cloud://mock-private/' + input.cloudPath
 			objects.set(fileID, Buffer.from(input.fileContent))
+			await state.afterUpload?.({ fileID, input })
 			return { fileID, fileURL: 'https://storage.example.test/' + encodeURIComponent(input.cloudPath) }
 		},
 		async deleteFile(input) {
 			calls.delete.push(structuredClone(input))
+			if (state.deleteResult) return structuredClone(state.deleteResult)
 			if (state.failDelete) return { fileList: [{ fileID: input.fileList[0], status: -1, errMsg: 'mock delete failed' }] }
 			for (const fileID of input.fileList) objects.delete(fileID)
 			return { fileList: input.fileList.map(fileID => ({ fileID, status: 0, errMsg: 'ok' })) }
 		},
 		async getTempFileURL(input) {
 			calls.url.push(structuredClone(input))
+			await state.beforeUrl?.(input)
+			if (state.urlResult) return structuredClone(state.urlResult)
 			if (state.failUrl) return { fileList: input.fileList.map(fileID => ({ fileID, status: -1, errMsg: 'mock url failed' })) }
 			return {
 				fileList: input.fileList.map(fileID => objects.has(fileID)
@@ -173,7 +178,9 @@ function harness({ ready = true, seed = {} } = {}) {
 	const source = fs.readFileSync(new URL('../uniCloud-alipay/cloudfunctions/zhixu-files/index.obj.js', import.meta.url), 'utf8')
 	vm.runInContext(source, context)
 	return {
-		api: context.module.exports,
+		// uniCloud serializes every response; crossing the same JSON boundary avoids
+		// VM-realm array prototypes being mistaken for a failed business assertion.
+		api: Object.fromEntries(Object.entries(context.module.exports).map(([method, fn]) => [method, async payload => JSON.parse(JSON.stringify(await fn(payload)))])),
 		db,
 		storage,
 		env,
@@ -418,7 +425,7 @@ test('list and access expose only whitelisted metadata, never private fileID or 
 	const listed = await h.api.listFiles({ noteId: NOTE_PUBLIC })
 	assert.equal(listed.ok, true)
 	assert.equal(listed.files.length, 1)
-	assert.deepEqual(Object.keys(listed.files[0]).sort(), ['cloud', 'createdAt', 'id', 'kind', 'name', 'noteId', 'sha256', 'size', 'type'].sort())
+	assert.deepEqual(Object.keys(listed.files[0]).sort(), ['attachmentId', 'cloud', 'createdAt', 'id', 'kind', 'name', 'noteId', 'sha256', 'size', 'type'].sort())
 	for (const forbidden of ['file_id', 'storage_path', 'cloud://', 'https://']) {
 		assert.equal(JSON.stringify(listed).includes(forbidden), false, forbidden)
 	}
@@ -508,4 +515,198 @@ test('cancel only cancels the caller own unfinished session and never deletes co
 	assert.equal((await h.api.cancelUpload({ token: h.tokenA, uploadId: completed.begin.uploadId })).ok, true)
 	assert.equal(fileRows(h).find(row => row._id === completedId).status, 'ready')
 	assert.equal((await h.api.getFileAccess({ id: completedId })).ok, true)
+})
+
+test('a poisoned hash retires its session and reservation so the same attachment can restart cleanly', async () => {
+	const h = harness(), file = describeFile(pdfBytes(300), 'fixed.pdf', 'application/pdf')
+	const begin = await h.api.beginUpload(beginPayload({ token: h.tokenA, file, attachmentId: 'repair_hash' }))
+	const wrong = Buffer.from(file.bytes); wrong[20] ^= 0x7f
+	await h.api.uploadPart({ token: h.tokenA, uploadId: begin.uploadId, index: 0, base64: wrong.toString('base64') })
+	assert.equal((await h.api.completeUpload({ token: h.tokenA, uploadId: begin.uploadId })).code, 'HASH_MISMATCH')
+	assert.equal(h.db.tables.get('zhixu-upload-parts').get('sess_' + begin.uploadId).status, 'canceled')
+	assert.equal(partRows(h, begin.uploadId).length, 0)
+	assert.equal(h.db.tables.get('zhixu-upload-parts').has('lock_' + NOTE_PUBLIC), false)
+	const restarted = await fullUpload(h, { token: h.tokenA, file, attachmentId: 'repair_hash' })
+	assert.equal(restarted.done.ok, true)
+	assert.notEqual(restarted.begin.uploadId, begin.uploadId)
+	assert.equal(h.storage.calls.upload.length, 1)
+})
+
+test('idempotency does not silently accept conflicting declared sizes or MIME types for the same bytes', async () => {
+	const h = harness(), file = describeFile(pngBytes(40), 'declared.png', 'image/png')
+	const input = beginPayload({ token: h.tokenA, file, attachmentId: 'metadata_consistency' })
+	assert.equal((await h.api.beginUpload(input)).ok, true)
+	assert.equal((await h.api.beginUpload({ ...input, size: input.size + 1 })).code, 'INVALID_PARAM')
+	assert.equal((await h.api.beginUpload({ ...input, mime: 'application/pdf', name: 'declared.pdf' })).code, 'INVALID_PARAM')
+})
+
+test('completion lease excludes overlapping writes to storage and safely recovers after an expired attempt', async () => {
+	const h = harness(), file = describeFile(pngBytes(100), 'lease.png', 'image/png')
+	const begin = await h.api.beginUpload(beginPayload({ token: h.tokenA, file, attachmentId: 'lease_file' }))
+	await h.api.uploadPart({ token: h.tokenA, uploadId: begin.uploadId, index: 0, base64: file.bytes.toString('base64') })
+	let entered, release
+	const reachedStorage = new Promise(resolve => { entered = resolve })
+	const gate = new Promise(resolve => { release = resolve })
+	let first = true
+	h.storage.state.afterUpload = async () => { if (first) { first = false; entered(); await gate } }
+	const oldAttempt = h.api.completeUpload({ token: h.tokenA, uploadId: begin.uploadId })
+	await reachedStorage
+	assert.equal((await h.api.completeUpload({ token: h.tokenA, uploadId: begin.uploadId })).code, 'UPLOAD_IN_PROGRESS')
+	assert.equal(h.storage.calls.upload.length, 1, 'an active lease permits only one storage write')
+	h.db.tables.get('zhixu-upload-parts').get('sess_' + begin.uploadId).completion_expires_at = new Date(Date.now() - 1)
+	const successor = await h.api.completeUpload({ token: h.tokenA, uploadId: begin.uploadId })
+	assert.equal(successor.ok, true)
+	release()
+	assert.equal((await oldAttempt).code, 'NOT_AVAILABLE')
+	assert.equal(h.storage.objects.size, 1, 'stale cleanup must remove only its own object')
+	assert.equal(fileRows(h).length, 1)
+	const canonical = fileRows(h)[0]
+	assert.ok(h.storage.objects.has(canonical.file_id), 'the winning object must survive stale completion cleanup')
+	assert.equal((await h.api.getFileAccess({ id: successor.file.id })).ok, true)
+})
+
+test('note quota includes the open session reservation and cannot be bypassed by concurrent begins', async () => {
+	const ready = [1, 2].map(index => ({ _id: `existing_${index}`, owner_id: UID_A, note_id: NOTE_PUBLIC, attachment_id: `old_${index}`, status: 'ready', size: 1572864 }))
+	const h = harness({ seed: { 'zhixu-files': ready } })
+	const large = describeFile(Buffer.alloc(2 * 1024 * 1024), 'too-big.pdf', 'application/pdf')
+	assert.equal((await h.api.beginUpload(beginPayload({ token: h.tokenA, file: large, attachmentId: 'large' }))).code, 'NOTE_QUOTA_EXCEEDED')
+	const remaining = describeFile(pdfBytes(400), 'reserve.pdf', 'application/pdf')
+	const attempts = await Promise.all([1, 2].map(index => h.api.beginUpload(beginPayload({ token: h.tokenA, file: remaining, attachmentId: `parallel_${index}` }))))
+	assert.equal(attempts.filter(result => result.ok).length, 1)
+	const lock = h.db.tables.get('zhixu-upload-parts').get('lock_' + NOTE_PUBLIC)
+	assert.equal(lock.reserved_size, remaining.size)
+	assert.ok(ready.reduce((sum, item) => sum + item.size, 0) + lock.reserved_size <= 4 * 1024 * 1024)
+	assert.equal((await h.api.cancelUpload({ token: h.tokenA, uploadId: lock.upload_id })).ok, true)
+	assert.equal((await h.api.beginUpload(beginPayload({ token: h.tokenA, file: remaining, attachmentId: 'after_cancel' }))).ok, true)
+})
+
+test('private attachment reader/commenter grants allow reads, never writes, and revocation during URL signing is enforced', async () => {
+	for (const role of ['reader', 'commenter']) {
+		const grantId = 'g_' + crypto.createHash('sha256').update(NOTE_PRIVATE + '\0' + UID_B).digest('hex').slice(0, 40)
+		const h = harness({ seed: { 'zhixu-note-grants': [{ _id: grantId, note_id: NOTE_PRIVATE, owner_id: UID_A, grantee_id: UID_B, role }] } })
+		const file = describeFile(pngBytes(70), 'granted.png', 'image/png')
+		const { done } = await fullUpload(h, { token: h.tokenA, noteId: NOTE_PRIVATE, attachmentId: 'granted_file', file })
+		assert.equal(done.ok, true)
+		assert.equal(done.file.attachmentId, 'granted_file')
+		assert.equal((await h.api.listFiles({ token: h.tokenB, noteId: NOTE_PRIVATE })).files[0].attachmentId, 'granted_file')
+		assert.equal((await h.api.getFileAccess({ token: h.tokenB, id: done.file.id })).ok, true)
+		assert.equal((await h.api.beginUpload(beginPayload({ token: h.tokenB, noteId: NOTE_PRIVATE, attachmentId: 'reader_write', file }))).code, 'NOT_AVAILABLE')
+		assert.equal((await h.api.removeFile({ token: h.tokenB, id: done.file.id })).code, 'NOT_AVAILABLE')
+		h.storage.state.beforeUrl = () => { h.db.tables.get('zhixu-note-grants').get(grantId).role = 'none' }
+		assert.equal((await h.api.getFileAccess({ token: h.tokenB, id: done.file.id })).code, 'NOT_AVAILABLE')
+		const before = h.storage.calls.url.length
+		assert.equal((await h.api.getFileAccess({ token: h.tokenB, id: done.file.id })).code, 'NOT_AVAILABLE')
+		assert.equal(h.storage.calls.url.length, before, 'already revoked grants must not even request a URL')
+	}
+})
+
+test('unpublishing during URL signing returns no URL and removed accounts cannot read private attachments', async () => {
+	const h = harness(), file = describeFile(pdfBytes(100), 'revoke.pdf', 'application/pdf')
+	const { done } = await fullUpload(h, { token: h.tokenA, file, attachmentId: 'revoke_file' })
+	h.storage.state.beforeUrl = () => { h.db.tables.get('notes').get(NOTE_PUBLIC).shared = false }
+	const revoked = await h.api.getFileAccess({ id: done.file.id })
+	assert.equal(revoked.code, 'NOT_AVAILABLE')
+	assert.equal(Object.hasOwn(revoked, 'url'), false)
+	h.storage.state.beforeUrl = null
+	h.db.tables.get('zhixu-users').delete(UID_A)
+	assert.equal((await h.api.getFileAccess({ token: h.tokenA, id: done.file.id })).code, 'NOT_AVAILABLE')
+})
+
+test('current note ownership is checked for deletion, and an unrelated delete result cannot fabricate success', async () => {
+	const h = harness(), file = describeFile(jpegBytes(40), 'owner.jpg', 'image/jpeg')
+	const { done } = await fullUpload(h, { token: h.tokenA, file, attachmentId: 'owner_file' })
+	h.db.tables.get('notes').get(NOTE_PUBLIC).owner_id = UID_B
+	assert.equal((await h.api.removeFile({ token: h.tokenA, id: done.file.id })).code, 'NOT_AVAILABLE')
+	assert.equal(h.storage.calls.delete.length, 0)
+	h.db.tables.get('notes').get(NOTE_PUBLIC).owner_id = UID_A
+	h.storage.state.deleteResult = { fileList: [{ fileID: 'cloud://an-unrelated-object', status: 0 }] }
+	assert.equal((await h.api.removeFile({ token: h.tokenA, id: done.file.id })).code, 'STORAGE_DELETE_FAILED')
+	assert.equal(fileRows(h)[0].status, 'ready')
+})
+
+test('URL SDK results must match the requested object and report success, not just contain an HTTPS URL', async () => {
+	const h = harness(), file = describeFile(pngBytes(20), 'sdk.png', 'image/png')
+	const { done } = await fullUpload(h, { token: h.tokenA, file, attachmentId: 'sdk_file' })
+	h.storage.state.urlResult = { fileList: [{ fileID: 'cloud://unrelated', status: 0, tempFileURL: 'https://files.example.test/unrelated' }] }
+	assert.equal((await h.api.getFileAccess({ id: done.file.id })).code, 'STORAGE_URL_FAILED')
+	h.storage.state.urlResult = { fileList: [{ fileID: fileRows(h)[0].file_id, status: -1, tempFileURL: 'https://files.example.test/error' }] }
+	assert.equal((await h.api.getFileAccess({ id: done.file.id })).code, 'STORAGE_URL_FAILED')
+})
+
+test('failed orphan-object deletion leaves an owner-scoped cleanup record and later retry removes it', async () => {
+	const h = harness(), file = describeFile(pngBytes(20), 'cleanup.png', 'image/png')
+	const orphan = 'cloud://mock-private/abandoned-upload'
+	h.storage.objects.set(orphan, Buffer.from('private orphan bytes'))
+	const rows = h.db.tables.get('zhixu-upload-parts')
+	rows.set('cleanup_pending', { _id: 'cleanup_pending', kind: 'cleanup', owner_id: UID_A, note_id: NOTE_PUBLIC,
+		upload_id: 'up_' + 'f'.repeat(48), staged_file_id: orphan, expires_at: new Date(Date.now() - 1) })
+	h.storage.state.failDelete = true
+	const first = await h.api.beginUpload(beginPayload({ token: h.tokenA, file, attachmentId: 'cleanup_first' }))
+	assert.equal(first.ok, true)
+	assert.ok(rows.has('cleanup_pending'))
+	assert.ok(h.storage.objects.has(orphan))
+	await h.api.cancelUpload({ token: h.tokenA, uploadId: first.uploadId })
+	h.storage.state.failDelete = false
+	assert.equal((await h.api.beginUpload(beginPayload({ token: h.tokenA, file, attachmentId: 'cleanup_second' }))).ok, true)
+	assert.equal(rows.has('cleanup_pending'), false)
+	assert.equal(h.storage.objects.has(orphan), false)
+})
+
+test('expired staged sessions/parts/locks are reclaimed per owner, while completed private files survive', async () => {
+	const h = harness(), file = describeFile(pdfBytes(50), 'expire.pdf', 'application/pdf')
+	const completed = await fullUpload(h, { token: h.tokenA, file, attachmentId: 'keep_completed' })
+	const pending = await h.api.beginUpload(beginPayload({ token: h.tokenA, file, attachmentId: 'expire_pending' }))
+	await h.api.uploadPart({ token: h.tokenA, uploadId: pending.uploadId, index: 0, base64: file.bytes.toString('base64') })
+	const rows = h.db.tables.get('zhixu-upload-parts'), past = new Date(Date.now() - 1000)
+	for (const row of rows.values()) row.expires_at = past
+	rows.set('foreign_expired', { _id: 'foreign_expired', kind: 'part', upload_id: 'up_' + 'b'.repeat(48), owner_id: UID_B, expires_at: past })
+	const restarted = await h.api.beginUpload(beginPayload({ token: h.tokenA, file, attachmentId: 'after_expiry' }))
+	assert.equal(restarted.ok, true)
+	assert.equal(partRows(h, pending.uploadId).length, 0)
+	assert.equal(rows.has('sess_' + pending.uploadId), false)
+	assert.equal(rows.has('foreign_expired'), true, 'one user cannot erase another user\'s staged data')
+	assert.equal(fileRows(h).find(row => row._id === completed.done.file.id).status, 'ready')
+	assert.equal(h.storage.objects.size, 1)
+})
+
+test('actual client and server resume a lost response with the same protocol, then enforce private grants and deletion', async () => {
+	const h = harness(), file = describeFile(pdfBytes(PART_SIZE * 2 + 21), 'end-to-end.pdf', 'application/pdf')
+	let session = { token: h.tokenA, user: { uid: UID_A } }, loseResponse = true
+	const records = new Map(), partCalls = []
+	const bridge = { ...h.api, async uploadPart(payload) {
+		partCalls.push(payload.index)
+		const result = await h.api.uploadPart(payload)
+		if (payload.index === 0 && loseResponse) { loseResponse = false; throw Error('response lost after server commit') }
+		return result
+	} }
+	const deps = { readSession: () => session, getObject: () => bridge, getMeta: async key => records.get(key), setMeta: async (key, value) => records.set(key, structuredClone(value)) }
+	const local = { id: 'local_e2e', name: file.name, type: file.mime, size: file.size, dataUrl: `data:${file.mime};base64,${file.bytes.toString('base64')}` }
+	const original = local.dataUrl
+	await assert.rejects(createAttachmentCloudClient(deps).uploadNoteAttachment(NOTE_PRIVATE, local), error => error.code === 'NETWORK_ERROR')
+	const before = partCalls.length
+	const client = createAttachmentCloudClient(deps)
+	const remote = await client.uploadNoteAttachment(NOTE_PRIVATE, local)
+	assert.deepEqual(partCalls.slice(before), [1, 2])
+	assert.equal(remote.sha256, file.sha256)
+	assert.equal(remote.attachmentId, local.id)
+	assert.equal(local.dataUrl, original)
+	assert.equal(h.storage.objects.size, 1)
+	assert.ok([...h.storage.objects.values()][0].equals(file.bytes))
+	session = null
+	await assert.rejects(client.listCloudAttachments(NOTE_PRIVATE), error => error.code === 'NOT_AVAILABLE')
+	session = { token: h.tokenA, user: { uid: UID_A } }
+	assert.equal((await client.listCloudAttachments(NOTE_PRIVATE))[0].attachmentId, local.id)
+	assert.match((await client.getCloudAttachmentAccess(remote.id)).url, /^https:\/\//)
+	assert.equal(await client.removeCloudAttachment(remote.id), true)
+	assert.equal(h.storage.objects.size, 0)
+	assert.deepEqual(await client.listCloudAttachments(NOTE_PRIVATE), [])
+})
+
+test('actual client cannot bypass the private-storage deployment readiness gate', async () => {
+	const h = harness({ ready: false }), file = describeFile(pdfBytes(40), 'not-ready.pdf', 'application/pdf')
+	const client = createAttachmentCloudClient({ readSession: () => ({ token: h.tokenA, user: { uid: UID_A } }), getObject: () => h.api, getMeta: async () => null, setMeta: async () => {} })
+	const local = { id: 'not_ready_file', name: file.name, type: file.mime, dataUrl: `data:${file.mime};base64,${file.bytes.toString('base64')}` }
+	await assert.rejects(client.uploadNoteAttachment(NOTE_PUBLIC, local), error => error.code === 'STORAGE_NOT_CONFIGURED')
+	assert.ok(local.dataUrl)
+	assert.equal(h.storage.calls.upload.length, 0)
 })

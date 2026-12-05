@@ -165,7 +165,7 @@ function toClient(doc) {
 		summary: doc.summary || '',
 		category: doc.category || '未分类',
 		tags: Array.isArray(doc.tags) ? doc.tags : [],
-		cards: cleanCards(doc.cards || []) || [],
+		...(Array.isArray(doc.cards) ? { cards: cleanCards(doc.cards) || [] } : {}),
 		published: Boolean(doc.shared),
 		author: doc.author_name || '知序用户',
 		createdAt: toMillis(doc.created_at),

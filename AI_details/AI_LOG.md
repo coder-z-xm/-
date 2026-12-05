@@ -31,6 +31,19 @@
 
 ---
 
+## 2026-12-05 23:32 ｜ 恢复推进检查点 1：同步、回收站与协作接线
+
+- **任务**：按用户恢复授权修复17个旧失败，接回收站/批注/文件导入，保留配色和118公式/3D。
+- **用的工具**：Codex根代理、三个内置子代理、Claude CLI代理DeepSeek（auto+明确授权的Node/Python工具）、Node行为测试与Vue编译；Git作者固定cnncckdeep-afk。
+- **提示要点**：各模型独占文件、禁止各自Git/部署/改配色；由root统一UP/PUSH/GIT，每约20分钟检查点。
+- **AI给出的方案**：删除代次与草稿恢复；outbox回写顺序/失败状态；完整回收快照；安全压缩/资源释放；附件CAS/私有再授权；私有共享独立内存副本。
+- **哪里错了/哪里不可靠**：旧单测未覆盖在途竞态与切号；回收站固定2023时间导致合理过期，另有实际标记错误；附件坏分片锁未释放。测试绿不代表新云对象已部署或浏览器已验收。
+- **最终怎么改**：保留并修复失败用例而非skip；增加账号/坏包/并发/权限/资源释放及删除备份真实路径测试。检查点409项全通过；配色hash保持一致，构建和界面验证另记。
+- **涉及文件**：notesStore/sync/noteHistory/permissions、recycleBin/trash、fileImport/imageCompression、attachmentCloud/zhixu-files、collabCloud/note-discussion、editor/detail/mine/pages、相关tests/卡类型JSON。
+- **记录人**：Codex根据本轮模型报告与实跑结果代录，组员待核对。
+
+---
+
 ## 2026-12-04 21:20 ｜ 任务：修正 Git 提交身份并补记指令集
 
 - **任务**：用户指出 GitHub 账号是 `cnncckdeep-afk`，仓库 owner `coder-z-xm` 是同事；修正提交归属并再提交一次，同步更新指令集。

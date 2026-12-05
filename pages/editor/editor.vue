@@ -187,6 +187,7 @@ import { writeDraft } from '../../src/core/draft.js'
 import {
 	pickFile,
 	validateFile,
+	prepareFileForImport,
 	readFileAsText,
 	readFileAsDataURL,
 	formatFileSize,
@@ -235,6 +236,18 @@ let currentOwnerId = 'local'
 let currentColor = ''
 let currentCreatedAt = 0
 let denied = false
+let editorIdentity = ''
+
+function currentEditorIdentity() {
+	return `${user.cloud ? 'cloud' : 'local'}:${user.loggedIn ? user.id || '' : 'guest'}`
+}
+
+function verifyEditorIdentity() {
+	if (!editorIdentity || editorIdentity === currentEditorIdentity() || denied) return true
+	persistDraft()
+	denyEdit('账号已切换，草稿已保留，请重新打开笔记')
+	return false
+}
 
 let hydrating = false
 let disposed = false
@@ -245,6 +258,7 @@ let saveTimer = null
 let retryTimer = null
 let tickTimer = null
 let domBound = false
+let importController = null
 
 const saveStatusText = computed(() => {
 	if (!loaded.value) return '载入中…'
@@ -271,8 +285,9 @@ onLoad(async options => {
 	isNewNote.value = true
 
 	ensureUserLoaded()
+	editorIdentity = currentEditorIdentity()
 	await ensureNotesLoaded()
-	if (disposed) return
+	if (disposed || !verifyEditorIdentity()) return
 
 	const loadedNote = getNoteById(currentId.value)
 
@@ -314,7 +329,7 @@ onLoad(async options => {
 		attachments.value = []
 		cards.value = []
 		currentAuthor = currentAuthorName()
-		currentOwnerId = 'local'
+		currentOwnerId = user.cloud && user.id ? user.id : 'local'
 		currentColor = ''
 		currentCreatedAt = Date.now()
 		baseRevision.value = 0
@@ -345,6 +360,7 @@ onShow(() => {
 	// 从其他页面返回时确保数据层已经就绪；若期间退出登录，重新校验编辑权
 	ensureNotesLoaded()
 	ensureUserLoaded()
+	if (loaded.value && !verifyEditorIdentity()) return
 
 	if (loaded.value && currentId.value) {
 		const note = getNoteById(currentId.value)
@@ -354,6 +370,7 @@ onShow(() => {
 
 // 切后台 / 切标签页 / 跳转离开：先同步写草稿，再尽力提交 IDB
 onHide(() => {
+	importController?.abort()
 	persistDraft()
 	flushSave()
 })
@@ -365,11 +382,15 @@ onBeforeUnmount(finalize)
 
 // 表单变化 → 标记 dirty → 600ms 后写 IDB
 watch([title, content, category, tagsText, published, cards], () => {
-	if (hydrating || !loaded.value || disposed) return
+	if (hydrating || !loaded.value || disposed || denied) return
 	editHistory?.push(formState())
 	historyTick.value += 1
 	markDirty()
 })
+
+watch(() => [user.cloud, user.loggedIn, user.id], () => {
+	if (loaded.value) verifyEditorIdentity()
+}, { flush: 'sync' })
 
 function formState() {
 	return { title: title.value, content: content.value, category: category.value, tagsText: tagsText.value, published: published.value, cards: normalizeFormulaCards(cards.value) }
@@ -396,6 +417,7 @@ function updateCard(index, card) { cards.value = cards.value.map((item, i) => i 
 function removeCard(index) { cards.value = cards.value.filter((_, i) => i !== index) }
 
 function markDirty() {
+	if (denied || !verifyEditorIdentity()) return
 	editVersion += 1
 	dirty.value = true
 	status.value = 'unsaved'
@@ -435,7 +457,7 @@ async function flushSave() {
 		saveTimer = null
 	}
 
-	if (!loaded.value || disposed || !dirty.value) return
+	if (!loaded.value || disposed || !dirty.value || denied || !verifyEditorIdentity()) return
 
 	const version = editVersion
 	const token = ++saveToken
@@ -465,6 +487,8 @@ async function flushSave() {
 		if (token !== saveToken) return
 
 		currentId.value = saved.id
+		currentOwnerId = saved.ownerId
+		currentAuthor = saved.author
 		baseRevision.value = saved.revision
 		lastSavedAt.value = saved.savedAt || saved.updatedAt
 		currentColor = saved.color
@@ -496,24 +520,26 @@ async function importFile() {
 	if (!loaded.value || importing.value) return
 
 	importing.value = true
+	importController = typeof AbortController === 'function' ? new AbortController() : null
 
 	try {
 		const file = await pickFile()
-		if (!file) return
+		if (!file || !verifyEditorIdentity() || disposed) return
 
 		const existingTotal = attachments.value.reduce(
 			(sum, item) => sum + (Number(item.size) || 0),
 			0
 		)
-		const checked = validateFile(file, existingTotal)
+		const prepared = await prepareFileForImport(file, existingTotal, { signal: importController?.signal })
+		if (!verifyEditorIdentity() || disposed) return
 
-		if (!checked.ok) {
-			uni.showToast({ title: checked.error, icon: 'none' })
+		if (!prepared.ok) {
+			if (prepared.reason !== 'cancelled') uni.showToast({ title: prepared.error, icon: 'none' })
 			return
 		}
 
-		if (checked.kind === 'markdown') {
-			const text = await readFileAsText(file)
+		if (prepared.kind === 'markdown') {
+			const text = prepared.text
 			const imported = extractFormulaCardsFromMarkdown(text)
 
 			if (!text.trim()) {
@@ -530,19 +556,7 @@ async function importFile() {
 				.join('\n\n')
 			cards.value = normalizeFormulaCards([...cards.value, ...imported.cards])
 		} else {
-			const dataUrl = await readFileAsDataURL(file)
-
-			attachments.value = [
-				...attachments.value,
-				{
-					id: createAttachmentId(),
-					name: file.name,
-					type: file.type || '',
-					size: file.size,
-					kind: checked.kind,
-					dataUrl
-				}
-			]
+			attachments.value = [...attachments.value, prepared.attachment]
 		}
 
 		// 附件不在 watch 数组里，手动标脏；随后立刻落库，避免关闭时草稿过大
@@ -554,6 +568,7 @@ async function importFile() {
 		uni.showToast({ title: error?.message || '文件导入失败', icon: 'none' })
 	} finally {
 		importing.value = false
+		importController = null
 	}
 }
 
@@ -564,7 +579,7 @@ function removeAttachment(id) {
 }
 
 function saveNow() {
-	if (!loaded.value) return
+	if (!loaded.value || denied || !verifyEditorIdentity()) return
 
 	if (!title.value.trim() && !content.value.trim() && !attachments.value.length && !cards.value.length) {
 		uni.showToast({ title: '先写点什么或导入文件再保存', icon: 'none' })
@@ -652,6 +667,7 @@ function startTicker() {
 function finalize() {
 	if (finalized) return
 	finalized = true
+	importController?.abort()
 
 	// 先写草稿并启动保存，再把 disposed 置 true；
 	// 已经发出的 IDB 事务仍会完成，只是不再更新已卸载页面的 UI。
@@ -673,11 +689,11 @@ function finalize() {
  * 把 id 补进地址栏。
  * 兼容 HBuilderX H5 的 hash 路由（#/pages/editor/editor?id=...）和 history 路由。
  */
-function denyEdit() {
+function denyEdit(message = '这是别人的笔记，只能查看') {
 	if (denied) return
 	denied = true
 
-	uni.showToast({ title: '这是别人的笔记，只能查看', icon: 'none' })
+	uni.showToast({ title: message, icon: 'none' })
 
 	setTimeout(() => {
 		const url = '/pages/detail/detail?id=' + encodeURIComponent(currentId.value)

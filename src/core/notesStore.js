@@ -12,7 +12,8 @@ import { normalizeTitle, summaryFromContent } from './format.js'
 import { isNoteDeleted, registerSyncHandlers, syncAdapter } from './sync.js'
 import { cloudGetNote, cloudListMine, cloudListPublic, hasCloudSession, isCloudAvailable } from './cloud.js'
 import { CLOUD_NOTE_ID_PATTERN, fromCloudNote, shouldAcceptRemote } from './cloudModel.js'
-import { recordNoteVersion } from './noteHistory.js'
+import { recordNoteVersion, reassignNoteHistory } from './noteHistory.js'
+import { trashNote } from './recycleBin.js'
 import { recordNoteActivity } from './activity.js'
 import { normalizeFormulaCards } from './formulaCards.js'
 import { ensureUserLoaded, user } from './userStore.js'
@@ -61,6 +62,43 @@ let loadPromise = null
 
 /** 所有写操作串行执行，避免定时器和 flush 同时提交时互相插队 */
 let writeChain = Promise.resolve()
+
+/**
+ * 删除代次：保存与删除共享同一个串行化域。
+ *
+ * saveNote 在入队时记住代次，commitNote 在每个 await 后复查；deleteNote 立即推进代次。
+ * 删除不需要等待在途保存（避免测试 / 用户侧的 deadlock），但在途保存发现代次变化后
+ * 会撤销刚写入的 IDB 记录、不更新内存、不记录活动、不清草稿、不入 outbox。
+ * 之后用户明确重新保存同一 id 会拿到新代次，仍然可以正常创建。
+ */
+const deleteEpochs = new Map()
+/** 本机删除标记：防止在途云端响应把已删除的本地笔记写回来（云端笔记另由 sync tombstone 兜底） */
+const localDeleted = new Set()
+
+function deleteEpoch(id) {
+	return deleteEpochs.get(String(id || '')) || 0
+}
+
+function markLocallyDeleted(id) {
+	const key = String(id || '')
+	if (!key) return 0
+	const next = deleteEpoch(key) + 1
+	deleteEpochs.set(key, next)
+	localDeleted.add(key)
+	return next
+}
+
+function unmarkLocallyDeleted(id, epoch) {
+	const key = String(id || '')
+	if (!key) return
+	// 只有删除本身失败、且期间没有新的删除时才回滚，避免误清其他操作的代次。
+	if (deleteEpoch(key) === epoch) localDeleted.delete(key)
+}
+
+/** 本机删除是否尚未被明确重新保存覆盖 */
+export function isNoteLocallyDeleted(id) {
+	return localDeleted.has(String(id || ''))
+}
 
 export function ensureNotesLoaded() {
 	if (!loadPromise) loadPromise = loadNotes()
@@ -274,12 +312,25 @@ async function recoverOne(draft) {
 	// 草稿先保留，等作者登录后下次启动再恢复。
 	if (existing && !canEditNote(existing)) return false
 
+	// 草稿归属：优先显式 uid（新版 editor 会写当前账号），其次 ownerId。
+	const draftUid = String(draft.uid || '')
+	const declaredOwner = String(draft.ownerId || '')
 	const draftOwnerId =
-		draft.ownerId || (draft.id === 'n1' || draft.id === 'n2' ? 'demo-other' : 'local')
+		draftUid ||
+		declaredOwner ||
+		(draft.id === 'n1' || draft.id === 'n2' ? 'demo-other' : 'local')
 
 	// 没有对应笔记、且草稿声称是别人笔记：不凭空创建
 	if (!existing && draftOwnerId === 'demo-other') return false
-	if (!existing && (!canEditNote({ ownerId: draftOwnerId }) || draftOwnerId === 'local' && user.cloud)) return false
+
+	// 旧版 editor 对新建笔记固定写 ownerId='local'。登录云端后不能把这条
+	// 来历不明的本机草稿无提示认领给当前账号；需新版 editor 写入 uid/owner。
+	if (!existing && draftOwnerId === 'local' && user.cloud) return false
+	if (!existing && draftOwnerId !== 'local' && !canEditNote({ ownerId: draftOwnerId })) return false
+
+	// 已有笔记的草稿如果明确属于另一个账号，不读取，避免泄漏别人的内容。
+	if (existing && declaredOwner && declaredOwner !== 'local' && declaredOwner !== existing.ownerId) return false
+	if (existing && draftUid && draftUid !== user.id && draftUid !== existing.ownerId) return false
 
 	const draftNewer = Number(draft.updatedAt || 0) > Number(existing?.updatedAt || 0)
 	const sameVersion = Number(draft.baseRevision || 0) >= Number(existing?.revision || 0)
@@ -362,15 +413,19 @@ export function getNoteById(id) {
  */
 export function saveNote(snapshot) {
 	const identity = identityKey()
+	const targetId = snapshot?.id ? String(snapshot.id) : ''
+	// 代次必须在入队时捕获：这样等 writeChain 期间发生的删除也能被识别。
+	const epoch = targetId ? deleteEpoch(targetId) : 0
 	const task = writeChain.then(() => {
 		if (identityKey() !== identity) throw new Error('账号已切换，草稿已保留，请重新打开笔记')
-		return commitNote(snapshot, identity)
+		return commitNote(snapshot, identity, epoch)
 	})
 	writeChain = task.catch(() => {})
 	return task
 }
 
-async function commitNote(snapshot, identity) {
+async function commitNote(snapshot, identity, epoch = 0) {
+	const targetId = snapshot?.id ? String(snapshot.id) : ''
 	const rawTitle = String(snapshot.title || '').trim()
 	const rawContent = String(snapshot.content || '').trim()
 	const hasAttachments =
@@ -379,17 +434,23 @@ async function commitNote(snapshot, identity) {
 	// 没有文字也没有附件才不入库，避免列表里出现空条目
 	if (!rawTitle && !rawContent && !hasAttachments && !normalizeFormulaCards(snapshot.cards).length) return null
 
+	// 排队 / 等锁期间已被删除：本次保存属于「在途复活」，直接放弃。
+	if (targetId && deleteEpoch(targetId) !== epoch) return null
+
 	// 数据层兜底：即使有页面绕过按钮直接调用 saveNote，也不能改别人的笔记
-	const existing = snapshot.id ? notes.find(note => note.id === snapshot.id) : null
+	const existing = targetId ? notes.find(note => note.id === targetId) : null
 	if (existing && !canEditNote(existing)) {
 		throw new Error('没有编辑权限')
 	}
 	if (existing) await recordNoteVersion(existing)
+
+	// 每个 await 之后都复查身份与删除代次，避免写入新账号 / 复活已删笔记。
 	if (identityKey() !== identity) throw new Error('账号已切换，草稿已保留，请重新打开笔记')
+	if (targetId && deleteEpoch(targetId) !== epoch) return null
 
 	const payload = {
 		...snapshot,
-		id: snapshot.id || createNoteId(),
+		id: targetId || createNoteId(),
 		// 已有笔记的归属和作者不可通过编辑器改写
 		ownerId: existing ? existing.ownerId : user.cloud && user.id ? user.id : 'local',
 		title: normalizeTitle(snapshot.title),
@@ -410,6 +471,25 @@ async function commitNote(snapshot, identity) {
 	}
 
 	const saved = await putNote(payload)
+
+	// putNote 在途期间被删除：撤销刚写入的记录，不更新内存 / 不记录活动 / 不入队。
+	if (targetId && deleteEpoch(targetId) !== epoch) {
+		try {
+			await deleteNoteFromIdb(saved.id)
+		} catch (error) {
+			console.warn('[notes] 撤销在途保存失败', error)
+		}
+		const index = notes.findIndex(note => note.id === saved.id)
+		if (index >= 0) notes.splice(index, 1)
+		return null
+	}
+
+	// putNote 在途期间切换账号：内容已落在 IDB（归属旧身份），但绝不能
+	// 写入新账号的内存 / 活动记录，也不能清掉旧账号的草稿或向新账号推送。
+	if (identityKey() !== identity) return null
+
+	// 这是删除之后用户明确发起的新保存，解除本机删除保护。
+	localDeleted.delete(saved.id)
 	upsertMemory(saved)
 	recordNoteActivity(saved, user)
 
@@ -494,7 +574,21 @@ async function runCloudSync() {
 			await Promise.all(missing.slice(offset, offset + 4).map(note => refreshNoteFromCloud(note.id).catch(() => {})))
 		}
 		await queueUnsyncedNotes()
-		await syncAdapter.flush()
+
+		// 拉取成功不代表推送成功：outbox 还有失败项时，必须向调用方返回 ok:false，
+		// 也不能推进 lastSyncAt，否则 UI 会误以为已经全部同步。
+		const flushed = await syncAdapter.flush()
+		if (identityKey() !== identity) return { ok: false, reason: 'session-changed' }
+		if (flushed && flushed.ok === false) {
+			storeState.syncError = flushed.reason || flushed.error || '待同步队列未推完'
+			return {
+				ok: false,
+				reason: 'flush-failed',
+				synced: mine.length,
+				shared: shared.length,
+				pending: Number(flushed.pending) || 0
+			}
+		}
 
 		storeState.cloud = true
 		storeState.lastSyncAt = Date.now()
@@ -517,8 +611,8 @@ async function mergeCloudNotes(list) {
 		if (!remote || seen.has(remote.id)) continue
 		seen.add(remote.id)
 
-		// 本机刚删除、云端删除还没推成功：不要把它重新合并回来
-		if (isNoteDeleted(remote.id)) continue
+		// 本机刚删除（云端删除未推成功 / 或纯本机删除）：不要把它重新合并回来
+		if (isNoteDeleted(remote.id) || isNoteLocallyDeleted(remote.id)) continue
 
 		const local = getNoteById(remote.id)
 
@@ -551,21 +645,96 @@ async function persistCloudNote(remote, local) {
 		createdAt: local?.createdAt || remote.createdAt
 	})
 
+	// 只有「本机 local → 当前账号」这种明确迁移才移动历史；
+	// 不把历史交给任意远端 owner，避免同 ID 冲突时串号。
+	const ownerChanged = Boolean(
+		local &&
+		local.ownerId &&
+		local.ownerId !== merged.ownerId &&
+		merged.ownerId === user.id
+	)
 	const saved = await putNote(merged, { preserveUpdatedAt: true })
 	upsertMemory(saved)
+
+	// 归属变化（例如 local 首次同步成云端 uid）时迁移历史检查点，
+	// 避免「历史版本突然清空」，同时让历史始终跟随同一条笔记。
+	if (ownerChanged) {
+		try {
+			await reassignNoteHistory(saved.id, saved.ownerId)
+		} catch (error) {
+			console.warn('[notes] 迁移历史检查点失败', error)
+		}
+	}
 
 	return saved
 }
 
-/** 登录后把本机笔记（ownerId === 'local'）补传到云端；已同步的不重复入队 */
+/**
+ * 拉取后把「当前账号自己的」未同步笔记补入 outbox。
+ *
+ * 这里绝不隐式认领 ownerId === 'local' 的本机笔记：共享设备上换账号时，
+ * 新账号不能无提示把旧账号留在本机的私有笔记上传到自己名下。
+ * 需要迁移时由用户明确调用 migrateLocalNoteToCloud。
+ */
 async function queueUnsyncedNotes() {
+	if (!user.cloud || !user.id) return
+	const identity = identityKey()
 	const candidates = notes.filter(
-		note => canEditNote(note) && note.ownerId !== 'demo-other' && (!note.cloudVersion || !note.synced)
+		note =>
+			note.ownerId === user.id &&
+			canEditNote(note) &&
+			!isNoteLocallyDeleted(note.id) &&
+			(!note.cloudVersion || !note.synced)
 	)
 
 	for (const note of candidates) {
+		if (identityKey() !== identity) return
 		await syncAdapter.push(note)
 	}
+}
+
+/**
+ * 明确迁移接口：把某条本机笔记（ownerId === 'local'）认领到当前云端账号。
+ *
+ * 只允许用户主动调用（例如 UI 上的「迁移到云端」按钮），不会在登录 / 拉取时隐式执行。
+ * 迁移会改写 owner、把该笔记的历史检查点转到当前账号、然后入 outbox 推送。
+ */
+export async function migrateLocalNoteToCloud(id) {
+	if (!id) return { ok: false, reason: 'missing-id' }
+	if (!user.cloud || !user.id || !hasCloudSession()) {
+		return { ok: false, reason: 'no-cloud-session' }
+	}
+
+	const note = getNoteById(id)
+	if (!note) return { ok: false, reason: 'not-found' }
+	if (note.ownerId !== 'local') return { ok: false, reason: 'not-local' }
+
+	const identity = identityKey()
+	const plain = JSON.parse(JSON.stringify(note))
+	const saved = await putNote(
+		{
+			...plain,
+			ownerId: user.id,
+			author: user.name || plain.author || '我',
+			cloudVersion: 0,
+			synced: false,
+			updatedAt: Number(plain.updatedAt) || Date.now()
+		},
+		{ preserveUpdatedAt: true }
+	)
+
+	if (identityKey() !== identity) return { ok: false, reason: 'session-changed' }
+
+	localDeleted.delete(saved.id)
+	upsertMemory(saved)
+	try {
+		await reassignNoteHistory(saved.id, user.id)
+	} catch (error) {
+		console.warn('[notes] 迁移历史检查点失败', error)
+	}
+
+	const pushed = await syncAdapter.push(saved)
+	return { ok: Boolean(pushed?.ok), note: saved, push: pushed }
 }
 
 /**
@@ -574,16 +743,21 @@ async function queueUnsyncedNotes() {
  */
 async function applyCloudMetaToLocal(remoteDoc, localId) {
 	const remote = fromCloudNote(remoteDoc)
-	const existing = getNoteById(localId || remote?.id)
-	if (!remote || !existing) return
+	const targetId = remote?.id || localId
+	if (!remote || !targetId) return
+	if (isNoteDeleted(targetId) || isNoteLocallyDeleted(targetId)) return
 
+	const existing = getNoteById(localId || targetId)
+	if (!existing) return
+
+	const ownerId = remote.ownerId || existing.ownerId
 	const saved = await putNote(
 		{
 			...existing,
 			// existing 来自响应式数组，tags / attachments 是 Proxy，不能直接进 IDB
 			tags: Array.isArray(existing.tags) ? existing.tags.map(tag => String(tag)) : [],
 			attachments: cloneAttachments(existing.attachments),
-			ownerId: remote.ownerId || existing.ownerId,
+			ownerId,
 			author: remote.author || existing.author,
 			cloudVersion: remote.cloudVersion,
 			synced: true
@@ -592,6 +766,13 @@ async function applyCloudMetaToLocal(remoteDoc, localId) {
 	)
 
 	upsertMemory(saved)
+	if (existing.ownerId !== saved.ownerId && saved.ownerId === user.id) {
+		try {
+			await reassignNoteHistory(saved.id, saved.ownerId)
+		} catch (error) {
+			console.warn('[notes] 迁移历史检查点失败', error)
+		}
+	}
 	return saved
 }
 
@@ -601,7 +782,7 @@ async function applyCloudNoteToLocal(remoteDoc, localId) {
 	if (!remote) return
 
 	const targetId = remote.id || localId
-	if (isNoteDeleted(targetId)) return
+	if (isNoteDeleted(targetId) || isNoteLocallyDeleted(targetId)) return
 	const existing = getNoteById(targetId) || (localId ? getNoteById(localId) : null)
 	if (!existing && !remote.title && !remote.content) return
 
@@ -612,26 +793,79 @@ function identityKey() {
 	return user.cloud && user.id ? `cloud:${user.id}` : `local:${user.id || ''}`
 }
 
-/** 云端明确删掉的本地修改另存为私有副本，避免把原 ID 重新发布。 */
+/**
+ * 云端明确删掉的本地修改另存为私有副本，避免把原 ID 重新发布。
+ *
+ * localStorage 里的 dirty 草稿也算「本地修改」：即使 IDB 记录 synced=true，
+ * 撤回 / NOT_FOUND 前也要先把它落成新 ID 的私有恢复副本，不能静默清掉。
+ */
 async function handleRemoteMissing(note) {
 	const current = getNoteById(note?.id)
 	if (!current) return null
+
+	const draft = readDraft(current.id)
+	const draftUid = String(draft?.uid || '')
+	const draftBelongs =
+		(!draft?.ownerId ||
+			draft.ownerId === current.ownerId ||
+			draft.ownerId === user.id ||
+			(draft.ownerId === 'local' && current.ownerId === 'local')) &&
+		(!draftUid || draftUid === user.id || draftUid === current.ownerId)
+	const draftHasContent =
+		Boolean(draft?.dirty) &&
+		draftBelongs &&
+		(Boolean(String(draft.title || '').trim()) ||
+			Boolean(String(draft.content || '').trim()) ||
+			(Array.isArray(draft.attachments) && draft.attachments.length > 0) ||
+			normalizeFormulaCards(draft.cards).length > 0)
+
+	const canRecover = canEditNote(current)
 	let recovered = null
-	if (canEditNote(current) && !current.synced) {
-		await recordNoteVersion(current, 'remote-deleted')
+	if (canRecover && (draftHasContent || !current.synced)) {
+		const source = draftHasContent
+			? {
+				...JSON.parse(JSON.stringify(current)),
+				title: draft.title ?? current.title,
+				content: String(draft.content ?? current.content ?? ''),
+				category: draft.category || current.category,
+				tags: Array.isArray(draft.tags) ? draft.tags : current.tags,
+				attachments: cloneAttachments(
+					Array.isArray(draft.attachments) ? draft.attachments : current.attachments
+				),
+				cards: normalizeFormulaCards(draft.cards ?? current.cards),
+				published: Boolean(draft.published),
+				author: draft.author || current.author,
+				color: draft.color || current.color,
+				updatedAt: Number(draft.updatedAt) || Date.now()
+			}
+			: JSON.parse(JSON.stringify(current))
+
+		await recordNoteVersion(source, 'remote-deleted')
 		recovered = await putNote({
-			...JSON.parse(JSON.stringify(current)), id: createNoteId(),
-			title: `${current.title}（恢复副本）`, published: false,
-			ownerId: user.cloud && user.id ? user.id : 'local',
-			cloudVersion: 0, synced: false, updatedAt: Date.now()
+			...source,
+			id: createNoteId(),
+			title: `${normalizeTitle(source.title)}（恢复副本）`,
+			published: false,
+			ownerId: current.ownerId,
+			cloudVersion: 0,
+			synced: false,
+			updatedAt: Number(source.updatedAt) || Date.now()
 		})
 		upsertMemory(recovered)
 	}
+
 	await deleteNoteFromIdb(current.id)
 	const index = notes.findIndex(item => item.id === current.id)
 	if (index >= 0) notes.splice(index, 1)
 	syncAdapter.discard(current.id)
-	clearDraft(current.id)
+
+	// 有未提交草稿但无恢复权（例如别人的公开笔记）时保留草稿，不替别人清内容。
+	if (draftHasContent && !recovered) {
+		// 草稿保留，等原作者 / 原身份下次登录再处理。
+	} else {
+		clearDraft(current.id)
+	}
+
 	if (recovered) {
 		syncAdapter.push(recovered).catch(() => {})
 		showToast('原笔记已在云端删除，本机修改已另存为私有副本')
@@ -676,8 +910,27 @@ export async function deleteNote(id) {
 	const existing = getNoteById(id)
 	if (!existing) return { ok: false, reason: 'not-found' }
 	if (!canEditNote(existing)) return { ok: false, reason: 'forbidden' }
+	const identity = identityKey()
+	const actor = { loggedIn: user.loggedIn, cloud: user.cloud, id: user.id }
+	const draft = readDraft(id)
+	const snapshot = draft?.dirty && (!draft.ownerId || draft.ownerId === existing.ownerId)
+		? { ...JSON.parse(JSON.stringify(existing)), ...draft, id, ownerId: existing.ownerId }
+		: existing
+	// 必须先保留可恢复快照。备份失败时，不推进删除代次、不删除本机或云端。
+	await trashNote(snapshot, actor, { isCurrent: () => identityKey() === identity })
+	if (identityKey() !== identity) return { ok: false, reason: 'session-changed' }
 
-	await deleteNoteFromIdb(id)
+	// 立即推进删除代次。在途的 saveNote 不需要被等待（等待会死锁），
+	// 它们会在自己的下一个 await 检查点发现代次变化并撤销写入。
+	const epoch = markLocallyDeleted(id)
+
+	try {
+		await deleteNoteFromIdb(id)
+	} catch (error) {
+		// 删除失败：笔记仍在，撤销本机删除保护，避免误伤后续保存 / 合并。
+		unmarkLocallyDeleted(id, epoch)
+		throw error
+	}
 
 	const index = notes.findIndex(note => note.id === id)
 	if (index >= 0) notes.splice(index, 1)

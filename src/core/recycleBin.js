@@ -26,7 +26,7 @@ export const TRASH_RETENTION_DAYS = 30
 export const TRASH_LIMIT = 50
 
 const DAY_MS = 86400000
-const TITLE_MAX = 120
+let trashSequence = 0
 
 // 存储接缝：默认用 idb 的 meta 表；测试可以注入替身验证「写入静默失败」。
 let storage = { get: getMeta, set: setMeta }
@@ -54,13 +54,18 @@ function safeText(value) {
 }
 
 /** Vue 响应式 Proxy / 未来的嵌套字段都不能直接进 IDB，统一转普通 JSON 值 */
-function plainClone(value, fallback = []) {
+function plainClone(value) {
+	if (value === undefined || value === null) return []
+	if (!Array.isArray(value)) throw fail('invalid-snapshot', '附件或知识卡片格式不完整，原笔记仍保留')
 	try {
-		const cloned = JSON.parse(JSON.stringify(value ?? null))
-		return Array.isArray(cloned) ? cloned : fallback
+		return JSON.parse(JSON.stringify(value, (_key, item) => {
+			if (['function', 'symbol', 'bigint'].includes(typeof item) || typeof item === 'number' && !Number.isFinite(item)) {
+				throw new Error('快照中含有不能完整保存的字段')
+			}
+			return item
+		}))
 	} catch (error) {
-		console.warn('[recycleBin] 快照字段无法序列化，已按空列表处理', error)
-		return fallback
+		throw fail('invalid-snapshot', '附件或知识卡片无法完整保存，原笔记仍保留')
 	}
 }
 
@@ -72,9 +77,23 @@ export function trashScope(identity) {
 	const current = identity || {}
 	const id = safeText(current.id).trim()
 
-	if (current.cloud) return current.loggedIn === false || !id ? '' : `cloud:${id}`
+	if (current.cloud) return current.loggedIn !== true || !id ? '' : `cloud:${id}`
 
-	return id ? `local:${id}` : 'local:guest'
+	return current.loggedIn === true && id ? `local:${id}` : 'local:guest'
+}
+
+/** 在进入异步队列前捕获身份；可选 guard 让调用方同时检查自己的会话 epoch。 */
+function captureIdentity(identity, options = {}) {
+	const source = identity || {}
+	const current = { loggedIn: source.loggedIn === true, cloud: source.cloud === true, id: safeText(source.id).trim() }
+	const scope = trashScope(current)
+	const guard = typeof options.isCurrent === 'function' ? options.isCurrent : () => true
+	return {
+		identity: current, scope,
+		assertCurrent() {
+			if (trashScope(source) !== scope || !guard()) throw fail('session-changed', '账号已切换，回收站操作已取消')
+		}
+	}
 }
 
 function requireScope(identity) {
@@ -92,21 +111,22 @@ function keyFor(scope) {
 function canTrashNote(note, identity) {
 	const owner = safeText(note?.ownerId) || 'local'
 	if (owner === 'demo-other') return false
-	if (owner === 'local') return true
+	if (owner === 'local') return !identity?.cloud
 
 	const current = identity || {}
 
-	return current.loggedIn !== false && Boolean(safeText(current.id)) && owner === safeText(current.id)
+	return current.cloud === true && current.loggedIn === true && Boolean(safeText(current.id)) && owner === safeText(current.id).trim()
 }
 
 /** 读取过滤：即使别人的 ownerId 混进了我的 key，也不返回内容 */
 function canSeeEntry(entry, identity) {
 	if (entry.ownerId === 'demo-other') return false
-	if (entry.ownerId === 'local') return true
+	if (entry.scope !== trashScope(identity)) return false
+	if (entry.ownerId === 'local') return !identity?.cloud
 
 	const id = safeText((identity || {}).id).trim()
 
-	return Boolean(id) && entry.ownerId === id
+	return identity?.cloud === true && identity.loggedIn === true && Boolean(id) && entry.ownerId === id
 }
 
 function isFresh(entry, now) {
@@ -119,32 +139,41 @@ function normalizeEntry(raw, scope) {
 	const id = safeText(raw.id)
 	const noteId = safeText(raw.noteId)
 	const trashedAt = Number(raw.trashedAt)
-	if (!id || !noteId || !Number.isFinite(trashedAt) || trashedAt <= 0) return null
-	if (safeText(raw.scope) && safeText(raw.scope) !== scope) return null
+	if (!id || !noteId || !Number.isFinite(trashedAt) || trashedAt <= 0 || trashedAt > Date.now() + DAY_MS) return null
+	if (safeText(raw.scope) !== scope) return null
 
 	const content = safeText(raw.content)
+	const cap = trashedAt + TRASH_RETENTION_DAYS * DAY_MS
+	const requestedExpiry = Number(raw.expiresAt)
+	let attachments, cards
+	try { attachments = plainClone(raw.attachments); cards = plainClone(raw.cards) } catch { return null }
 
 	return {
 		id,
 		noteId,
 		ownerId: safeText(raw.ownerId) || 'local',
 		scope,
-		title: normalizeTitle(raw.title).slice(0, TITLE_MAX),
+		title: normalizeTitle(safeText(raw.title)),
 		summary: safeText(raw.summary) || summaryFromContent(content),
 		content,
 		category: safeText(raw.category) || '未分类',
-		tags: Array.isArray(raw.tags) ? raw.tags.map(safeText).filter(Boolean).slice(0, 32) : [],
-		attachments: plainClone(raw.attachments),
-		cards: plainClone(raw.cards),
+		tags: Array.isArray(raw.tags) ? raw.tags.map(safeText).filter(Boolean) : [],
+		attachments,
+		cards,
 		color: safeText(raw.color),
 		author: safeText(raw.author) || '我',
-		createdAt: Number(raw.createdAt) || 0,
-		updatedAt: Number(raw.updatedAt) || 0,
+		createdAt: finiteTime(raw.createdAt),
+		updatedAt: finiteTime(raw.updatedAt),
 		trashedAt,
-		expiresAt: Number(raw.expiresAt) || trashedAt + TRASH_RETENTION_DAYS * DAY_MS,
+		expiresAt: Number.isFinite(requestedExpiry) && requestedExpiry > 0 ? Math.min(requestedExpiry, cap) : cap,
 		wasPublished: Boolean(raw.wasPublished ?? raw.published),
 		hadCloudCopy: Boolean(raw.hadCloudCopy)
 	}
+}
+
+function finiteTime(value) {
+	const time = Number(value)
+	return Number.isFinite(time) && time > 0 ? time : 0
 }
 
 async function readEntries(scope) {
@@ -183,10 +212,10 @@ async function writeEntries(scope, entries) {
 		saved = undefined
 	}
 
-	const expected = entries.map(entry => entry.id).join('|')
-	const actual = (Array.isArray(saved) ? saved : []).map(entry => safeText(entry?.id)).join('|')
+	const expected = canonical(entries)
+	const actual = Array.isArray(saved) ? canonical(saved) : ''
 
-	if (actual !== expected) {
+	if (!expected || actual !== expected) {
 		throw fail(
 			'storage-unavailable',
 			'回收站写入没有生效，可能是浏览器清理了站点数据或本机存储已写满'
@@ -196,8 +225,15 @@ async function writeEntries(scope, entries) {
 	return entries
 }
 
+function canonical(value) {
+	const ordered = item => Array.isArray(item) ? item.map(ordered) : item && typeof item === 'object'
+		? Object.fromEntries(Object.keys(item).sort().map(key => [key, ordered(item[key])])) : item
+	try { return JSON.stringify(ordered(value)) } catch { return '' }
+}
+
 function createTrashId(now) {
-	return `t_${now.toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+	trashSequence += 1
+	return `t_${now.toString(36)}_${trashSequence.toString(36)}_${Math.random().toString(36).slice(2, 10)}`
 }
 
 function buildEntry(note, identity, scope, now = Date.now()) {
@@ -216,28 +252,29 @@ function buildEntry(note, identity, scope, now = Date.now()) {
 		noteId,
 		ownerId,
 		scope,
-		title: normalizeTitle(note.title).slice(0, TITLE_MAX),
+		title: normalizeTitle(safeText(note.title)),
 		summary: safeText(note.summary) || summaryFromContent(content),
 		content,
 		category: safeText(note.category) || '未分类',
-		tags: Array.isArray(note.tags) ? note.tags.map(safeText).filter(Boolean).slice(0, 32) : [],
+		tags: Array.isArray(note.tags) ? note.tags.map(safeText).filter(Boolean) : [],
 		attachments: plainClone(note.attachments),
 		cards: plainClone(note.cards),
 		color: safeText(note.color),
 		author: safeText(note.author) || '我',
-		createdAt: Number(note.createdAt) || 0,
-		updatedAt: Number(note.updatedAt) || 0,
+		createdAt: finiteTime(note.createdAt),
+		updatedAt: finiteTime(note.updatedAt),
 		trashedAt: now,
 		expiresAt: now + TRASH_RETENTION_DAYS * DAY_MS,
 		// 只作展示：恢复时永远不自动重新公开
 		wasPublished: Boolean(note.published),
-		hadCloudCopy: Number(note.cloudVersion) > 0 || (ownerId !== 'local' && ownerId !== 'demo-other')
+		hadCloudCopy: Number(note.cloudVersion) > 0 || note.synced === true
 	}
 }
 
 /** 内部删除：restoreTrash 已经在链上，不能再调用被 serialize 包过的公开方法 */
-async function dropEntry(scope, identity, id) {
+async function dropEntry(scope, identity, id, assertCurrent = () => {}) {
 	const entries = await readEntries(scope)
+	assertCurrent()
 	const target = entries.find(entry => entry.id === safeText(id))
 	if (!target || !canSeeEntry(target, identity)) return false
 
@@ -250,12 +287,19 @@ async function dropEntry(scope, identity, id) {
  * 保存一条删除快照。
  * 成功返回快照条目；写入失败或权限不足直接抛错 —— 调用方必须中止删除流程。
  */
-export function trashNote(note, identity) {
+export function trashNote(note, identity, options = {}) {
+	let context, entry
+	try {
+		context = captureIdentity(identity, options)
+		requireScope(context.identity)
+		entry = buildEntry(note, context.identity, context.scope, Date.now())
+	} catch (error) { return Promise.reject(error) }
 	return serialize(async () => {
-		const scope = requireScope(identity)
+		context.assertCurrent()
+		const scope = context.scope
 		const now = Date.now()
-		const entry = buildEntry(note, identity, scope, now)
 		const kept = prune(await readEntries(scope), now)
+		context.assertCurrent()
 
 		// 同一条笔记只保留最新的一份快照，避免连点删除产生重复条目
 		const next = [entry, ...kept.filter(item => item.noteId !== entry.noteId)].slice(0, TRASH_LIMIT)
@@ -267,37 +311,41 @@ export function trashNote(note, identity) {
 }
 
 /** 当前账号可见、且还在保留期内的快照（只读，不写库） */
-export function listTrash(identity) {
+export function listTrash(identity, options = {}) {
+	const context = captureIdentity(identity, options)
 	return serialize(async () => {
-		const scope = trashScope(identity)
+		const scope = context.scope
 		if (!scope) return []
-
+		context.assertCurrent()
 		const now = Date.now()
-
-		return (await readEntries(scope)).filter(
-			entry => canSeeEntry(entry, identity) && isFresh(entry, now)
-		)
+		const entries = await readEntries(scope)
+		context.assertCurrent()
+		return prune(entries.filter(entry => canSeeEntry(entry, context.identity)), now)
 	})
 }
 
 /** 彻底删除一条快照：返回是否真的删掉；写失败抛错 */
-export function removeTrash(id, identity) {
+export function removeTrash(id, identity, options = {}) {
+	const context = captureIdentity(identity, options)
 	return serialize(async () => {
-		const scope = requireScope(identity)
-
-		return dropEntry(scope, identity, id)
+		context.assertCurrent()
+		requireScope(context.identity)
+		return dropEntry(context.scope, context.identity, id, context.assertCurrent)
 	})
 }
 
 /** 清空当前账号的回收站，返回清掉的条数；写失败抛错 */
-export function clearTrash(identity) {
+export function clearTrash(identity, options = {}) {
+	const context = captureIdentity(identity, options)
 	return serialize(async () => {
-		const scope = requireScope(identity)
+		context.assertCurrent()
+		const scope = requireScope(context.identity)
 		const entries = await readEntries(scope)
-		const mine = entries.filter(entry => canSeeEntry(entry, identity))
+		context.assertCurrent()
+		const mine = entries.filter(entry => canSeeEntry(entry, context.identity))
 		if (!mine.length) return 0
 
-		await writeEntries(scope, [])
+		await writeEntries(scope, entries.filter(entry => !canSeeEntry(entry, context.identity)))
 
 		return mine.length
 	})
@@ -325,14 +373,26 @@ export function prepareRestore(entry, identity, options = {}) {
 	if (!entry || !entry.id) throw fail('invalid-entry', '快照数据不完整，无法恢复')
 
 	const current = identity || {}
-	const now = Number(options.now) || Date.now()
+	const scope = requireScope(current)
+	if (entry.scope !== scope) throw fail('forbidden', '这份快照不属于当前账号')
+	const normalized = normalizeEntry(entry, scope)
+	if (!normalized) throw fail('invalid-entry', '快照数据不完整，无法恢复')
+	if (!canSeeEntry(normalized, current)) throw fail('forbidden', '这份快照不属于当前账号')
+	const now = options.now === undefined ? Date.now() : finiteTime(options.now)
+	if (!now) throw fail('invalid-time', '恢复时间不合法，快照仍保留')
+	if (!isFresh(normalized, now)) throw fail('expired', `快照已超过 ${TRASH_RETENTION_DAYS} 天保留期`)
 	const createId = typeof options.createId === 'function' ? options.createId : createRestoreNoteId
+	const id = createId()
+	if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{6,64}$/.test(id) || id === normalized.noteId || id === normalized.id) {
+		throw fail('invalid-note-id', '恢复必须生成一个全新的合法笔记 ID，快照仍保留')
+	}
+	entry = normalized
 
 	return {
-		id: createId(),
+		id,
 		ownerId:
-			current.cloud && current.loggedIn !== false && safeText(current.id)
-				? safeText(current.id)
+			current.cloud === true && current.loggedIn === true && safeText(current.id)
+				? safeText(current.id).trim()
 				: 'local',
 		title: normalizeTitle(entry.title),
 		content: safeText(entry.content),
@@ -346,7 +406,7 @@ export function prepareRestore(entry, identity, options = {}) {
 		published: false,
 		synced: false,
 		cloudVersion: 0,
-		createdAt: Number(entry.createdAt) || now,
+		createdAt: finiteTime(entry.createdAt) || now,
 		updatedAt: now
 	}
 }
@@ -356,32 +416,43 @@ export function prepareRestore(entry, identity, options = {}) {
  * 只有它真的保存成功，才移除回收站条目。
  */
 export function restoreTrash(id, identity, deps = {}) {
+	const context = captureIdentity(identity, deps)
+	const saveNote = deps.saveNote
 	return serialize(async () => {
-		const saveNote = deps.saveNote
+		context.assertCurrent()
 		if (typeof saveNote !== 'function') {
 			throw fail('missing-dependency', '恢复需要先接入 notesStore.saveNote')
 		}
 
-		const scope = requireScope(identity)
+		const scope = requireScope(context.identity)
 		const now = Date.now()
 		const entries = await readEntries(scope)
+		context.assertCurrent()
 		const target = entries.find(entry => entry.id === safeText(id))
 
 		if (!target) throw fail('not-found', `快照不存在，或已超过 ${TRASH_RETENTION_DAYS} 天保留期`)
-		if (!canSeeEntry(target, identity)) throw fail('forbidden', '这份快照不属于当前账号')
+		if (!canSeeEntry(target, context.identity)) throw fail('forbidden', '这份快照不属于当前账号')
 		if (!isFresh(target, now)) throw fail('expired', `快照已超过 ${TRASH_RETENTION_DAYS} 天保留期`)
 
 		// saveNote 抛错时什么都不动，快照继续留在回收站里
-		const saved = await saveNote(
-			prepareRestore(target, identity, { createId: deps.createId, now })
-		)
+		const payload = prepareRestore(target, context.identity, { createId: deps.createId, now })
+		context.assertCurrent()
+		if (typeof deps.getNoteById === 'function' && deps.getNoteById(payload.id)) {
+			throw fail('invalid-note-id', '恢复 ID 已被其他笔记占用，快照仍保留')
+		}
+		const saved = await saveNote(payload)
+		context.assertCurrent()
 
 		if (!saved) throw fail('empty-note', '这条快照没有可恢复的内容，仍保留在回收站')
+		const complete = saved.id === payload.id && saved.ownerId === payload.ownerId && saved.published === false && Number(saved.cloudVersion) === 0 &&
+			saved.title === payload.title && saved.content === payload.content && saved.category === payload.category && canonical(saved.tags) === canonical(payload.tags) &&
+			canonical(saved.attachments) === canonical(payload.attachments) && canonical(saved.cards) === canonical(payload.cards)
+		if (!complete) throw fail('incomplete-save', '恢复副本尚未完整保存，快照仍保留在回收站')
 
 		let removed = true
 
 		try {
-			removed = await dropEntry(scope, identity, target.id)
+			removed = await dropEntry(scope, context.identity, target.id, context.assertCurrent)
 		} catch (error) {
 			// 笔记副本已经落库，只是回收站条目没清掉：不能算恢复失败
 			console.warn('[recycleBin] 恢复后清理回收站条目失败', error)

@@ -47,6 +47,10 @@ const EXTENSION_KIND = {
 	jpeg: 'image'
 }
 
+const cancelled = signal => Boolean(signal?.aborted)
+const cancelledResult = () => ({ ok: false, reason: 'cancelled', error: '导入已取消' })
+const fileKind = extension => Object.prototype.hasOwnProperty.call(EXTENSION_KIND, extension) ? EXTENSION_KIND[extension] : null
+
 export function getFileExtension(name) {
 	const value = String(name || '')
 	const index = value.lastIndexOf('.')
@@ -62,11 +66,15 @@ export function validateFile(file, existingTotal = 0) {
 	if (!file) return { ok: false, error: '没有选择文件' }
 
 	const extension = getFileExtension(file.name)
-	const kind = EXTENSION_KIND[extension]
+	const kind = fileKind(extension)
 
 	if (!kind) {
 		return { ok: false, error: '仅支持 PDF / MD / PNG / JPG 格式' }
 	}
+	if (typeof file.size !== 'number' || !Number.isFinite(file.size) || file.size < 0) return { ok: false, error: '文件大小无效' }
+	if (!file.size && kind !== 'markdown') return { ok: false, error: '文件为空' }
+	existingTotal = Math.max(0, Number(existingTotal))
+	if (!Number.isFinite(existingTotal)) return { ok: false, error: '附件总大小无效' }
 
 	if (kind === 'markdown' && file.size > MAX_MARKDOWN_SIZE) {
 		return {
@@ -175,11 +183,15 @@ export async function prepareFileForImport(file, existingTotal = 0, options = {}
 	}
 
 	const extension = getFileExtension(file.name)
-	const kind = EXTENSION_KIND[extension]
+	const kind = fileKind(extension)
 
 	if (!kind) {
 		return { ok: false, reason: 'unsupported', error: '仅支持 PDF / MD / PNG / JPG 格式' }
 	}
+	if (typeof file.size !== 'number' || !Number.isFinite(file.size) || file.size < 0) return { ok: false, reason: 'invalid-file', error: '文件大小无效' }
+	if (!file.size && kind !== 'markdown') return { ok: false, reason: 'empty-file', error: '文件为空' }
+	existingTotal = Math.max(0, Number(existingTotal))
+	if (!Number.isFinite(existingTotal)) return { ok: false, reason: 'invalid-file', error: '附件总大小无效' }
 
 	if (kind === 'markdown') {
 		return prepareMarkdown(file, extension, options)
@@ -202,10 +214,12 @@ async function prepareMarkdown(file, extension, options) {
 	const readText = options.readFileAsText || readFileAsText
 	let text = ''
 	try {
-		text = await readText(file)
+		text = await readText(file, { signal: options.signal })
 	} catch (error) {
+		if (cancelled(options.signal) || error.name === 'AbortError') return cancelledResult()
 		return { ok: false, reason: 'read-failed', error: '读取文件失败' }
 	}
+	if (cancelled(options.signal)) return cancelledResult()
 
 	return {
 		ok: true,
@@ -238,10 +252,12 @@ async function preparePdf(file, existingTotal, options) {
 	const readDataUrl = options.readFileAsDataURL || readFileAsDataURL
 	let dataUrl = ''
 	try {
-		dataUrl = await readDataUrl(file)
+		dataUrl = await readDataUrl(file, { signal: options.signal })
 	} catch (error) {
+		if (cancelled(options.signal) || error.name === 'AbortError') return cancelledResult()
 		return { ok: false, reason: 'read-failed', error: '读取文件失败' }
 	}
+	if (cancelled(options.signal)) return cancelledResult()
 
 	const attachment = buildAttachment({
 		name: file.name,
@@ -281,9 +297,8 @@ async function prepareImage(file, extension, existingTotal, options) {
 		}
 	}
 
-	if (compressed && compressed.reason === 'cancelled') {
-		return { ok: false, reason: 'cancelled', error: '导入已取消' }
-	}
+	if (cancelled(options.signal) || compressed?.reason === 'cancelled') return cancelledResult()
+	if (compressed?.reason === 'too-many-pixels') return { ok: false, reason: 'image-too-large', error: '图片尺寸过大，请先缩小到 4000 万像素、单边 32768 像素以内' }
 
 	if (compressed && compressed.applied && compressed.dataUrl) {
 		// 压缩结果体积 ≤ budget = min(单文件上限, 总量余量)，天然通过同一套校验
@@ -333,17 +348,22 @@ async function prepareImage(file, extension, existingTotal, options) {
 	const readDataUrl = options.readFileAsDataURL || readFileAsDataURL
 	let dataUrl = ''
 	try {
-		dataUrl = await readDataUrl(file)
+		dataUrl = await readDataUrl(file, { signal: options.signal })
 	} catch (error) {
+		if (cancelled(options.signal) || error.name === 'AbortError') return cancelledResult()
 		return { ok: false, reason: 'read-failed', error: '读取文件失败' }
 	}
+	if (cancelled(options.signal)) return cancelledResult()
 
 	const attachment = buildAttachment({
 		name: file.name,
 		type: file.type || MIME_BY_EXTENSION[extension],
 		size: file.size,
 		kind: 'image',
-		dataUrl
+		dataUrl,
+		width: compressed?.originalWidth,
+		height: compressed?.originalHeight,
+		compressed: false
 	})
 	return {
 		ok: true,
@@ -360,8 +380,9 @@ async function prepareImage(file, extension, existingTotal, options) {
 }
 
 /** 打开系统文件选择框；只在 H5 浏览器里可用 */
-export function pickFile() {
+export function pickFile({ signal } = {}) {
 	return new Promise((resolve, reject) => {
+		if (cancelled(signal)) { resolve(null); return }
 		if (typeof document === 'undefined') {
 			reject(new Error('当前环境不支持文件选择'))
 			return
@@ -375,49 +396,71 @@ export function pickFile() {
 		input.style.opacity = '0'
 
 		let settled = false
+		let focusTimer = null
+		const cancel = () => finish(null)
+		const cleanup = () => {
+			if (focusTimer) clearTimeout(focusTimer)
+			if (typeof window !== 'undefined') window.removeEventListener('focus', onFocus)
+			signal?.removeEventListener?.('abort', cancel)
+			input.onchange = null; input.oncancel = null
+			input.remove()
+		}
 
 		const finish = file => {
 			if (settled) return
 			settled = true
-			input.remove()
+			cleanup()
 			resolve(file)
 		}
 
 		input.onchange = () => {
 			finish(input.files && input.files[0] ? input.files[0] : null)
 		}
+		input.oncancel = cancel
 
 		// 用户取消时 change 不一定触发；窗口重新聚焦后做一次兜底
 		const onFocus = () => {
-			setTimeout(() => {
+			focusTimer = setTimeout(() => {
 				if (!settled) finish(null)
-				window.removeEventListener('focus', onFocus)
 			}, 300)
 		}
 
-		window.addEventListener('focus', onFocus, { once: true })
-		document.body.appendChild(input)
-		input.click()
+		if (typeof window !== 'undefined') window.addEventListener('focus', onFocus, { once: true })
+		signal?.addEventListener?.('abort', cancel, { once: true })
+		try { document.body.appendChild(input); input.click() }
+		catch (error) { settled = true; cleanup(); reject(error) }
 	})
 }
 
-export function readFileAsText(file) {
+function readWithFileReader(file, mode, { signal } = {}) {
 	return new Promise((resolve, reject) => {
 		const reader = new FileReader()
-		reader.onload = () => resolve(String(reader.result || ''))
-		reader.onerror = () => reject(reader.error || new Error('读取文件失败'))
-		reader.readAsText(file, 'utf-8')
+		let settled = false
+		const cleanup = () => { reader.onload = null; reader.onerror = null; reader.onabort = null; signal?.removeEventListener?.('abort', cancel) }
+		const finish = (error, value) => {
+			if (settled) return
+			settled = true; cleanup()
+			if (error) reject(error); else resolve(value)
+		}
+		function cancel() {
+			const error = new Error('导入已取消'); error.name = 'AbortError'
+			finish(error)
+			try { reader.abort?.() } catch { /* Reader already finished. */ }
+		}
+		reader.onload = () => cancelled(signal) ? cancel() : finish(null, String(reader.result || ''))
+		reader.onerror = () => finish(reader.error || new Error('读取文件失败'))
+		reader.onabort = cancel
+		if (cancelled(signal)) { cancel(); return }
+		signal?.addEventListener?.('abort', cancel, { once: true })
+		try {
+			if (mode === 'text') reader.readAsText(file, 'utf-8')
+			else reader.readAsDataURL(file)
+		} catch (error) { finish(error) }
 	})
 }
 
-export function readFileAsDataURL(file) {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader()
-		reader.onload = () => resolve(String(reader.result || ''))
-		reader.onerror = () => reject(reader.error || new Error('读取文件失败'))
-		reader.readAsDataURL(file)
-	})
-}
+export function readFileAsText(file, options = {}) { return readWithFileReader(file, 'text', options) }
+export function readFileAsDataURL(file, options = {}) { return readWithFileReader(file, 'data-url', options) }
 
 export function formatFileSize(bytes) {
 	const size = Number(bytes) || 0

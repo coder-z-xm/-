@@ -5,6 +5,20 @@
 
 ---
 
+## 2026-12-05 23:32 ｜ 恢复推进检查点 1：同步、回收站与协作接线
+
+- **授权/作者**：用户恢复持续开发，要求不改配色、约20分钟UP/PUSH/GIT；本仓库与远端身份已核对，作者/提交者固定 cnncckdeep-afk <261859807+cnncckdeep-afk@users.noreply.github.com>。
+- **同步修复（DeepSeek + root）**：修复在途保存/删除复活、dirty草稿撤回丢失、flush假成功/本地回写提前清队列、旧无UID队列串号、异常卡syncing、pull忽略flush、旧cards缺字段语义、新建草稿owner不一致。保存各await点防账号切换，本机local笔记不再隐式归给云账号，历史v2兼容迁移。
+- **回收站（内置social_isolation + root）**：修正云副本标记和受控时钟/条目ID测试，强化完整快照/账号隔离/写失败拒绝删除。notesStore在真正删除前写回收站；注册页面与我的入口，恢复新ID私有副本。
+- **文件导入（内置formula_cards + root）**：修正setter测试；压缩/取消/40MP与尺寸护栏、透明PNG、JPEG质量、URL/Bitmap/FileReader/canvas释放。编辑器切换prepareFileForImport并防异步导入切号。
+- **附件协议（内置knowledge_data）**：坏hash/魔数释放预留锁、完成CAS租约、防重复写/删除竞态/过期清理、签URL撤权复核、reader/commenter权限；39项客户端/服务端/真实mock端到端测试通过。界面尚在独立任务中，当前不虚称端到端上线。
+- **批注与共享（DeepSeek + root）**：组件撤权清空/轮询隐藏暂停/切号旧响应丢弃；reader不显示输入框。detail挂批注，私有共享用独立内存读取和定时再鉴权，不给编辑权；加受限链接入口。mine/detail接社交刷新。
+- **3D兼容**：119种服务端卡类型（118模板+custom）与前端同步，保留已有3D和原生DOM交互，不改艺术设计。
+- **验证**：本检查点Node 409项，409通过/0失败；25+页面/组件SFC与JSONC/JS检查已通过，生产H5构建仍在独立验证。六个配色保护文件SHA256未变。
+- **文件/边界**：详git提交文件清单、tests与模型报告；新云对象/schema尚未上传，私有云存储就绪开关保持默认关闭，真实跨设备/私有ACL待部署验收。
+
+---
+
 ## 2026-12-04 21:20 ｜ 修正 Git 提交身份并补记指令集
 
 - **修改概括 / 文件**：用户确认 GitHub 账号为 `cnncckdeep-afk`，仓库 owner `coder-z-xm` 是同事；本仓库 `.git/config` 原先沿用 `coder-z-xm`，导致已推送的 `fdeedfe` author / committer 记在同事名下。已将本仓库 `user.name` / `user.email` 改为 `cnncckdeep-afk` / `261859807+cnncckdeep-afk@users.noreply.github.com`，后续提交记在用户名下；同步更新指令集与 AI_LOG。

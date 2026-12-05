@@ -109,7 +109,8 @@ function normalizeRemoteFile(raw) {
 	}
 	return {
 		id: String(raw.id), noteId: String(raw.noteId), name: String(raw.name || '附件').slice(0, 200),
-		type: raw.type, size: raw.size, kind: raw.type === 'application/pdf' ? 'pdf' : 'image', sha256: raw.sha256, cloud: true
+		type: raw.type, size: raw.size, kind: raw.type === 'application/pdf' ? 'pdf' : 'image', sha256: raw.sha256, cloud: true,
+		...(ID.test(String(raw.attachmentId || '')) ? { attachmentId: String(raw.attachmentId) } : {})
 	}
 }
 
@@ -200,8 +201,9 @@ export function createAttachmentCloudClient(dependencies = {}) {
 			guard(session, signal, operation)
 			if (previous?.uploadId && previous.sha256 !== sha256) {
 				try { await invoke('cancelUpload', { uploadId: previous.uploadId }, session, signal, operation) } catch (error) {
-					if (error.code === 'SESSION_CHANGED' || error.code === 'UPLOAD_PAUSED') throw error
-					// beginUpload includes the hash, so an abandoned old hash cannot become this upload.
+					// The old upload still holds the server's note reservation if cancellation
+					// failed. Keep its id/hash so a retry can cancel it before starting anew.
+					if (!['NOT_AVAILABLE', 'NOT_FOUND', 'UPLOAD_EXPIRED'].includes(error.code)) throw error
 				}
 			}
 			state = { uid: session.uid, noteId, attachmentId, name, mime, size: bytes.length, sha256,
@@ -230,7 +232,7 @@ export function createAttachmentCloudClient(dependencies = {}) {
 			emit(onProgress, state, 'finalizing', persistent, resumed, session)
 			const result = await invoke('completeUpload', { uploadId: state.uploadId }, session, signal, operation)
 			const remote = normalizeRemoteFile(result.file)
-			if (remote.noteId !== noteId || remote.sha256 !== sha256 || remote.size !== bytes.length) throw new CloudError('INVALID_RESPONSE', '上传后的附件校验不一致，请重试')
+			if (remote.noteId !== noteId || remote.sha256 !== sha256 || remote.size !== bytes.length || remote.type !== mime) throw new CloudError('INVALID_RESPONSE', '上传后的附件校验不一致，请重试')
 			state.status = 'complete'
 			state.file = remote
 			persistent = await persist(key, state, session)

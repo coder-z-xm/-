@@ -5,6 +5,7 @@ import vm from 'node:vm'
 import { createRequire } from 'node:module'
 import {
 	COLLAB_NOT_DEPLOYED_MESSAGE,
+	COLLAB_POLL_INTERVAL,
 	addComment as clientAddComment,
 	buildCommentThreads,
 	getSharedNote as clientGetSharedNote,
@@ -160,6 +161,163 @@ function assertUnavailable(result, label = '') {
 	assert.equal(result?.message, '目标不存在或当前不可访问', label)
 }
 
+const COMPILER_PATH = 'C:/Users/15704/Desktop/HBuilderX.5.24.2026081301/HBuilderX/plugins/uniapp-cli-vite/node_modules/@vue/compiler-sfc/dist/compiler-sfc.cjs.js'
+const VUE_RUNTIME_PATH = 'C:/Users/15704/Desktop/HBuilderX.5.24.2026081301/HBuilderX/plugins/uniapp-cli-vite/node_modules/vue'
+
+const sleep = () => new Promise(resolve => setTimeout(resolve, 0))
+
+/**
+ * 直接执行 note-discussion 的 <script setup>：
+ * 用真实 Vue 响应式 / watch，替换 uniCloud、uni、页面栈与定时器。
+ * 这样能在不依赖 HBuilderX 运行时的前提下验证切号、撤权、隐藏暂停这些真实流程。
+ */
+function createDiscussionHarness(options = {}) {
+	if (!fs.existsSync(COMPILER_PATH) || !fs.existsSync(VUE_RUNTIME_PATH)) return null
+
+	const vue = require(VUE_RUNTIME_PATH)
+	const sfc = require(COMPILER_PATH)
+	const parsed = sfc.parse(
+		fs.readFileSync(new URL('../components/note-discussion/note-discussion.vue', import.meta.url), 'utf8'),
+		{ filename: 'note-discussion.vue' }
+	)
+	const descriptor = parsed.descriptor
+	if (!descriptor?.scriptSetup) throw new Error('note-discussion.vue is missing script setup')
+	const body = descriptor.scriptSetup.content.replace(/^import[\s\S]*?from\s+['"][^'"]+['"]\s*$/gm, '')
+	assert.equal(/^import\b/m.test(body), false, 'harness strips all setup imports')
+
+	const props = vue.reactive({
+		noteId: options.noteId || NOTE_PRIVATE,
+		note: options.note || { id: NOTE_PRIVATE, ownerId: UID_B, published: false },
+		own: Boolean(options.own)
+	})
+	const identity = vue.reactive({
+		loggedIn: true,
+		cloud: true,
+		id: options.uid || UID_B,
+		name: 'Bob',
+		username: 'bob'
+	})
+
+	const calls = { listComments: [], addComment: [], removeComment: [], listGrants: [], setGrant: [] }
+	const intervals = new Map()
+	const toasts = []
+	const listeners = { document: {}, window: {} }
+	const pageStack = [{ route: 'pages/detail/detail' }]
+	let intervalId = 0
+	let commentHandler = options.commentHandler || (async () => ({ comments: [], hasMore: false, canComment: true }))
+	let grantHandler = options.grantHandler || (async () => [])
+	let addHandler = options.addHandler || (async payload => ({
+		id: 'c_new_' + calls.addComment.length,
+		noteId: payload.noteId,
+		content: payload.content,
+		parentId: payload.parentId || '',
+		author: 'Bob',
+		createdAt: Date.now(),
+		canDelete: true
+	}))
+
+	const hooks = { mounted: null, unmounted: null, hide: null, show: null }
+
+	const documentStub = {
+		visibilityState: 'visible',
+		addEventListener(type, handler) { listeners.document[type] = handler },
+		removeEventListener(type) { delete listeners.document[type] }
+	}
+	const windowStub = {
+		addEventListener(type, handler) { listeners.window[type] = handler },
+		removeEventListener(type) { delete listeners.window[type] }
+	}
+	const uniStub = {
+		showToast(optionsToast) { toasts.push(optionsToast?.title || '') },
+		showModal(modal) { modal?.success?.({ confirm: true }) },
+		navigateTo() {}
+	}
+
+	const factory = new Function(
+		'ref', 'computed', 'watch', 'onMounted', 'onUnmounted', 'onHide', 'onShow',
+		'defineProps', 'ensureUserLoaded', 'user', 'formatUpdatedAt',
+		'COLLAB_NOT_DEPLOYED_MESSAGE', 'COLLAB_POLL_INTERVAL',
+		'addComment', 'buildCommentThreads', 'listComments', 'listGrants',
+		'mergeCommentPages', 'removeComment', 'setGrant',
+		'uni', 'document', 'window', 'getCurrentPages', 'setInterval', 'clearInterval',
+		body + `
+			return {
+				comments, grants, canComment, loading, loadError, serviceUnavailable,
+				commentDenied, hasMore, draft, quote, replyTo, sending, grantError,
+				grantsLoading, revoking, threads, canAttemptComment, discussionDesc,
+				loadDiscussion, refreshComments, loadMore, loadGrants, submitComment,
+				submitGrant, performRevoke, performDelete, retryRead,
+				handleVisibilityChange, handleOnline, startPolling, stopPolling, resetDiscussion
+			}`
+	)
+
+	const exposed = factory(
+		vue.ref,
+		vue.computed,
+		vue.watch,
+		handler => { hooks.mounted = handler },
+		handler => { hooks.unmounted = handler },
+		handler => { hooks.hide = handler },
+		handler => { hooks.show = handler },
+		() => props,
+		() => identity,
+		identity,
+		() => '',
+		COLLAB_NOT_DEPLOYED_MESSAGE,
+		COLLAB_POLL_INTERVAL,
+		async payload => {
+			calls.addComment.push(payload)
+			return addHandler(payload)
+		},
+		buildCommentThreads,
+		async payload => {
+			calls.listComments.push(payload)
+			return commentHandler(payload)
+		},
+		async payload => {
+			calls.listGrants.push(payload)
+			return grantHandler(payload)
+		},
+		mergeCommentPages,
+		async payload => {
+			calls.removeComment.push(payload)
+			return { ok: true }
+		},
+		async payload => {
+			calls.setGrant.push(payload)
+			return { ok: true }
+		},
+		uniStub,
+		documentStub,
+		windowStub,
+		() => pageStack,
+		callback => {
+			intervalId += 1
+			intervals.set(intervalId, callback)
+			return intervalId
+		},
+		id => intervals.delete(id)
+	)
+
+	return {
+		exposed,
+		props,
+		user: identity,
+		calls,
+		intervals,
+		toasts,
+		hooks,
+		pageStack,
+		document: documentStub,
+		setCommentHandler(handler) { commentHandler = handler },
+		fireInterval() {
+			const callbacks = [...intervals.values()]
+			const latest = callbacks[callbacks.length - 1]
+			if (latest) latest()
+		}
+	}
+}
+
 test('public notes: anonymous read, logged-in comment, strict text/anchor limits and 30/page', async () => {
 	const h = serverHarness()
 
@@ -167,6 +325,7 @@ test('public notes: anonymous read, logged-in comment, strict text/anchor limits
 	assert.equal(anonymous.ok, true)
 	assert.deepEqual(anonymous.comments, [])
 	assert.equal(anonymous.hasMore, false)
+	assert.equal(anonymous.canComment, false, 'anonymous cannot post even on public notes')
 
 	assert.equal((await h.api.addComment({ noteId: NOTE_PUBLIC, content: '游客不能发' })).code, 'TOKEN_INVALID')
 	assert.equal((await h.api.addComment({ token: h.tokenB, noteId: NOTE_PUBLIC, content: '   \n\t ' })).code, 'INVALID_PARAM')
@@ -216,8 +375,11 @@ test('public notes: anonymous read, logged-in comment, strict text/anchor limits
 		anchor: { start: 0, end: 2, quote: '   ' }
 	})).code, 'INVALID_PARAM')
 
+	assert.equal((await h.api.listComments({ token: h.tokenB, noteId: NOTE_PUBLIC })).canComment, true)
+
 	const read = await h.api.listComments({ noteId: NOTE_PUBLIC })
 	assert.equal(read.ok, true)
+	assert.equal(read.canComment, false)
 	assert.equal(read.comments.length, 2)
 	assert.equal(read.comments.some(comment => comment.canDelete), false)
 
@@ -260,6 +422,7 @@ test('private notes: reader can read but not post, commenter can post, non-grant
 
 	const readerRead = await h.api.listComments({ token: h.tokenB, noteId: NOTE_PRIVATE })
 	assert.equal(readerRead.ok, true)
+	assert.equal(readerRead.canComment, false, 'reader can read but client is told not to show composer')
 	assertUnavailable(await h.api.addComment({ token: h.tokenB, noteId: NOTE_PRIVATE, content: 'reader 不能发' }), 'reader post')
 
 	const authorComment = await h.api.addComment({ token: h.tokenA, noteId: NOTE_PRIVATE, content: '作者批注' })
@@ -279,6 +442,7 @@ test('private notes: reader can read but not post, commenter can post, non-grant
 	assert.equal(/SECRET|password/i.test(JSON.stringify(shared.note)), false)
 
 	assert.equal((await h.api.setGrant({ token: h.tokenA, noteId: NOTE_PRIVATE, username: 'bob', role: 'commenter' })).ok, true)
+	assert.equal((await h.api.listComments({ token: h.tokenB, noteId: NOTE_PRIVATE })).canComment, true)
 	const commenterAdd = await h.api.addComment({ token: h.tokenB, noteId: NOTE_PRIVATE, content: 'commenter 可以发' })
 	assert.equal(commenterAdd.ok, true)
 	assert.equal((await h.api.removeComment({ token: h.tokenB, id: commenterAdd.comment.id })).ok, true)
@@ -401,6 +565,67 @@ test('replies stay on one level and only the comment author or note author can d
 	assert.equal(remaining.comments.some(comment => comment.id === orphanRoot.comment.id), false)
 })
 
+test('shared note shape is compatible with cards, 3D types survive server and are normalized by client', async () => {
+	const h = serverHarness()
+	const note = seedNote('note_private_3d', false)
+	note.cards = [
+		{ id: 'surface_1', type: 'q3d-ellipsoid', version: 1, params: { a: 1.2, b: 1, c: 2.4 } }
+	]
+	note.tags = ['曲面', '', 'x'.repeat(30)]
+	h.db.tables.get('notes').set(note._id, clone(note))
+
+	assert.equal((await h.api.setGrant({ token: h.tokenA, noteId: note._id, username: 'bob', role: 'reader' })).ok, true)
+
+	const shared = await h.api.getSharedNote({ token: h.tokenB, noteId: note._id })
+	assert.equal(shared.ok, true)
+	assert.deepEqual(JSON.parse(JSON.stringify(shared.note.cards)), [
+		{ id: 'surface_1', type: 'q3d-ellipsoid', version: 1, params: { a: 1.2, b: 1, c: 2.4 } }
+	])
+	assert.deepEqual(JSON.parse(JSON.stringify(shared.note.tags)), ['曲面', 'x'.repeat(20)])
+	assert.equal(shared.note.ownerId, UID_A)
+	assert.equal(shared.note.published, false)
+	assert.equal(/password|salt|SECRET/i.test(JSON.stringify(shared)), false)
+
+	// 一张脏卡片不会把原型字段带出去；整张卡列表按失败关闭处理。
+	const dirty = seedNote('note_private_dirty', false)
+	dirty.cards = [{ id: '__proto__', type: 'q3d-ellipsoid', version: 1, params: { a: 1 } }]
+	h.db.tables.get('notes').set(dirty._id, clone(dirty))
+	await h.api.setGrant({ token: h.tokenA, noteId: dirty._id, username: 'bob', role: 'reader' })
+	const dirtyShared = await h.api.getSharedNote({ token: h.tokenB, noteId: dirty._id })
+	assert.equal(dirtyShared.ok, true)
+	assert.deepEqual(JSON.parse(JSON.stringify(dirtyShared.note.cards)), [])
+	assert.equal(Object.prototype.polluted, undefined)
+})
+
+test('comment HTML is stored as plain text, concurrent adds are unique, hasMore is exact', async () => {
+	const h = serverHarness()
+	const html = '<img src=x onerror=alert(1)> & <script>bad()</script>'
+	const added = await h.api.addComment({ token: h.tokenB, noteId: NOTE_PUBLIC, content: html })
+	assert.equal(added.ok, true)
+	assert.equal(added.comment.content, html)
+	assert.equal(added.comment.author, 'Bob')
+
+	const results = await Promise.all(Array.from({ length: 12 }, (_, index) =>
+		h.api.addComment({ token: h.tokenC, noteId: NOTE_PUBLIC, content: '并发 ' + index })
+	))
+	assert.equal(results.every(result => result.ok), true)
+	assert.equal(new Set(results.map(result => result.comment.id)).size, 12)
+
+	const all = await h.api.listComments({ noteId: NOTE_PUBLIC, limit: 30 })
+	assert.equal(all.comments.length, 13)
+	assert.equal(all.hasMore, false, 'exact page boundary must not claim another page')
+	assert.equal(all.comments.some(comment => comment.content === html), true)
+
+	// 恰好 30 条时也不谎报 hasMore。
+	const h2 = serverHarness()
+	for (let index = 0; index < 30; index += 1) {
+		await h2.api.addComment({ token: h2.tokenB, noteId: NOTE_PUBLIC, content: '满页 ' + index })
+	}
+	const exact = await h2.api.listComments({ noteId: NOTE_PUBLIC, limit: 30 })
+	assert.equal(exact.comments.length, 30)
+	assert.equal(exact.hasMore, false)
+})
+
 test('client helpers keep one-level threads, mark deleted parents and merge pages by id', () => {
 	const comments = [
 		{ id: 'c_3', content: '回复一', parentId: 'c_1', createdAt: 30, author: 'C' },
@@ -434,12 +659,24 @@ test('client wrappers attach the session token and translate undeployed / unavai
 		user: { uid: UID_B, username: 'bob', nickname: 'Bob', bio: '', createdAt: 1 }
 	}
 	let handler = async (method, payload) => {
-		if (method === 'listComments') return { ok: true, comments: [], hasMore: false }
+		if (method === 'listComments') return { ok: true, comments: [], hasMore: false, canComment: true }
 		if (method === 'addComment') return { ok: true, comment: { id: 'c_client_01', content: payload.content } }
 		if (method === 'removeComment') return { ok: true, id: payload.id }
 		if (method === 'listGrants') return { ok: true, grants: [{ username: 'carol', nickname: 'Carol', role: 'commenter' }] }
 		if (method === 'setGrant') return { ok: true }
-		if (method === 'getSharedNote') return { ok: true, note: { id: payload.noteId, cards: [] } }
+		if (method === 'getSharedNote') return {
+			ok: true,
+			note: {
+				id: payload.noteId,
+				title: '共享笔记',
+				content: '正文',
+				published: false,
+				cards: [
+					{ id: 'surface_1', type: 'q3d-ellipsoid', version: 1, params: { a: 1.2, b: 1, c: 2.4 } },
+					{ id: 'unknown_1', type: 'not-a-real-card', version: 1, params: { x: 1 } }
+				]
+			}
+		}
 		throw new Error('unexpected method ' + method)
 	}
 
@@ -465,7 +702,7 @@ test('client wrappers attach the session token and translate undeployed / unavai
 
 	try {
 		const listed = await clientListComments({ noteId: NOTE_PUBLIC, skip: 0, limit: 30 })
-		assert.deepEqual(listed, { comments: [], hasMore: false })
+		assert.deepEqual(listed, { comments: [], hasMore: false, canComment: true })
 		assert.equal(calls[0].payload.token, 'token-b')
 
 		const added = await clientAddComment({ noteId: NOTE_PUBLIC, content: '客户端批注', anchor: '短引用' })
@@ -478,7 +715,15 @@ test('client wrappers attach the session token and translate undeployed / unavai
 			{ username: 'carol', nickname: 'Carol', role: 'commenter' }
 		])
 		assert.equal((await clientSetGrant({ noteId: NOTE_PRIVATE, username: 'carol', role: 'reader' })).ok, true)
-		assert.equal((await clientGetSharedNote({ noteId: NOTE_PRIVATE })).id, NOTE_PRIVATE)
+		const sharedNote = await clientGetSharedNote({ noteId: NOTE_PRIVATE })
+		assert.equal(sharedNote.id, NOTE_PRIVATE)
+		assert.equal(sharedNote.title, '共享笔记')
+		assert.equal(sharedNote.sharedRead, true, 'detail can render a private shared note without faking ownerId')
+		assert.deepEqual(sharedNote.attachments, [])
+		assert.equal(sharedNote.cards.length, 1, 'unknown card types are dropped by the shared normalizer')
+		assert.equal(sharedNote.cards[0].type, 'q3d-ellipsoid')
+		assert.equal(sharedNote.cards[0].version, 1)
+		assert.equal(sharedNote.cards[0].params.a, 1.2)
 		assert.equal((await clientRemoveComment({ id: 'c_client_01' })).ok, true)
 		assert.equal(calls.every(call => call.method === 'listComments' || call.payload.token === 'token-b'), true)
 
@@ -512,6 +757,145 @@ test('client wrappers attach the session token and translate undeployed / unavai
 	}
 })
 
+test('discussion setup pauses polling on hide/visibility/page overlay and resumes safely', async t => {
+	const h = createDiscussionHarness()
+	if (!h) return t.skip('HBuilderX Vue runtime not available')
+
+	h.setCommentHandler(async () => ({
+		comments: [{ id: 'c_root_1', content: '根批注', parentId: '', author: 'Bob', createdAt: 1, canDelete: false }],
+		hasMore: false,
+		canComment: true
+	}))
+
+	h.hooks.mounted()
+	await sleep()
+	await sleep()
+
+	assert.equal(h.calls.listComments.length, 1)
+	assert.equal(h.exposed.comments.value.length, 1)
+	assert.equal(h.exposed.canAttemptComment.value, true)
+	assert.equal(h.intervals.size, 1, 'polling starts while page is visible')
+
+	// uni 页面 onHide：停表。
+	h.hooks.hide()
+	assert.equal(h.intervals.size, 0)
+	h.hooks.show()
+	await sleep()
+	assert.equal(h.intervals.size, 1, 'onShow resumes polling')
+	assert.ok(h.calls.listComments.length >= 2, 'returning to the page refreshes immediately')
+
+	// 浏览器标签页隐藏：停表；恢复后重新拉取。
+	h.document.visibilityState = 'hidden'
+	h.exposed.handleVisibilityChange()
+	assert.equal(h.intervals.size, 0)
+	h.document.visibilityState = 'visible'
+	h.exposed.handleVisibilityChange()
+	await sleep()
+	assert.equal(h.intervals.size, 1)
+
+	// 被其它页面覆盖：定时器保留但不再发请求；返回后自动恢复。
+	h.pageStack.push({ route: 'pages/editor/editor' })
+	const beforeOverlay = h.calls.listComments.length
+	h.fireInterval()
+	await sleep()
+	assert.equal(h.calls.listComments.length, beforeOverlay, 'covered page must not poll')
+	h.pageStack.pop()
+	h.fireInterval()
+	await sleep()
+	assert.ok(h.calls.listComments.length > beforeOverlay, 'top page resumes polling')
+
+	h.hooks.unmounted()
+	assert.equal(h.intervals.size, 0)
+	assert.equal(h.exposed.comments.value.length, 1, 'unmount stops timers without another render dependency')
+})
+
+test('discussion setup discards in-flight response after account switch', async t => {
+	const h = createDiscussionHarness()
+	if (!h) return t.skip('HBuilderX Vue runtime not available')
+	const vue = require(VUE_RUNTIME_PATH)
+
+	const pending = []
+	h.setCommentHandler(() => new Promise((resolve, reject) => pending.push({ resolve, reject })))
+
+	h.hooks.mounted()
+	await sleep()
+	assert.equal(pending.length, 1)
+
+	// 切到另一个云端账号：旧请求必须失效。
+	h.user.id = UID_C
+	await vue.nextTick()
+	await sleep()
+	assert.equal(pending.length, 2, 'account switch starts a fresh read')
+
+	pending[0].resolve({
+		comments: [{ id: 'c_old', content: '旧账号的私有批注', parentId: '', author: 'Bob', createdAt: 1 }],
+		hasMore: false,
+		canComment: true
+	})
+	await sleep()
+	assert.equal(h.exposed.comments.value.length, 0, 'stale account response must be discarded')
+
+	pending[1].resolve({
+		comments: [{ id: 'c_new', content: '新账号可见的批注', parentId: '', author: 'Carol', createdAt: 2 }],
+		hasMore: false,
+		canComment: false
+	})
+	await sleep()
+	assert.deepEqual(h.exposed.comments.value.map(comment => comment.id), ['c_new'])
+	assert.equal(h.exposed.canAttemptComment.value, false, 'reader gets no composer')
+})
+
+test('revocation clears old private comments immediately and stops polling', async t => {
+	const h = createDiscussionHarness()
+	if (!h) return t.skip('HBuilderX Vue runtime not available')
+
+	h.setCommentHandler(async () => ({
+		comments: [{ id: 'c_private_1', content: '私有正文批注', parentId: '', author: 'Bob', createdAt: 1 }],
+		hasMore: true,
+		canComment: true
+	}))
+	h.hooks.mounted()
+	await sleep()
+	await sleep()
+	assert.equal(h.exposed.comments.value.length, 1)
+	h.exposed.draft.value = '还没发出的内容'
+
+	h.setCommentHandler(async () => {
+		throw Object.assign(new Error('目标不存在或当前不可访问'), { code: 'NOT_AVAILABLE' })
+	})
+	await h.exposed.refreshComments()
+	await sleep()
+
+	assert.equal(h.exposed.comments.value.length, 0, 'revoked user must not keep old private comments')
+	assert.equal(h.exposed.grants.value.length, 0)
+	assert.equal(h.exposed.canComment.value, false)
+	assert.equal(h.exposed.draft.value, '')
+	assert.equal(h.exposed.hasMore.value, false)
+	assert.equal(h.intervals.size, 0, 'polling stops on access loss')
+	assert.match(h.exposed.loadError.value, /没有访问权限/)
+})
+
+test('real network errors are surfaced and do not trigger endless polling', async t => {
+	const h = createDiscussionHarness()
+	if (!h) return t.skip('HBuilderX Vue runtime not available')
+
+	h.setCommentHandler(async () => ({ comments: [], hasMore: false, canComment: true }))
+	h.hooks.mounted()
+	await sleep()
+	await sleep()
+	assert.equal(h.intervals.size, 1)
+
+	h.setCommentHandler(async () => {
+		throw Object.assign(new Error('socket closed unexpectedly'), { code: 'NETWORK_ERROR' })
+	})
+	h.fireInterval()
+	await sleep()
+	await sleep()
+
+	assert.match(h.exposed.loadError.value, /socket closed unexpectedly/)
+	assert.equal(h.intervals.size, 0, 'a failing poll must not keep scheduling itself')
+})
+
 test('discussion component renders comment text with text nodes and compiles with script setup', () => {
 	const source = fs.readFileSync(new URL('../components/note-discussion/note-discussion.vue', import.meta.url), 'utf8')
 	const client = fs.readFileSync(new URL('../src/core/collabCloud.js', import.meta.url), 'utf8')
@@ -528,6 +912,10 @@ test('discussion component renders comment text with text nodes and compiles wit
 	assert.match(client, /批注服务尚未连接，本地笔记仍可正常阅读/)
 	assert.match(source, /visibilitychange/)
 	assert.match(source, /document\.visibilityState/)
+	assert.match(source, /onHide/)
+	assert.match(source, /onShow/)
+	assert.match(source, /getCurrentPages/)
+	assert.match(source, /clearDiscussionContent/)
 
 	const compilerPath = 'C:/Users/15704/Desktop/HBuilderX.5.24.2026081301/HBuilderX/plugins/uniapp-cli-vite/node_modules/@vue/compiler-sfc/dist/compiler-sfc.cjs.js'
 	if (!fs.existsSync(compilerPath)) return

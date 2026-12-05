@@ -11,6 +11,7 @@
  */
 
 import { CloudError, isCloudAvailable, readCloudSession } from './cloud.js'
+import { fromCloudNote } from './cloudModel.js'
 
 export const COLLAB_NOT_DEPLOYED_MESSAGE = '批注服务尚未连接，本地笔记仍可正常阅读'
 export const COLLAB_POLL_INTERVAL = 10000
@@ -29,8 +30,12 @@ function getCollabObject() {
 }
 
 function isMissingFunction(error) {
-	const text = String(error?.code || '') + ' ' + String(error?.message || '')
-	return /CLOUD_FUNCTION_NOT_FOUND|FUNCTION_NOT_FOUND|NOT_DEPLOY|not found|未部署|is not a function|not a function/i.test(text)
+	const code = String(error?.code || '')
+	if (/CLOUD_FUNCTION_NOT_FOUND|FUNCTION_NOT_FOUND|CLOUD_NOT_DEPLOYED|NOT_DEPLOY/i.test(code)) return true
+
+	const text = String(error?.message || '')
+	// 只认「云对象/云函数不存在」这类明确的部署错误；普通 not found 属于真实业务/网络错误，不能吞掉。
+	return /cloud function.+(not found|does not exist)|function.+(not found|does not exist)|未部署|未连接服务空间/i.test(text)
 }
 
 async function invoke(method, payload) {
@@ -43,6 +48,11 @@ async function invoke(method, payload) {
 		throw new CloudError('CLOUD_UNAVAILABLE', COLLAB_NOT_DEPLOYED_MESSAGE)
 	}
 
+	// 云对象存在但方法缺失，说明部署的是旧版/不完整版本，归为「未部署」而不是网络错误。
+	if (!instance || typeof instance[method] !== 'function') {
+		throw new CloudError('CLOUD_NOT_DEPLOYED', COLLAB_NOT_DEPLOYED_MESSAGE)
+	}
+
 	let result
 	try {
 		result = await instance[method](payload || {})
@@ -51,7 +61,12 @@ async function invoke(method, payload) {
 		if (isMissingFunction(error)) {
 			throw new CloudError('CLOUD_NOT_DEPLOYED', COLLAB_NOT_DEPLOYED_MESSAGE)
 		}
-		throw new CloudError('NETWORK_ERROR', '批注服务连接失败，请检查网络后重试')
+		const detail = String(error?.message || '').trim().slice(0, 160)
+		throw new CloudError(
+			'NETWORK_ERROR',
+			detail ? '批注服务连接失败：' + detail : '批注服务连接失败，请检查网络后重试',
+			error
+		)
 	}
 
 	if (!result || result.ok !== true) {
@@ -140,7 +155,9 @@ export async function listComments({ noteId, skip = 0, limit = 30 } = {}) {
 	const result = await invoke('listComments', withSession({ noteId, skip, limit }))
 	return {
 		comments: Array.isArray(result.comments) ? result.comments : [],
-		hasMore: Boolean(result.hasMore)
+		hasMore: Boolean(result.hasMore),
+		// null 表示旧版服务端没有返回该字段，客户端按「已登录即可尝试」兼容。
+		canComment: typeof result.canComment === 'boolean' ? result.canComment : null
 	}
 }
 
@@ -170,8 +187,27 @@ export async function setGrant({ noteId, username, role } = {}) {
 	return invoke('setGrant', { token: session.token, noteId, username, role })
 }
 
+/**
+ * 读取一篇当前账号可访问的云端笔记（含私有共享）。
+ *
+ * 返回与 notesStore / detail 页面一致的笔记模型：
+ * - 字段是驼峰（ownerId / createdAt / cloudVersion）；
+ * - attachments 为空数组（附件仍只在本机）；
+ * - cards 统一走 normalizeFormulaCards：服务端放行的未知类型（如新增 3D 曲面）
+ *   在这里按客户端模板归一化，能识别的保留，不能识别的丢弃，绝不把脏参数带进渲染。
+ *
+ * 不存在与无权限在服务端已统一为 NOT_AVAILABLE，客户端不额外区分，避免探测私有笔记。
+ */
 export async function getSharedNote({ noteId } = {}) {
 	const session = requireSession()
 	const result = await invoke('getSharedNote', { token: session.token, noteId })
-	return result.note || null
+	if (!result.note) return null
+
+	const note = fromCloudNote(result.note)
+	if (!note) return null
+
+	// 私有共享笔记的 ownerId 仍是作者，permissions.canReadNote() 只认本人；
+	// 详情页拿到这个标记后可以渲染本条，但仍保持只读（canEditNote 不会因此变 true）。
+	note.sharedRead = true
+	return note
 }

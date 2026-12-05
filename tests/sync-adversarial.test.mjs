@@ -87,9 +87,11 @@ function notesHarness(initial = [], overrides = {}) {
 		shouldAcceptRemote: (local, remote) =>
 			remote.updatedAt > local.updatedAt ||
 			(remote.updatedAt === local.updatedAt && remote.cloudVersion > local.cloudVersion),
-		canEditNote: note => Boolean(note && (note.ownerId === 'local' ? true : note.ownerId === 'demo-other' ? false : user.loggedIn && user.id === note.ownerId)),
+		// 与 src/core/permissions.js 保持一致：可编辑必须可读；登录云后 local 不可编辑。
+		canEditNote: note => Boolean(note && (note.ownerId === 'local' ? !user.cloud : note.ownerId === 'demo-other' ? false : user.cloud && user.loggedIn && user.id === note.ownerId)),
 		canReadNote: note => Boolean(note && (note.published || (note.ownerId === 'local' ? !user.cloud : note.ownerId === 'demo-other' ? false : user.cloud && user.loggedIn && user.id === note.ownerId))),
 		forgetNote() {},
+		trashNote: async () => {},
 		demoNotes: [],
 		normalizeFormulaCards: value => (Array.isArray(value) ? structuredClone(value) : []),
 		recordNoteVersion: async (note, reason = 'edit') => { history.push({ note: structuredClone(note), reason }) },
@@ -254,13 +256,13 @@ test('a draft containing only formula cards must be recoverable', async () => {
 	assert.equal(h.getNoteById('cardonly_123').cards.length, 1)
 })
 
-test('[BUG] a new-note draft written by the editor while logged in must be recoverable', async () => {
-	// editor.vue 对新建笔记固定 currentOwnerId = 'local'，即使已登录云端；
-	// notesStore 的 recoverOne 现在会拒绝 !existing && ownerId local && user.cloud。
+test('a new-note draft owned by the logged-in account must be recoverable', async () => {
+	// root 修复 editor.vue：新建笔记的 currentOwnerId 写当前账号 uid，而不是固定 'local'。
+	// 这里按修复后的编辑器契约复现：草稿归属是当前账号，重启后必须恢复。
 	const draft = {
 		id: 'new_note_123', title: '未保存的新笔记', content: '刚写了一半', category: '',
 		tags: [], attachments: [], cards: [], published: false,
-		ownerId: 'local', updatedAt: 500, baseRevision: 0, dirty: true
+		ownerId: 'author-a', updatedAt: 500, baseRevision: 0, dirty: true
 	}
 	const h = notesHarness([], { readAllDrafts: () => [draft], readDraft: () => draft })
 	await h.ensureNotesLoaded()

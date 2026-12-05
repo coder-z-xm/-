@@ -35,7 +35,10 @@ const MAX_COMMENT = 2000
 const MAX_QUOTE = 300
 const MAX_PAGE = 30
 const MAX_SKIP = 100000
+const MAX_TAGS = 10
+const MAX_TAG = 20
 const NOT_AVAILABLE_MESSAGE = '目标不存在或当前不可访问'
+const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 function unavailable() {
 	return authCore.fail('NOT_AVAILABLE', NOT_AVAILABLE_MESSAGE)
@@ -143,17 +146,18 @@ function cleanCards(raw) {
 	const seen = new Set()
 	const result = []
 	for (const item of raw) {
-		if (!item || item.version !== 1 || !/^[A-Za-z0-9_-]{1,80}$/.test(String(item.id || '')) || seen.has(item.id) || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(String(item.type || ''))) return []
+		const cardId = String(item?.id || '')
+		if (!item || item.version !== 1 || BLOCKED_KEYS.has(cardId) || !/^[A-Za-z0-9_-]{1,80}$/.test(cardId) || seen.has(cardId) || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(String(item.type || ''))) return []
 		const params = {}
 		const entries = Object.entries(item.params || {})
 		if (entries.length > 12) return []
 		let valid = true
 		for (const [key, value] of entries) {
-			if (!/^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(key) || ['__proto__', 'constructor', 'prototype'].includes(key)) {
+			if (!/^[A-Za-z_][A-Za-z0-9_]{0,30}$/.test(key) || BLOCKED_KEYS.has(key)) {
 				valid = false
 				break
 			}
-			if (key === 'waveType' && item.type === 'shm' && ['sin', 'cos'].includes(value)) params[key] = value
+			if (key === 'waveType' && String(item.type) === 'shm' && ['sin', 'cos'].includes(value)) params[key] = value
 			else if (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1e9) params[key] = value
 			else {
 				valid = false
@@ -161,12 +165,12 @@ function cleanCards(raw) {
 			}
 		}
 		if (!valid) return []
-		const card = { id: item.id, type: item.type, version: 1, params }
-		if (item.type === 'custom') {
+		const card = { id: cardId, type: String(item.type), version: 1, params }
+		if (card.type === 'custom') {
 			if (typeof item.expression !== 'string' || !item.expression.trim() || item.expression.length > 300) return []
 			card.expression = item.expression
 		}
-		seen.add(item.id)
+		seen.add(cardId)
 		result.push(card)
 	}
 	return result
@@ -175,15 +179,20 @@ function cleanCards(raw) {
 function toClientNote(doc) {
 	return {
 		id: doc._id,
-		ownerId: doc.owner_id,
-		title: doc.title || '',
-		content: doc.content || '',
-		summary: doc.summary || '',
-		category: doc.category || '未分类',
-		tags: Array.isArray(doc.tags) ? doc.tags : [],
+		ownerId: String(doc.owner_id || ''),
+		title: String(doc.title || '').slice(0, 120),
+		content: String(doc.content || ''),
+		summary: String(doc.summary || '').slice(0, 500),
+		category: String(doc.category || '未分类').slice(0, 40),
+		tags: Array.isArray(doc.tags)
+			? doc.tags
+				.map(tag => String(tag || '').trim().slice(0, MAX_TAG))
+				.filter(Boolean)
+				.slice(0, MAX_TAGS)
+			: [],
 		cards: cleanCards(doc.cards || []),
 		published: Boolean(doc.shared),
-		author: doc.author_name || '知序用户',
+		author: String(doc.author_name || '知序用户').slice(0, 20),
 		createdAt: toMillis(doc.created_at),
 		updatedAt: toMillis(doc.updated_at),
 		cloudVersion: Number(doc.version) || 0
@@ -293,14 +302,18 @@ module.exports = {
 		}
 
 		let rows = []
+		let hasMore = false
 		try {
+			// 多取一条判断 hasMore，避免「刚好满页」时多请求一页空数据。
 			const result = await comments
 				.where({ note_id: noteId })
 				.orderBy('_id', 'desc')
 				.skip(skip)
-				.limit(limit)
+				.limit(limit + 1)
 				.get()
-			rows = result && Array.isArray(result.data) ? result.data : []
+			const fetched = result && Array.isArray(result.data) ? result.data : []
+			hasMore = fetched.length > limit
+			rows = hasMore ? fetched.slice(0, limit) : fetched
 		} catch (error) {
 			console.error('[zhixu-collab] listComments failed', error)
 			return authCore.fail('DB_ERROR', '读取批注失败，请稍后重试')
@@ -308,7 +321,9 @@ module.exports = {
 
 		return authCore.ok({
 			comments: rows.map(row => toClientComment(row, context.note, context.uid)),
-			hasMore: rows.length === limit
+			hasMore,
+			// 让客户端提前知道能否发言：reader 不显示输入框，而不是等发送后才被拒绝。
+			canComment: Boolean(context.access.canComment)
 		})
 	},
 

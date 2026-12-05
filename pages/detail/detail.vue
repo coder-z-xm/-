@@ -72,6 +72,7 @@
 					<text class="article-action" @click="exportMarkdown">↓ 导出 Markdown</text>
 					<text class="article-action" @click="exportPdf">⎙ 打印 / PDF</text>
 					<text v-if="canEdit" class="article-action" @click="openHistory">◷ 历史版本</text>
+					<text v-if="canEdit && Number(note.cloudVersion) > 0" class="article-action" @click="copyRestrictedLink">↗ 复制授权链接</text>
 					<text v-if="qrShare && qrShare.ok" class="article-action" @click="openQrShare">
 						⛶ 二维码分享
 					</text>
@@ -83,6 +84,7 @@
 					<text class="article-end-text">收录于「{{ note.category }}」</text>
 					<text v-if="canEdit" class="article-delete" @click="removeNote">删除笔记</text>
 				</view>
+				<note-discussion v-if="Number(note.cloudVersion) > 0" :note="note" :own="canEdit" />
 			</view>
 
 			<!-- 空态 -->
@@ -142,8 +144,8 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { computed, ref, watch } from 'vue'
+import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import {
 	deleteNote,
 	ensureNotesLoaded,
@@ -163,7 +165,8 @@ import {
 	isLiked,
 	likeCount,
 	toggleFavorite,
-	toggleLike
+	toggleLike,
+	syncSocialFromCloud
 } from '../../src/core/socialStore.js'
 import {
 	exportNoteMarkdown,
@@ -171,6 +174,7 @@ import {
 	printNotes
 } from '../../src/core/export.js'
 import { buildQrShare, systemShare } from '../../src/core/qrshare.js'
+import { copyNoteLink } from '../../src/core/share.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { formatFileSize, openAttachment } from '../../src/core/fileImport.js'
 import { isDark } from '../../src/theme.js'
@@ -182,6 +186,8 @@ import {
 import AppHeader from '../../components/app-header/app-header.vue'
 import FormulaCard from '../../components/formula-card/formula-card.vue'
 import NoteMarkdown from '../../components/note-markdown/note-markdown.vue'
+import NoteDiscussion from '../../components/note-discussion/note-discussion.vue'
+import { createNoteAccessReader } from '../../src/core/noteAccess.js'
 import { normalizeFormulaCards } from '../../src/core/formulaCards.js'
 import { listNoteVersions, recordNoteVersion } from '../../src/core/noteHistory.js'
 
@@ -192,12 +198,20 @@ const loadingRemote = ref(false)
 const cardDrafts = ref(Object.create(null))
 const historyOpen = ref(false)
 const versions = ref([])
+const sharedFor = ref('')
+let requestEpoch = 0
+let sharedTimer = null
+const readAccess = createNoteAccessReader({ getNote: noteId => {
+	const cached = getNoteById(noteId)
+	return cached && Number(cached.cloudVersion) > 0 ? refreshNoteFromCloud(noteId) : cloudGetNote(noteId)
+} })
 
 onLoad(async options => {
 	id.value = options?.id ? safeDecode(options.id) : ''
 	ensureUserLoaded()
 	await ensureNotesLoaded()
 	await loadRemoteIfNeeded()
+	syncSocialFromCloud([id.value]).catch(() => {})
 })
 
 onShow(() => {
@@ -205,7 +219,26 @@ onShow(() => {
 	ensureUserLoaded()
 	ensureSocialLoaded()
 	loadRemoteIfNeeded()
+	startSharedRefresh()
 })
+
+function stopSharedRefresh() { if (sharedTimer) clearInterval(sharedTimer); sharedTimer = null }
+function startSharedRefresh() {
+	stopSharedRefresh()
+	sharedTimer = setInterval(() => {
+		if (sharedFor.value && (typeof document === 'undefined' || !document.hidden)) loadRemoteIfNeeded()
+	}, 10000)
+}
+onHide(() => { stopSharedRefresh(); requestEpoch++; loadingRemote.value = false })
+onUnload(() => { stopSharedRefresh(); requestEpoch++ })
+watch(() => [user.cloud, user.loggedIn, user.id], () => {
+	requestEpoch++
+	sharedFor.value = ''
+	remoteNote.value = null
+	cardDrafts.value = Object.create(null)
+	loadingRemote.value = false
+	if (storeState.ready && id.value) loadRemoteIfNeeded()
+}, { flush: 'sync' })
 
 function safeDecode(value) {
 	try {
@@ -216,7 +249,7 @@ function safeDecode(value) {
 }
 
 const localNote = computed(() => notes.find(item => item.id === id.value))
-const note = computed(() => localNote.value || (canReadNote(remoteNote.value) ? remoteNote.value : null))
+const note = computed(() => localNote.value || (canReadNote(remoteNote.value) || user.cloud && user.loggedIn && sharedFor.value === user.id ? remoteNote.value : null))
 
 /**
  * 本机没有可读副本时，按 ID 从云端取一次：
@@ -233,17 +266,26 @@ async function loadRemoteIfNeeded() {
 
 	loadingRemote.value = true
 	remoteError.value = ''
-	remoteNote.value = null
+	const epoch = ++requestEpoch
 
 	try {
-		const remote = raw ? await refreshNoteFromCloud(id.value) : await cloudGetNote(id.value)
-		const mapped = fromCloudNote(remote)
-		if (mapped && canReadNote(mapped)) remoteNote.value = mapped
+		const result = await readAccess(id.value)
+		if (epoch !== requestEpoch) return
+		const mapped = fromCloudNote(result.note)
+		if (mapped && (canReadNote(mapped) || result.sharedFor && result.sharedFor === user.id)) {
+			sharedFor.value = result.sharedFor
+			remoteNote.value = mapped
+		}
 	} catch (error) {
-		if (error?.code === 'FORBIDDEN') remoteError.value = '没有权限查看这条笔记'
+		if (epoch !== requestEpoch) return
+		if (['FORBIDDEN', 'NOT_FOUND', 'NOT_AVAILABLE', 'SESSION_CHANGED'].includes(error?.code)) {
+			sharedFor.value = ''
+			remoteNote.value = null
+		}
+		if (['FORBIDDEN', 'NOT_AVAILABLE'].includes(error?.code)) remoteError.value = '这篇笔记未向当前账号开放'
 		else if (error?.code === 'NOT_FOUND') remoteError.value = '这条笔记不存在或已删除'
 	} finally {
-		loadingRemote.value = false
+		if (epoch === requestEpoch) loadingRemote.value = false
 	}
 }
 
@@ -261,6 +303,10 @@ async function openHistory() {
 	if (!canEdit.value) return
 	versions.value = await listNoteVersions(note.value)
 	historyOpen.value = true
+}
+
+function copyRestrictedLink() {
+	if (note.value) copyNoteLink(note.value.id)
 }
 
 function restoreVersion(version) {
@@ -379,8 +425,8 @@ function removeNote() {
 	uni.showModal({
 		title: '删除笔记',
 		content: user.cloud
-			? '会同时删除本机与云端副本，删除后无法恢复。'
-			: '删除后无法恢复，确定删除这条笔记？',
+			? '将删除本机与云端副本，本机回收站会保留 30 天，恢复后是新的私有副本。'
+			: '本机回收站会保留 30 天，确定删除这条笔记？',
 		confirmColor: '#b45309',
 		success(result) {
 			if (!result.confirm) return
@@ -399,7 +445,7 @@ async function performDelete() {
 			return
 		}
 
-		uni.showToast({ title: '已删除', icon: 'none' })
+		uni.showToast({ title: '已移入本机回收站', icon: 'none' })
 		setTimeout(leaveDetail, 350)
 	} catch (error) {
 		uni.showToast({ title: error?.message || '删除失败，请重试', icon: 'none' })

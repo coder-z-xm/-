@@ -1,8 +1,27 @@
 import { getMeta, setMeta } from './idb.js'
 
 const LIMIT = 20
+const PREFIX = 'note-history:v2:'
+const LEGACY_PREFIX = 'note-history:v1:'
 let chain = Promise.resolve()
-const keyFor = note => `note-history:v1:${note.ownerId || 'local'}:${note.id}`
+
+// v2 只用 note id 做 key：local 笔记首次同步、归属变成云端 uid 后，
+// 旧检查点仍能跟同一条笔记走，不会因为 owner 变化而「历史突然清空」。
+const keyFor = note => `${PREFIX}${note.id}`
+const legacyKeyFor = (note, ownerId) => `${LEGACY_PREFIX}${ownerId || 'local'}:${note.id}`
+
+function entriesForNote(entries, note) {
+	if (!Array.isArray(entries)) return []
+	const ownerId = String(note.ownerId || 'local')
+	return entries.filter(
+		item =>
+			item &&
+			item.noteId === note.id &&
+			// 同一 note id 的本地历史（迁移前）与当前 owner 可见；
+			// 不把其他账号的历史暴露给当前打开者。
+			(!item.ownerId || item.ownerId === ownerId || item.ownerId === 'local')
+	)
+}
 
 // 正文历史不重复保存附件二进制；恢复时沿用当前附件。
 export function versionSnapshot(note, reason = 'edit') {
@@ -20,8 +39,36 @@ export function versionSnapshot(note, reason = 'edit') {
 
 export async function listNoteVersions(note) {
 	if (!note?.id) return []
+
 	const saved = await getMeta(keyFor(note))
-	return Array.isArray(saved) ? saved.filter(item => item?.noteId === note.id && item.ownerId === (note.ownerId || 'local')) : []
+	const current = entriesForNote(saved, note)
+	if (current.length) return current
+
+	// 兼容上一版按 owner 分 key 的历史：优先当前归属，其次迁移前的 local 归属。
+	const owners = [note.ownerId || 'local']
+	if (!owners.includes('local')) owners.push('local')
+	for (const ownerId of owners) {
+		const legacy = await getMeta(legacyKeyFor(note, ownerId))
+		const entries = entriesForNote(legacy, note)
+		if (!entries.length) continue
+		await setMeta(keyFor(note), entries.slice(0, LIMIT))
+		return entries
+	}
+
+	return []
+}
+
+/** 归属变化时把历史检查点一并迁移到新 owner，保持可追踪。 */
+export function reassignNoteHistory(noteId, ownerId) {
+	if (!noteId || !ownerId) return Promise.resolve()
+	const task = chain.then(async () => {
+		const entries = await listNoteVersions({ id: noteId, ownerId })
+		if (!entries.length) return
+		const next = entries.map(item => ({ ...item, ownerId }))
+		await setMeta(`${PREFIX}${noteId}`, next.slice(0, LIMIT))
+	})
+	chain = task.catch(() => {})
+	return task
 }
 
 export function recordNoteVersion(note, reason = 'edit') {

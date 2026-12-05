@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
+import { configureRecycleBinStorage, listTrash, trashNote } from '../src/core/recycleBin.js'
 
 function harness(initial = [], overrides = {}) {
 	const database = new Map(initial.map(note => [note.id, structuredClone(note)]))
@@ -24,9 +25,10 @@ function harness(initial = [], overrides = {}) {
 		syncAdapter: { mode: 'test', push: async note => { pushed.push(structuredClone(note)); return { ok: true } }, flush: async () => ({ ok: true }), discard: id => discarded.push(id), remove: async () => {} },
 		fromCloudNote: raw => raw ? { ...raw, synced: true } : null,
 		shouldAcceptRemote: (local, remote) => remote.updatedAt > local.updatedAt || remote.updatedAt === local.updatedAt && remote.cloudVersion > local.cloudVersion,
-		canEditNote: note => Boolean(note && (note.ownerId === 'local' || note.ownerId === user.id)),
+		canEditNote: note => Boolean(note && (note.ownerId === 'local' ? !user.cloud : note.ownerId === user.id)),
 		canReadNote: note => Boolean(note && (note.published || note.ownerId === user.id || note.ownerId === 'local' && !user.cloud)),
 		forgetNote() {}, demoNotes: [],
+		trashNote: async () => {},
 		normalizeFormulaCards: value => structuredClone(value || []),
 		recordNoteVersion: async (note, reason = 'edit') => history.push({ note: structuredClone(note), reason }),
 		recordNoteActivity: note => activity.push(note.id),
@@ -37,7 +39,7 @@ function harness(initial = [], overrides = {}) {
 	}
 	const source = fs.readFileSync(new URL('../src/core/notesStore.js', import.meta.url), 'utf8')
 		.replace(/^import[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '').replace(/^export /gm, '')
-	vm.runInNewContext(`${source}\n globalThis.api = { ensureNotesLoaded, saveNote, getNoteById, refreshNoteFromCloud, syncNotesFromCloud, notes };`, context)
+	vm.runInNewContext(`${source}\n globalThis.api = { ensureNotesLoaded, saveNote, deleteNote, getNoteById, refreshNoteFromCloud, syncNotesFromCloud, notes };`, context)
 	return { ...context.api, user, database, pushed, discarded, history, activity, handlers: () => handlers }
 }
 
@@ -114,4 +116,32 @@ test('an older cloud object without cards does not erase local knowledge blocks'
 	await h.ensureNotesLoaded()
 	await h.refreshNoteFromCloud('note_abcdef')
 	assert.equal(h.getNoteById('note_abcdef').cards.length, 1)
+})
+
+test('the real deletion flow keeps a complete recoverable snapshot before removing a note', async () => {
+	const metadata = new Map()
+	const restore = configureRecycleBinStorage({ get: async key => structuredClone(metadata.get(key)), set: async (key, value) => metadata.set(key, structuredClone(value)) })
+	try {
+		const source = note({ attachments: [{ id: 'image_1', kind: 'image', dataUrl: 'data:image/png;base64,abc' }], cards: [{ id: 'card_1', type: 'quad', version: 1, params: { a: 2 } }] })
+		const h = harness([source], { trashNote })
+		await h.ensureNotesLoaded()
+		assert.equal((await h.deleteNote(source.id)).ok, true)
+		const entries = await listTrash(h.user)
+		assert.equal(entries.length, 1)
+		assert.equal(entries[0].content, source.content)
+		assert.equal(entries[0].attachments[0].dataUrl, source.attachments[0].dataUrl)
+		assert.equal(entries[0].cards[0].params.a, 2)
+		assert.equal(h.database.has(source.id), false)
+	} finally { restore() }
+})
+
+test('a failed recycle-bin write aborts deletion and leaves the original content intact', async () => {
+	const restore = configureRecycleBinStorage({ get: async () => [], set: async () => { throw new Error('backup failed') } })
+	try {
+		const h = harness([note()], { trashNote })
+		await h.ensureNotesLoaded()
+		await assert.rejects(h.deleteNote('note_abcdef'), /backup failed/)
+		assert.equal(h.database.get('note_abcdef').content, '原正文')
+		assert.equal(h.getNoteById('note_abcdef').content, '原正文')
+	} finally { restore() }
 })

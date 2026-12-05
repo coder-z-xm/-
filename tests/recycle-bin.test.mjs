@@ -9,6 +9,8 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import vm from 'node:vm'
 import {
 	TRASH_KEY_PREFIX,
 	TRASH_LIMIT,
@@ -203,9 +205,9 @@ test('entries disappear after 30 days and are pruned on the next write', async (
 	const base = 1700000000000
 	await at(base, () => trashNote(note('old', 'uid-alice'), alice))
 
-	assert.deepEqual(ids(await listTrash(alice)), ['old'])
+	assert.deepEqual(ids(await at(base, () => listTrash(alice))), ['old'])
 	assert.deepEqual(await at(base + 30 * DAY + 1, () => listTrash(alice)), [])
-	assert.deepEqual(await at(base + 30 * DAY - 1000, () => listTrash(alice)), ['old'])
+	assert.deepEqual(ids(await at(base + 30 * DAY - 1000, () => listTrash(alice))), ['old'])
 
 	await at(base + 31 * DAY, () => trashNote(note('fresh', 'uid-alice'), alice))
 	assert.deepEqual(ids(await at(base + 31 * DAY, () => listTrash(alice))), ['fresh'])
@@ -219,7 +221,7 @@ test('at most 50 snapshots per account, newest wins', async () => {
 		await at(base + index, () => trashNote(note(`bulk${index}`, 'uid-alice'), alice))
 	}
 
-	const listed = await listTrash(alice)
+	const listed = await at(base + TRASH_LIMIT + 5, () => listTrash(alice))
 	assert.equal(listed.length, TRASH_LIMIT)
 	assert.deepEqual(listed.map(item => item.noteId), Array.from({ length: TRASH_LIMIT }, (_, index) => `bulk${TRASH_LIMIT + 4 - index}`))
 	assert.equal(records.get(keyOf('cloud:uid-alice')).length, TRASH_LIMIT)
@@ -231,7 +233,7 @@ test('trashing the same note twice keeps only the newest snapshot', async () => 
 	await at(base, () => trashNote(note('twice', 'uid-alice', { content: '第一版' }), alice))
 	const second = await at(base + 10, () => trashNote(note('twice', 'uid-alice', { content: '第二版' }), alice))
 
-	const listed = await listTrash(alice)
+	const listed = await at(base + 10, () => listTrash(alice))
 	assert.equal(listed.length, 1)
 	assert.equal(listed[0].content, '第二版')
 	assert.equal(listed[0].id, second.id)
@@ -239,19 +241,19 @@ test('trashing the same note twice keeps only the newest snapshot', async () => 
 
 test('write failures reject and never pretend the snapshot was saved', async () => {
 	reset()
-	await trashNote(note('kept', 'uid-alice'), alice)
+	const kept = await trashNote(note('kept', 'uid-alice'), alice)
 
 	writesBlocked = true
 	await assert.rejects(() => trashNote(note('lost', 'uid-alice'), alice), /写入失败/)
-	await assert.rejects(() => removeTrash('kept', alice), /写入失败/)
+	await assert.rejects(() => removeTrash(kept.id, alice), /写入失败/)
 	await assert.rejects(() => clearTrash(alice), /写入失败/)
 
 	// 写坏了也不能悄悄丢内容：列表仍按已落库的那份返回
 	assert.deepEqual(ids(await listTrash(alice)), ['kept'])
 	writesBlocked = false
-	assert.equal(await removeTrash('kept', alice), true)
+	assert.equal(await removeTrash(kept.id, alice), true)
 	assert.deepEqual(await listTrash(alice), [])
-	assert.equal(await removeTrash('kept', alice), false)
+	assert.equal(await removeTrash(kept.id, alice), false)
 	assert.equal(await clearTrash(alice), 0)
 })
 
@@ -398,12 +400,12 @@ test('prepareRestore is pure: it never mutates the stored snapshot', async () =>
 		alice
 	)
 
-	const first = prepareRestore(entry, alice, { createId: () => 'x1' })
+	const first = prepareRestore(entry, alice, { createId: () => 'pure-copy-one' })
 	first.attachments.push({ id: 'f2' })
 	first.cards[0].params.a = 5
 	first.tags.push('污染')
 
-	const second = prepareRestore(entry, alice, { createId: () => 'x2' })
+	const second = prepareRestore(entry, alice, { createId: () => 'pure-copy-two' })
 	assert.deepEqual(second.attachments, [{ id: 'f1' }])
 	assert.deepEqual(second.cards, [{ id: 'c1', params: { a: 1 } }])
 	assert.deepEqual(second.tags, [])
@@ -429,4 +431,213 @@ test('recycle bin really sits on idb getMeta / setMeta with one key per account'
 	} finally {
 		configureRecycleBinStorage(mapStorage())
 	}
+})
+
+test('cloud identities cannot claim local notes and a same-name local identity cannot claim cloud ownership', async () => {
+	reset()
+	await assert.rejects(() => trashNote(note('local-note', 'local'), alice), error => error.code === 'forbidden')
+	await assert.rejects(() => trashNote(note('cloud-note', alice.id), local(alice.id)), error => error.code === 'forbidden')
+	assert.equal(trashScope({ cloud: true, id: alice.id }), '')
+	const mine = await trashNote(note('own-note', alice.id), alice)
+	records.set(keyOf('cloud:uid-alice'), [mine, { ...mine, id: 'injected-local', ownerId: 'local' }])
+	assert.deepEqual(ids(await listTrash(alice)), ['own-note'])
+	await assert.rejects(() => restoreTrash('injected-local', alice, { saveNote: async value => value }), error => error.code === 'forbidden')
+	assert.throws(() => prepareRestore(mine, bob), error => error.code === 'forbidden')
+	assert.throws(() => prepareRestore(mine, local(alice.id)), error => error.code === 'forbidden')
+})
+
+test('retention cannot be extended by a forged expiry and read-only lists never exceed 50', async () => {
+	reset()
+	const now = Date.now()
+	const entry = await at(now, () => trashNote(note('seed', alice.id), alice))
+	records.set(keyOf('cloud:uid-alice'), Array.from({ length: 70 }, (_, index) => ({
+		...entry, id: `row-${index}`, noteId: `note-${index}`, trashedAt: now - index, expiresAt: 9e15
+	})))
+	const listed = await at(now, () => listTrash(alice))
+	assert.equal(listed.length, TRASH_LIMIT)
+	assert.deepEqual(ids(listed), Array.from({ length: TRASH_LIMIT }, (_, index) => `note-${index}`))
+	assert.equal(listed[0].expiresAt, now + TRASH_RETENTION_DAYS * DAY)
+	assert.equal(records.get(keyOf('cloud:uid-alice')).length, 70, 'reading must not prune storage')
+	assert.deepEqual(await at(now + TRASH_RETENTION_DAYS * DAY, () => listTrash(alice)), [])
+	records.set(keyOf('cloud:uid-alice'), [{ ...entry, trashedAt: 1e308, expiresAt: 1e308 }])
+	assert.deepEqual(await listTrash(alice), [])
+})
+
+test('read-back verification catches changed content even when every stored id matches', async () => {
+	reset()
+	configureRecycleBinStorage({
+		get: mapStorage().get,
+		set: async (key, value) => records.set(key, clone(value).map(entry => ({ ...entry, content: '意外截断' })))
+	})
+	try {
+		await assert.rejects(() => trashNote(note('full-body', alice.id, { content: '必须完整保留的正文' }), alice), error => error.code === 'storage-unavailable')
+	} finally { configureRecycleBinStorage(mapStorage()) }
+})
+
+test('unserializable attachment or card data aborts deletion instead of silently saving empty lists', async () => {
+	reset()
+	const circular = {}; circular.self = circular
+	for (const extra of [
+		{ attachments: [circular] }, { cards: [{ fn() {} }] }, { cards: [{ value: 1n }] }, { cards: [{ value: Infinity }] }, { attachments: { bad: true } }
+	]) {
+		await assert.rejects(() => trashNote(note('invalid-field', alice.id, extra), alice), error => error.code === 'invalid-snapshot')
+	}
+	assert.deepEqual(await listTrash(alice), [])
+	const tags = Array.from({ length: 45 }, (_, index) => `tag-${index}`)
+	const title = '完整标题'.repeat(50)
+	const entry = await trashNote(note('long-fields', alice.id, { tags, title }), alice)
+	assert.deepEqual(entry.tags, tags)
+	assert.equal(entry.title, title)
+})
+
+const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
+
+test('concurrent deletions keep both snapshots and capture live content before waiting in the queue', async () => {
+	reset()
+	const gate = deferred(), entered = deferred()
+	let block = true
+	configureRecycleBinStorage({
+		get: async key => {
+			if (block) { block = false; entered.resolve(); await gate.promise }
+			return mapStorage().get(key)
+		}, set: mapStorage().set
+	})
+	const live = note('queued-one', alice.id, { content: '调用时的正文', cards: [{ id: 'card', params: { a: 1 } }] })
+	try {
+		const first = trashNote(live, alice)
+		await entered.promise
+		live.content = '等待期间发生的编辑'
+		live.cards[0].params.a = 99
+		const second = trashNote(note('queued-two', alice.id), alice)
+		gate.resolve()
+		await Promise.all([first, second])
+		const rows = await listTrash(alice)
+		assert.equal(rows.length, 2)
+		const one = rows.find(entry => entry.noteId === 'queued-one')
+		assert.equal(one.content, '调用时的正文')
+		assert.equal(one.cards[0].params.a, 1)
+	} finally { gate.resolve(); configureRecycleBinStorage(mapStorage()) }
+})
+
+test('mutating the supplied identity before queued work starts cannot redirect a snapshot', async () => {
+	reset()
+	const identity = { ...alice }
+	const operation = trashNote(note('not-bobs-note', alice.id), identity)
+	identity.id = bob.id
+	await assert.rejects(operation, error => error.code === 'session-changed')
+	assert.deepEqual(await listTrash(alice), [])
+	assert.deepEqual(await listTrash(bob), [])
+})
+
+test('in-flight reads and restores reject stale identity guards without discarding the source snapshot', async () => {
+	reset()
+	const entry = await trashNote(note('guarded-note', alice.id), alice)
+	let current = true
+	const gate = deferred(), entered = deferred()
+	configureRecycleBinStorage({
+		get: async key => { entered.resolve(); await gate.promise; return mapStorage().get(key) }, set: mapStorage().set
+	})
+	try {
+		const reading = listTrash(alice, { isCurrent: () => current })
+		await entered.promise
+		current = false; gate.resolve()
+		await assert.rejects(reading, error => error.code === 'session-changed')
+	} finally { gate.resolve(); configureRecycleBinStorage(mapStorage()) }
+	current = true
+	await assert.rejects(() => restoreTrash(entry.id, alice, {
+		isCurrent: () => current,
+		saveNote: async snapshot => { current = false; return snapshot }
+	}), error => error.code === 'session-changed')
+	assert.deepEqual(ids(await listTrash(alice)), ['guarded-note'])
+})
+
+test('restores reject reused, malformed and existing note ids before calling save', async () => {
+	reset()
+	const entry = await trashNote(note('original-note', alice.id), alice)
+	let saves = 0
+	for (const id of [entry.noteId, entry.id, 'short', '', { id: 'object' }]) {
+		await assert.rejects(() => restoreTrash(entry.id, alice, { createId: () => id, saveNote: async value => { saves += 1; return value } }), error => error.code === 'invalid-note-id')
+	}
+	await assert.rejects(() => restoreTrash(entry.id, alice, {
+		createId: () => 'already-existing', getNoteById: () => ({ id: 'already-existing' }), saveNote: async value => { saves += 1; return value }
+	}), error => error.code === 'invalid-note-id')
+	assert.equal(saves, 0)
+	assert.equal((await listTrash(alice)).length, 1)
+})
+
+test('truthy but incomplete save results never remove the recovery snapshot', async () => {
+	reset()
+	const entry = await trashNote(note('proof-required', alice.id, { cards: [{ id: 'card' }], attachments: [{ id: 'file' }] }), alice)
+	for (const modify of [
+		() => ({}), value => ({ ...value, ownerId: bob.id }), value => ({ ...value, published: true }),
+		value => ({ ...value, cloudVersion: 5 }), value => ({ ...value, content: '截断' }),
+		value => ({ ...value, cards: [] }), value => ({ ...value, attachments: [] })
+	]) {
+		await assert.rejects(() => restoreTrash(entry.id, alice, { saveNote: async value => modify(value) }), error => error.code === 'incomplete-save')
+		assert.equal((await listTrash(alice)).length, 1)
+	}
+})
+
+test('concurrent restore attempts save one new copy and never reuse the original id', async () => {
+	reset()
+	const entry = await trashNote(note('restore-once', alice.id), alice)
+	const gate = deferred(), entered = deferred()
+	let saves = 0
+	const first = restoreTrash(entry.id, alice, { saveNote: async value => { saves += 1; entered.resolve(); await gate.promise; return value } })
+	await entered.promise
+	const second = restoreTrash(entry.id, alice, { saveNote: async value => { saves += 1; return value } })
+	gate.resolve()
+	assert.notEqual((await first).note.id, entry.noteId)
+	await assert.rejects(second, error => error.code === 'not-found')
+	assert.equal(saves, 1)
+})
+
+function trashPageHarness(overrides = {}) {
+	const user = { ...alice }, modals = [], toasts = []
+	let identityChanged
+	let clears = 0, removes = 0
+	const context = {
+		computed: getter => ({ get value() { return getter() } }), reactive: value => value, ref: value => ({ value }),
+		watch: (_getter, callback) => { identityChanged = callback }, onShow() {},
+		user, ensureUserLoaded() {}, ensureNotesLoaded: () => Promise.resolve(), getNoteById: () => null,
+		createNoteId: () => 'new-restored-id', saveNote: async value => value,
+		TRASH_LIMIT, TRASH_RETENTION_DAYS, trashScope,
+		listTrash: async identity => [{ id: identity.id, title: identity.id, noteId: identity.id }],
+		clearTrash: async () => { clears += 1; return 1 }, removeTrash: async () => { removes += 1; return true },
+		restoreTrash: async () => ({ removed: true }),
+		uni: { showModal: options => modals.push(options), showToast: options => toasts.push(options.title), switchTab() {} },
+		...overrides
+	}
+	vm.createContext(context)
+	const source = fs.readFileSync(new URL('../pages/trash/trash.vue', import.meta.url), 'utf8').match(/<script setup>([\s\S]*?)<\/script>/)[1]
+		.replace(/^import\s[\s\S]*?\sfrom\s+['"][^'"]+['"]\s*;?/gm, '')
+	const api = vm.runInContext(source + '\n;({items,state,refresh,confirmClear,confirmRemove,restore});', context)
+	return { api, modals, toasts, counts: () => ({ clears, removes }), switchTo(identity) { Object.assign(user, identity); identityChanged() } }
+}
+
+test('a confirmation opened by one account cannot clear or remove another accounts snapshots after switching', async () => {
+	const h = trashPageHarness()
+	await h.api.refresh()
+	h.api.confirmClear()
+	h.api.confirmRemove(h.api.items.value[0])
+	assert.equal(h.modals.length, 2)
+	h.switchTo(bob)
+	h.modals[0].success({ confirm: true })
+	h.modals[1].success({ confirm: true })
+	await Promise.resolve()
+	assert.deepEqual(h.counts(), { clears: 0, removes: 0 })
+	assert.ok(h.toasts.every(message => message.includes('账号已切换')))
+})
+
+test('a late trash list response cannot put a previous accounts titles back on the page', async () => {
+	const gate = deferred()
+	const h = trashPageHarness({ listTrash: async identity => identity.id === alice.id ? gate.promise : [{ id: bob.id, title: '鲍勃的快照' }] })
+	const old = h.api.refresh()
+	h.switchTo(bob)
+	await Promise.resolve(); await Promise.resolve()
+	gate.resolve([{ id: alice.id, title: '爱丽丝的秘密' }])
+	await old
+	assert.equal(h.api.items.value.length, 1)
+	assert.equal(h.api.items.value[0].title, '鲍勃的快照')
+	assert.equal(h.api.state.loading, false)
 })

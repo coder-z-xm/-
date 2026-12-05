@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
 	MAX_IMAGE_EDGE,
+	MAX_IMAGE_PIXELS,
+	MAX_SOURCE_IMAGE_EDGE,
 	JPEG_QUALITY_STEPS,
 	MIME_BY_EXTENSION,
 	computeScaledDimensions,
@@ -10,7 +12,8 @@ import {
 	chooseLadderResult,
 	decideAdoption,
 	compressImageFile,
-	createBrowserEnv
+	createBrowserEnv,
+	readImageHeaderDimensions
 } from '../src/core/imageCompression.js'
 import {
 	ACCEPTED_EXTENSIONS,
@@ -23,7 +26,10 @@ import {
 	formatFileSize,
 	validateFile,
 	buildAttachment,
-	prepareFileForImport
+	prepareFileForImport,
+	pickFile,
+	readFileAsText,
+	readFileAsDataURL
 } from '../src/core/fileImport.js'
 
 // ---------- 测试替身 ----------
@@ -43,7 +49,7 @@ function makeFakeEnv({
 	failDataUrl = false,
 	onDecoded = null
 } = {}) {
-	const calls = { release: 0, canvases: [], encodes: [], dataUrls: 0 }
+	const calls = { release: 0, canvases: [], canvasRefs: [], encodes: [], dataUrls: 0 }
 	const env = {
 		calls,
 		supported: () => true,
@@ -62,8 +68,10 @@ function makeFakeEnv({
 		createCanvas(width, height) {
 			const ops = []
 			calls.canvases.push({ width, height, ops })
+			const canvas = { width, height }
+			calls.canvasRefs.push(canvas)
 			return {
-				canvas: { width, height },
+				canvas,
 				ctx: {
 					drawImage(source, dx, dy, dw, dh) {
 						if (failDraw) throw new Error('draw-failed')
@@ -126,7 +134,8 @@ class FakeImage {
 }
 
 class FailingImage {
-	set src() {
+	set src(value) {
+		this._src = value
 		queueMicrotask(() => {
 			if (this.onerror) this.onerror()
 		})
@@ -616,5 +625,265 @@ test('extension mapping stays in sync between modules', () => {
 	for (const extension of ['png', 'jpg', 'jpeg']) {
 		assert.ok(MIME_BY_EXTENSION[extension])
 		assert.equal(getFileExtension('photo.' + extension), extension)
+	}
+})
+
+// ---------- 异步取消 / 原图兜底 / 浏览器边界 ----------
+
+function pngHeader(width, height) {
+	const bytes = new Uint8Array(24)
+	bytes.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82])
+	const view = new DataView(bytes.buffer)
+	view.setUint32(16, width); view.setUint32(20, height)
+	return bytes
+}
+
+function jpegHeader(width, height) {
+	return new Uint8Array([255, 216, 255, 224, 0, 4, 0, 0, 255, 192, 0, 17, 8, height >> 8, height & 255, width >> 8, width & 255, 3, 1, 17, 0, 2, 17, 0, 3, 17, 0])
+}
+
+test('dimensions and quality options cannot allocate oversized or non-finite canvases', async () => {
+	assert.equal(computeScaledDimensions(Infinity, 100), null)
+	assert.equal(computeScaledDimensions(100, NaN), null)
+	assert.equal(computeScaledDimensions(100, 100, -1), null)
+	assert.equal(computeScaledDimensions(8000, 4000, 8000).width, MAX_IMAGE_EDGE)
+	assert.equal(resolveBudgetBytes({ existingTotal: Infinity, maxSingle: MAX_FILE_SIZE, maxTotal: MAX_TOTAL_SIZE }), 0)
+	const env = makeFakeEnv({ encodeSizes: [100] })
+	const result = await compressImageFile(fileLike({ name: 'a.jpg', size: 5000, type: 'image/jpeg' }), {
+		env, budget: 1000, maxEdge: Infinity, qualitySteps: [NaN, Infinity, -1, 2, 0.5, ...Array(1000).fill(0.3)]
+	})
+	assert.equal(result.applied, true)
+	assert.equal(result.width, MAX_IMAGE_EDGE)
+	assert.deepEqual(env.calls.encodes.map(item => item.quality), [0.5])
+	assert.equal(env.calls.canvasRefs[0].width, 0)
+	assert.equal(env.calls.canvasRefs[0].height, 0)
+})
+
+test('bounded PNG/JPEG header reads recover dimensions before full decoding', async () => {
+	const png = new File([pngHeader(640, 480)], 'a.png', { type: 'image/png' })
+	const jpg = new File([jpegHeader(3200, 1800)], 'a.jpg', { type: 'image/jpeg' })
+	assert.deepEqual(await readImageHeaderDimensions(png), { width: 640, height: 480, mime: 'image/png' })
+	assert.deepEqual(await readImageHeaderDimensions(jpg), { width: 3200, height: 1800, mime: 'image/jpeg' })
+	assert.equal(await readImageHeaderDimensions(new Blob(['not an image'])), null)
+	let requestedEnd = 0
+	await readImageHeaderDimensions({ slice(start, end) { requestedEnd = end; return new Blob([pngHeader(20, 10)]) } })
+	assert.equal(requestedEnd, 256 * 1024)
+})
+
+test('a tiny compressed PNG cannot bypass pixel or source-edge limits through original-file fallback', async () => {
+	for (const [width, height] of [[10000, 5000], [MAX_SOURCE_IMAGE_EDGE + 1, 2]]) {
+		let decoded = false, readOriginal = false
+		const env = makeFakeEnv({ onDecoded() { decoded = true } })
+		const file = new File([pngHeader(width, height)], 'huge.png', { type: 'image/png' })
+		const result = await prepareFileForImport(file, 0, { env, readFileAsDataURL: async () => { readOriginal = true; return 'data:image/png;base64,AAA' } })
+		assert.equal(result.ok, false)
+		assert.equal(result.reason, 'image-too-large')
+		assert.equal(decoded, false)
+		assert.equal(readOriginal, false)
+	}
+	let readOriginal = false
+	const env = makeFakeEnv({ bitmap: { width: MAX_IMAGE_PIXELS, height: 2 } })
+	const result = await prepareFileForImport(fileLike(), 0, { env, readFileAsDataURL: async () => { readOriginal = true } })
+	assert.equal(result.reason, 'image-too-large')
+	assert.equal(readOriginal, false)
+	assert.equal(env.calls.release, 1)
+})
+
+test('the pixel guard also applies when browser compression support is absent', async () => {
+	const file = new File([pngHeader(10000, 5000)], 'huge.png', { type: 'image/png' })
+	const result = await prepareFileForImport(file, 0, { env: { supported: () => false } })
+	assert.equal(result.reason, 'image-too-large')
+})
+
+test('PNG contents remain PNG even when the extension and declared type incorrectly say JPEG', async () => {
+	const file = new File([pngHeader(3200, 1600), new Uint8Array(2000)], 'wrong.jpg', { type: 'image/jpeg' })
+	const env = makeFakeEnv({ encodeSizes: [100] })
+	const result = await compressImageFile(file, { env, budget: 1000, mime: 'image/jpeg' })
+	assert.equal(result.applied, true)
+	assert.equal(result.mime, 'image/png')
+	assert.equal(env.calls.encodes.length, 1)
+	assert.equal(env.calls.encodes[0].mime, 'image/png')
+	assert.equal(env.calls.canvases[0].ops.some(op => op[0] === 'fillRect'), false)
+})
+
+test('cancel after encoding or data URL reading cannot become a successful import', async () => {
+	for (const stage of ['encoding', 'reading']) {
+		const signal = { aborted: false }
+		const env = makeFakeEnv({ encodeSizes: [100] })
+		if (stage === 'encoding') {
+			const encode = env.canvasToBlob
+			env.canvasToBlob = async (...args) => { const blob = await encode(...args); signal.aborted = true; return blob }
+		} else {
+			const read = env.blobToDataURL
+			env.blobToDataURL = async (...args) => { const result = await read(...args); signal.aborted = true; return result }
+		}
+		const result = await prepareFileForImport(fileLike(), 0, { env, signal })
+		assert.equal(result.ok, false)
+		assert.equal(result.reason, 'cancelled')
+		assert.equal(env.calls.release, 1)
+		assert.equal(env.calls.canvasRefs[0].width, 0)
+		assert.equal(env.calls.canvasRefs[0].height, 0)
+	}
+})
+
+test('cancelled Markdown, PDF and original-image reads do not produce attachments or text', async () => {
+	for (const name of ['a.md', 'a.pdf', 'a.png']) {
+		const signal = { aborted: false }
+		const read = async () => { signal.aborted = true; return name.endsWith('.md') ? '# text' : 'data:application/pdf;base64,AAA' }
+		const result = await prepareFileForImport(fileLike({ name }), 0, { signal, env: { supported: () => false }, readFileAsText: read, readFileAsDataURL: read })
+		assert.equal(result.ok, false)
+		assert.equal(result.reason, 'cancelled')
+		assert.equal(result.attachment, undefined)
+		assert.equal(result.text, undefined)
+	}
+})
+
+test('browser bitmap cancellation closes late results once and never starts a fallback decode', async () => {
+	const controller = new AbortController()
+	let finishBitmap, closed = 0, calls = 0
+	const env = createBrowserEnv({ createImageBitmap() { calls += 1; return new Promise(resolve => { finishBitmap = resolve }) } })
+	const pending = env.decode(new Blob(['x']), { signal: controller.signal })
+	controller.abort()
+	await assert.rejects(pending, { name: 'AbortError' })
+	finishBitmap({ width: 800, height: 600, close() { closed += 1 } })
+	await new Promise(resolve => setImmediate(resolve))
+	assert.equal(closed, 1)
+	assert.equal(calls, 1)
+})
+
+test('browser bitmap and image-element release is idempotent', async () => {
+	let closed = 0
+	const bitmapEnv = createBrowserEnv({ createImageBitmap: async () => ({ width: 800, height: 600, close() { closed += 1 } }) })
+	const bitmap = await bitmapEnv.decode(new Blob(['x']))
+	bitmap.release(); bitmap.release()
+	assert.equal(closed, 1)
+	const urlMock = makeUrlMock()
+	const image = await createBrowserEnv(fullBrowserHooks(urlMock)).decode(new Blob(['x']))
+	image.release(); image.release()
+	assert.equal(urlMock.revoked.length, 1)
+	assert.equal(image.source.onload, null)
+	assert.equal(image.source.onerror, null)
+})
+
+test('browser image-element cancellation revokes its URL and detaches handlers immediately', async () => {
+	const controller = new AbortController(), urlMock = makeUrlMock()
+	let instance
+	class PendingImage { constructor() { instance = this } set src(value) { this.value = value } }
+	const env = createBrowserEnv({ ...fullBrowserHooks(urlMock), Image: PendingImage })
+	const pending = env.decode(new Blob(['x']), { signal: controller.signal })
+	controller.abort()
+	await assert.rejects(pending, { name: 'AbortError' })
+	assert.deepEqual(urlMock.revoked, urlMock.created)
+	assert.equal(instance.onload, null)
+	assert.equal(instance.onerror, null)
+	assert.equal(instance.value, '')
+})
+
+test('compression releases source and canvas when the encoder ignores the requested PNG MIME', async () => {
+	const env = makeFakeEnv()
+	env.canvasToBlob = async () => ({ size: 100, type: 'image/jpeg' })
+	const result = await compressImageFile(fileLike(), { env, budget: 1000, mime: 'image/png' })
+	assert.equal(result.applied, false)
+	assert.equal(result.reason, 'mime-mismatch')
+	assert.equal(env.calls.dataUrls, 0)
+	assert.equal(env.calls.release, 1)
+	assert.equal(env.calls.canvasRefs[0].width, 0)
+})
+
+test('no-budget and API-probe failure do not start decoding', async () => {
+	let decoded = false
+	const env = makeFakeEnv({ onDecoded() { decoded = true } })
+	assert.equal((await compressImageFile(fileLike(), { env, budget: 0 })).reason, 'no-budget')
+	assert.equal(decoded, false)
+	assert.equal((await compressImageFile(fileLike(), { budget: 1000, env: { supported() { throw new Error('privacy') } } })).reason, 'no-support')
+})
+
+test('original-file fallback records original dimensions and never adopts a larger output', async () => {
+	const env = makeFakeEnv({ bitmap: { width: 2400, height: 1200 }, encodeSizes: [1500] })
+	const result = await prepareFileForImport(fileLike({ size: 1000 }), 0, { env, readFileAsDataURL: async () => 'data:image/png;base64,AAA' })
+	assert.equal(result.ok, true)
+	assert.equal(result.attachment.size, 1000)
+	assert.equal(result.attachment.width, 2400)
+	assert.equal(result.attachment.height, 1200)
+	assert.equal(result.attachment.compressed, false)
+	assert.equal(result.compression.reason, 'not-smaller')
+})
+
+test('the browser environment runs the complete transparent PNG pipeline without ObjectURL support', async () => {
+	const canvases = [], encodedTypes = []
+	let closed = 0, drawnAlpha
+	const env = createBrowserEnv({
+		URL: null, Image: null, FileReader: FakeFileReader,
+		createImageBitmap: async () => ({ width: 3200, height: 1600, alpha: 0, close() { closed += 1 } }),
+		document: { createElement() {
+			const canvas = { width: 1, height: 1, getContext: () => ({ drawImage(source) { drawnAlpha = source.alpha }, fillRect() { throw new Error('alpha must not be flattened') } }), toBlob(callback, type) { encodedTypes.push(type); queueMicrotask(() => callback({ size: 100, type })) } }
+			canvases.push(canvas); return canvas
+		} }
+	})
+	const result = await compressImageFile(fileLike({ size: 1000 }), { env, budget: 800, mime: 'image/png' })
+	assert.equal(result.applied, true)
+	assert.equal(result.width, 1600)
+	assert.equal(result.height, 800)
+	assert.equal(drawnAlpha, 0)
+	assert.deepEqual(encodedTypes, ['image/png'])
+	assert.equal(closed, 1)
+	assert.ok(canvases.every(canvas => canvas.width === 0 && canvas.height === 0))
+})
+
+test('extension prototype names, invalid sizes and invalid total budgets are rejected', async () => {
+	for (const extension of ['constructor', 'toString', '__proto__']) {
+		assert.equal(validateFile(fileLike({ name: `a.${extension}` })).ok, false)
+		assert.equal((await prepareFileForImport(fileLike({ name: `a.${extension}` }))).reason, 'unsupported')
+		assert.equal(shouldAttemptImageDecode(extension, 10, MAX_SOURCE_DECODE_SIZE), false)
+	}
+	for (const size of [NaN, Infinity, -1]) assert.equal((await prepareFileForImport(fileLike({ size }))).reason, 'invalid-file')
+	assert.equal((await prepareFileForImport(fileLike({ size: 0 }))).reason, 'empty-file')
+	assert.equal((await prepareFileForImport(fileLike(), Infinity)).reason, 'invalid-file')
+})
+
+test('FileReader import helpers actively abort and clear their browser handlers', async () => {
+	const original = Object.getOwnPropertyDescriptor(globalThis, 'FileReader')
+	const instances = []
+	class PendingReader {
+		constructor() { instances.push(this); this.aborted = 0 }
+		readAsDataURL() {} readAsText() {}
+		abort() { this.aborted += 1; this.onabort?.() }
+	}
+	Object.defineProperty(globalThis, 'FileReader', { configurable: true, value: PendingReader })
+	try {
+		for (const reader of [readFileAsText, readFileAsDataURL]) {
+			const controller = new AbortController()
+			const pending = reader(new Blob(['x']), { signal: controller.signal })
+			controller.abort()
+			await assert.rejects(pending, { name: 'AbortError' })
+			const instance = instances.at(-1)
+			assert.equal(instance.aborted, 1)
+			assert.equal(instance.onload, null)
+			assert.equal(instance.onerror, null)
+			assert.equal(instance.onabort, null)
+		}
+	} finally { if (original) Object.defineProperty(globalThis, 'FileReader', original); else delete globalThis.FileReader }
+})
+
+test('file picking removes focus listeners and its hidden input on selection and cancellation', async () => {
+	const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window'), originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+	const listeners = new Map(), inputs = []
+	Object.defineProperty(globalThis, 'window', { configurable: true, value: { addEventListener(name, fn) { listeners.set(name, fn) }, removeEventListener(name) { listeners.delete(name) } } })
+	Object.defineProperty(globalThis, 'document', { configurable: true, value: { body: { appendChild() {} }, createElement() { const input = { style: {}, removed: 0, click() {}, remove() { this.removed += 1 } }; inputs.push(input); return input } } })
+	try {
+		const selected = fileLike()
+		const pending = pickFile()
+		inputs[0].files = [selected]; inputs[0].onchange()
+		assert.equal(await pending, selected)
+		assert.equal(inputs[0].removed, 1)
+		assert.equal(listeners.size, 0)
+		const controller = new AbortController(), cancelled = pickFile({ signal: controller.signal })
+		controller.abort()
+		assert.equal(await cancelled, null)
+		assert.equal(inputs[1].removed, 1)
+		assert.equal(listeners.size, 0)
+	} finally {
+		if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow); else delete globalThis.window
+		if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument); else delete globalThis.document
 	}
 })
