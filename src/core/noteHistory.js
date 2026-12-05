@@ -58,6 +58,55 @@ export async function listNoteVersions(note) {
 	return []
 }
 
+/**
+ * 把来源笔记的历史检查点复制到目标笔记，并与目标已有检查点合并。
+ *
+ * 与 recordNoteVersion 共用同一条串行链：复制期间新增的检查点不会被
+ * 「读取旧数组 → 整组写回」覆盖。按检查点 id 去重，重复调用保持幂等。
+ * 返回本次真正新增的检查点数量。
+ */
+export function copyNoteHistory(source, target) {
+	const sourceId = typeof source === 'string' ? source : String(source?.id || '')
+	const targetId = typeof target === 'string' ? target : String(target?.id || '')
+	if (!sourceId || !targetId || sourceId === targetId) return Promise.resolve(0)
+
+	const sourceOwner = String(source?.ownerId || 'local')
+	const targetOwner = String(target?.ownerId || '')
+	const sourceNote = { id: sourceId, ownerId: sourceOwner }
+	const targetNote = { id: targetId, ownerId: targetOwner || 'local' }
+
+	const task = chain.then(async () => {
+		const sourceEntries = await listNoteVersions(sourceNote)
+		if (!Array.isArray(sourceEntries) || !sourceEntries.length) return 0
+
+		// 在队列内部重新读取目标当前历史，确保合并的是最新值而不是入队时快照。
+		const existing = await listNoteVersions(targetNote)
+		const current = Array.isArray(existing) ? existing : []
+		const seen = new Set(current.map(item => item && item.id).filter(Boolean))
+		const mirrored = []
+
+		for (const entry of sourceEntries) {
+			if (!entry || !entry.id || seen.has(entry.id)) continue
+			seen.add(entry.id)
+			mirrored.push({
+				...entry,
+				noteId: targetId,
+				ownerId: targetOwner || entry.ownerId || 'local'
+			})
+		}
+
+		if (!mirrored.length) return 0
+
+		const merged = [...current, ...mirrored]
+			.sort((a, b) => (Number(b?.at) || 0) - (Number(a?.at) || 0))
+			.slice(0, LIMIT)
+		await setMeta(keyFor(targetNote), merged)
+		return mirrored.length
+	})
+	chain = task.catch(() => {})
+	return task
+}
+
 /** 归属变化时把历史检查点一并迁移到新 owner，保持可追踪。 */
 export function reassignNoteHistory(noteId, ownerId) {
 	if (!noteId || !ownerId) return Promise.resolve()

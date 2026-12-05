@@ -67,8 +67,20 @@
 						<text class="row-arrow">→</text>
 					</view>
 
-					<view v-if="user.loggedIn" class="row" @click="confirmLogout">
+					<view class="row" @click="goPage('/pages/local-migration/local-migration')">
 						<text class="row-index">{{ user.cloud ? 'A3' : 'A2' }}</text>
+
+						<view class="row-copy">
+							<text class="row-title">本机笔记迁移</text>
+							<text class="row-desc">{{ localMigrationDesc }}</text>
+						</view>
+
+						<text class="row-action">{{ localMigrationAction }}</text>
+						<text class="row-arrow">→</text>
+					</view>
+
+					<view v-if="user.loggedIn" class="row" @click="confirmLogout">
+						<text class="row-index">{{ user.cloud ? 'A4' : 'A3' }}</text>
 
 						<view class="row-copy">
 							<text class="row-title">退出登录</text>
@@ -228,6 +240,7 @@ import {
 	ensureNotesLoaded,
 	storeState,
 	syncNotesFromCloud,
+	notes as allNotes,
 	visibleNotes as notes
 } from '../../src/core/notesStore.js'
 import { user, ensureUserLoaded, logout } from '../../src/core/userStore.js'
@@ -289,6 +302,20 @@ const syncDesc = computed(() => {
 	if (storeState.lastSyncAt) return `上次同步 ${formatClock(storeState.lastSyncAt)}`
 	return '尚未同步，点击立即拉取'
 })
+
+// 只统计本机来源的笔记，不在入口处展示任何标题 / 摘要；
+// 具体内容仅在用户主动打开迁移页后才列出。
+const localMigrationCount = computed(
+	() => allNotes.filter(note => note && note.ownerId === 'local').length
+)
+
+const localMigrationDesc = computed(() => {
+	if (!user.cloud) return '登录云端账号后可逐条确认迁移，本机内容不会被自动认领'
+	if (!localMigrationCount.value) return '当前没有待迁移的本机笔记'
+	return `${localMigrationCount.value} 条本机笔记尚未迁移，打开后可逐条确认`
+})
+
+const localMigrationAction = computed(() => (localMigrationCount.value ? '查看' : '打开'))
 
 function formatClock(timestamp) {
 	const date = new Date(timestamp)

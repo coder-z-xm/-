@@ -112,6 +112,10 @@
 		{
 			"path": "pages/trash/trash",
 			"style": { "navigationBarTitleText": "回收站" }
+		},
+		{
+			"path": "pages/local-migration/local-migration",
+			"style": { "navigationBarTitleText": "本机笔记迁移" }
 		}
 	],
 	"globalStyle": {

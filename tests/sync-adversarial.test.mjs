@@ -81,7 +81,8 @@ function notesHarness(initial = [], overrides = {}) {
 				removed.push({ id, options })
 				if (options.cloud) tombstones.add(id)
 				return { ok: true }
-			}
+			},
+			pendingFor: () => ({ queued: false })
 		},
 		fromCloudNote: raw => (raw ? { ...structuredClone(raw), synced: true } : null),
 		shouldAcceptRemote: (local, remote) =>
@@ -96,6 +97,7 @@ function notesHarness(initial = [], overrides = {}) {
 		normalizeFormulaCards: value => (Array.isArray(value) ? structuredClone(value) : []),
 		recordNoteVersion: async (note, reason = 'edit') => { history.push({ note: structuredClone(note), reason }) },
 		recordNoteActivity: note => activity.push(note.id),
+		copyNoteHistory: async () => 0,
 		cloudListMine: async () => ({ notes: [], hasMore: false }),
 		cloudListPublic: async () => ({ notes: [], hasMore: false }),
 		cloudGetNote: async () => { throw Object.assign(new Error('已删除'), { code: 'NOT_FOUND' }) },
@@ -516,4 +518,21 @@ test('[BUG] pull must not report ok when the outbox flush failed', async () => {
 	const result = await h.syncNotesFromCloud()
 	assert.equal(result.ok, false, 'pull reported success while the outbox still had unpushed notes')
 	assert.notEqual(h.storeState.syncError, '')
+})
+
+test('pendingFor reads the real outbox per account and clears when the item leaves', async () => {
+	const h = syncHarness()
+	const note = {
+		id: 'note_abcdef', ownerId: 'user-a', title: '测试', content: '正文', summary: '',
+		category: '数学', tags: [], cards: [], updatedAt: 200, cloudVersion: 0
+	}
+
+	const pushed = await h.syncAdapter.push(note)
+	assert.equal(pushed.ok, true)
+	assert.equal(h.syncAdapter.pendingFor(note.id, 'user-a').queued, true)
+	assert.equal(h.syncAdapter.pendingFor(note.id, 'user-b').queued, false, '不能把 A 的待推送算到 B 头上')
+	assert.equal(h.syncAdapter.pendingFor('note_missing', 'user-a').queued, false)
+
+	await h.flushQueue()
+	assert.equal(h.syncAdapter.pendingFor(note.id, 'user-a').queued, false, '出队后必须如实返回 false')
 })

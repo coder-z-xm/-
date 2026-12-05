@@ -33,6 +33,8 @@
 					<formula-card v-for="(card, index) in note.cards" :key="card.id" :model-value="card" @update:model-value="updateCard(index, $event)" />
 				</view>
 
+				<note-attachments v-if="cloudId" :note="note" :editable="false" />
+
 				<view class="article-end">
 					<text class="article-end-mark">知</text>
 					<text class="article-end-text">{{ cloudId ? '云端公开笔记 · 未保存到本机' : '内容快照 · 不随原文更新或撤回 · 未保存到本机' }}</text>
@@ -56,8 +58,8 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { decodeNotePayload, noteShareText } from '../../src/core/qrshare.js'
 import { noteBody, formatExportTime } from '../../src/core/export.js'
 import { isDark } from '../../src/theme.js'
@@ -65,42 +67,162 @@ import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import FormulaCard from '../../components/formula-card/formula-card.vue'
 import NoteMarkdown from '../../components/note-markdown/note-markdown.vue'
+import NoteAttachments from '../../components/note-attachments/note-attachments.vue'
 import { cloudGetNote } from '../../src/core/cloud.js'
-import { fromCloudNote } from '../../src/core/cloudModel.js'
+import { CLOUD_NOTE_ID_PATTERN, fromCloudNote } from '../../src/core/cloudModel.js'
+import { ensureUserLoaded, user } from '../../src/core/userStore.js'
+
+const CLOUD_RECHECK_INTERVAL_MS = 30000
+const CLOUD_REQUEST_TIMEOUT_MS = 15000
+const CANCELLED_REQUEST = Symbol('share-request-cancelled')
 
 const note = ref(null)
 const cloudId = ref('')
 const loading = ref(false)
 const errorTitle = ref('链接不完整或已损坏')
 const errorDescription = ref('请让分享者重新生成二维码，或使用 Markdown / PDF 导出。')
+const identityKey = computed(() => `${user.cloud ? 'cloud' : 'local'}:${user.loggedIn ? 'in' : 'out'}:${user.id || ''}`)
+let loaded = false
+let pageVisible = false
+let disposed = false
+let epoch = 0
+let recheckTimer = null
+let activeRequest = null
+let acceptedCards = new Map()
+let visibilityBound = false
 
 onLoad(options => {
+	if (disposed) return
+	invalidateCloudState(true)
+	loaded = true
+	errorTitle.value = '链接不完整或已损坏'
+	errorDescription.value = '请让分享者重新生成二维码，或使用 Markdown / PDF 导出。'
 	cloudId.value = options?.id ? safeDecode(options.id) : ''
-	if (cloudId.value) { loadCloudShare(); return }
+	if (cloudId.value) {
+		loading.value = CLOUD_NOTE_ID_PATTERN.test(cloudId.value)
+		if (pageVisible) loadCloudShare()
+		return
+	}
 	const decoded = decodeNotePayload(options?.d ? safeDecode(options.d) : '')
 	if (decoded) note.value = decoded
 })
 
-onShow(() => { if (cloudId.value) loadCloudShare() })
+onShow(() => {
+	if (disposed) return
+	if (cloudId.value) ensureUserLoaded()
+	pageVisible = true
+	if (cloudId.value) loadCloudShare()
+})
+onHide(() => { pageVisible = false; invalidateCloudState(Boolean(cloudId.value)) })
+onUnload(dispose)
+onBeforeUnmount(dispose)
+onMounted(() => {
+	if (typeof document === 'undefined' || visibilityBound) return
+	document.addEventListener('visibilitychange', handleDocumentVisibility)
+	visibilityBound = true
+})
+watch([cloudId, identityKey], handleScopeChange, { flush: 'sync' })
 
-async function loadCloudShare() {
-	if (loading.value) return
+function documentHidden() {
+	return typeof document !== 'undefined' && (document.hidden === true || document.visibilityState === 'hidden')
+}
+function canRequest() {
+	return loaded && pageVisible && !disposed && !documentHidden() && CLOUD_NOTE_ID_PATTERN.test(cloudId.value)
+}
+function isCurrent(request) {
+	return canRequest() && activeRequest === request && epoch === request.epoch && cloudId.value === request.id && identityKey.value === request.identity
+}
+function clearRecheck() {
+	if (recheckTimer !== null) clearTimeout(recheckTimer)
+	recheckTimer = null
+}
+function invalidateCloudState(clearContent) {
+	epoch += 1
+	clearRecheck()
+	const request = activeRequest
+	activeRequest = null
+	request?.cancel()
+	loading.value = false
+	if (clearContent) { note.value = null; acceptedCards = new Map() }
+}
+function scheduleRecheck() {
+	clearRecheck()
+	if (!canRequest()) return
+	recheckTimer = setTimeout(() => { recheckTimer = null; loadCloudShare() }, CLOUD_RECHECK_INTERVAL_MS)
+}
+function handleScopeChange(nextScope, previousScope) {
+	// Inline payloads are offline snapshots and never acquire a cloud polling loop.
+	if (!cloudId.value) { invalidateCloudState(Boolean(previousScope?.[0])); return }
+	invalidateCloudState(true)
+	if (!canRequest()) return
+	const scope = epoch
 	loading.value = true
-	note.value = null
-	try {
-		const remote = fromCloudNote(await cloudGetNote(cloudId.value))
-		// 分享链接始终要求公开，作者自己的会话也不能让私有分享链接看似有效。
-		if (!remote?.published) {
-			errorTitle.value = '分享已取消或笔记已删除'
-			errorDescription.value = '请联系作者确认这篇笔记的公开状态。'
-			return
+	// Batch the fields changed by userStore's Object.assign into one fresh request.
+	Promise.resolve().then(() => { if (scope === epoch && canRequest()) loadCloudShare() })
+}
+function handleDocumentVisibility() {
+	if (documentHidden()) invalidateCloudState(Boolean(cloudId.value))
+	else if (cloudId.value && pageVisible) loadCloudShare()
+}
+function dispose() {
+	if (disposed) return
+	disposed = true
+	pageVisible = false
+	invalidateCloudState(Boolean(cloudId.value))
+	if (visibilityBound && typeof document !== 'undefined') document.removeEventListener('visibilitychange', handleDocumentVisibility)
+	visibilityBound = false
+}
+function acceptPublicNote(remote) {
+	const experiments = new Map((note.value?.cards || []).map(card => [card.id, card]))
+	const incoming = Array.isArray(remote.cards) ? remote.cards : []
+	const cards = incoming.map(card => acceptedCards.get(card.id) === JSON.stringify(card) && experiments.has(card.id) ? experiments.get(card.id) : card)
+	acceptedCards = new Map(incoming.map(card => [card.id, JSON.stringify(card)]))
+	note.value = { ...remote, cards }
+}
+function loadCloudShare() {
+	if (!canRequest()) return Promise.resolve(null)
+	if (activeRequest && isCurrent(activeRequest)) return activeRequest.promise
+	clearRecheck()
+	loading.value = true
+	const request = { id: cloudId.value, identity: identityKey.value, epoch: ++epoch, cancel: null, promise: null }
+	let deadline = null
+	const cancelled = new Promise(resolve => { request.cancel = () => { if (deadline !== null) clearTimeout(deadline); deadline = null; resolve(CANCELLED_REQUEST) } })
+	const timeout = new Promise((resolve, reject) => {
+		deadline = setTimeout(() => { const error = new Error('share-request-timeout'); error.code = 'TIMEOUT'; reject(error) }, CLOUD_REQUEST_TIMEOUT_MS)
+	})
+	activeRequest = request
+	request.promise = (async () => {
+		try {
+			const raw = await Promise.race([Promise.resolve().then(() => isCurrent(request) ? cloudGetNote(request.id) : CANCELLED_REQUEST), timeout, cancelled])
+			if (raw === CANCELLED_REQUEST || !isCurrent(request)) return null
+			const remote = fromCloudNote(raw)
+			if (!remote || remote.id !== request.id) throw new Error('invalid-share-response')
+			// The author's token may read private notes; ID shares still require explicit public status.
+			if (raw.published !== true) {
+				note.value = null; acceptedCards = new Map()
+				errorTitle.value = '分享已取消或笔记已删除'
+				errorDescription.value = '请联系作者确认这篇笔记的公开状态。'
+				return null
+			}
+			acceptPublicNote(remote)
+			return note.value
+		} catch (error) {
+			if (!isCurrent(request)) return null
+			note.value = null; acceptedCards = new Map()
+			const revoked = ['NOT_FOUND', 'FORBIDDEN'].includes(error?.code)
+			errorTitle.value = revoked ? '分享已取消或笔记已删除' : '暂时无法读取分享'
+			errorDescription.value = revoked ? '请联系作者确认这篇笔记的公开状态。' : '暂时无法验证公开状态，内容已隐藏；请检查网络，页面会自动重试。'
+			return null
+		} finally {
+			if (deadline !== null) clearTimeout(deadline)
+			if (activeRequest === request) {
+				activeRequest = null
+				loading.value = false
+				scheduleRecheck()
+			}
 		}
-		note.value = remote
-	} catch (error) {
-		const revoked = ['NOT_FOUND', 'FORBIDDEN'].includes(error?.code)
-		errorTitle.value = revoked ? '分享已取消或笔记已删除' : '暂时无法读取分享'
-		errorDescription.value = revoked ? '请联系作者确认这篇笔记的公开状态。' : '请检查网络后重新打开；站点需要连接云服务。'
-	} finally { loading.value = false }
+	})()
+	return request.promise
 }
 
 function updateCard(index, card) {

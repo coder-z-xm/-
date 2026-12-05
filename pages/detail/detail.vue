@@ -68,6 +68,8 @@
 					</view>
 				</view>
 
+				<note-attachments :note="note" :local-files="note.attachments || []" :editable="canEdit" @uploaded="rememberUploadedAttachment" @removed="forgetCloudAttachment" />
+
 				<view class="article-actions">
 					<text class="article-action" @click="exportMarkdown">↓ 导出 Markdown</text>
 					<text class="article-action" @click="exportPdf">⎙ 打印 / PDF</text>
@@ -187,6 +189,8 @@ import AppHeader from '../../components/app-header/app-header.vue'
 import FormulaCard from '../../components/formula-card/formula-card.vue'
 import NoteMarkdown from '../../components/note-markdown/note-markdown.vue'
 import NoteDiscussion from '../../components/note-discussion/note-discussion.vue'
+import NoteAttachments from '../../components/note-attachments/note-attachments.vue'
+import { linkCloudAttachment, unlinkCloudAttachment } from '../../src/core/attachmentLinks.js'
 import { createNoteAccessReader } from '../../src/core/noteAccess.js'
 import { normalizeFormulaCards } from '../../src/core/formulaCards.js'
 import { listNoteVersions, recordNoteVersion } from '../../src/core/noteHistory.js'
@@ -297,6 +301,17 @@ async function saveCard(card) {
 		delete cardDrafts.value[card.id]
 		uni.showToast({ title: '参数已保存', icon: 'none' })
 	} catch (error) { uni.showToast({ title: error.message || '保存失败', icon: 'none' }) }
+}
+
+async function rememberUploadedAttachment({ localId, file }) {
+	if (!canEdit.value) return
+	try { await saveNote({ ...note.value, attachments: linkCloudAttachment(note.value.attachments, localId, file), updatedAt: Date.now() }) }
+	catch { uni.showToast({ title: '文件已上传，本机标识保存失败，请刷新查看云端附件', icon: 'none' }) }
+}
+async function forgetCloudAttachment({ id }) {
+	if (!canEdit.value) return
+	try { await saveNote({ ...note.value, attachments: unlinkCloudAttachment(note.value.attachments, id), updatedAt: Date.now() }) }
+	catch { uni.showToast({ title: '云端已删除，本机标识未更新，请刷新', icon: 'none' }) }
 }
 
 async function openHistory() {

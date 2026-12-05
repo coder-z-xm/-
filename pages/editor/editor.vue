@@ -120,10 +120,12 @@
 								</text>
 							</view>
 
-							<text class="attach-remove" @click.stop="removeAttachment(file.id)">移除</text>
+							<text class="attach-remove" @click.stop="removeAttachment(file.id)">移除本机</text>
 						</view>
 					</view>
 				</view>
+
+				<note-attachments v-if="loaded" ref="cloudAttachmentsPanel" :note="attachmentNote" :local-files="attachments" :editable="!denied" @uploaded="rememberUploadedAttachment" @removed="forgetCloudAttachment" />
 
 				<view class="publish-row">
 					<view class="publish-copy">
@@ -177,6 +179,8 @@ import { currentAccent, paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import FormulaCard from '../../components/formula-card/formula-card.vue'
 import NoteMarkdown from '../../components/note-markdown/note-markdown.vue'
+import NoteAttachments from '../../components/note-attachments/note-attachments.vue'
+import { linkCloudAttachment, unlinkCloudAttachment } from '../../src/core/attachmentLinks.js'
 import { createEditHistory } from '../../src/core/editHistory.js'
 import { extractFormulaCardsFromMarkdown } from '../../src/core/export.js'
 import { createFormulaCard, decodeFormulaCard, formulaTemplates, getFormulaTemplate, normalizeFormulaCards } from '../../src/core/formulaCards.js'
@@ -229,6 +233,8 @@ const status = ref('idle') // idle | unsaved | saving | saved | error
 const lastSavedAt = ref(0)
 const now = ref(Date.now())
 const currentId = ref('')
+const cloudAttachmentsPanel = ref(null)
+const attachmentNote = computed(() => getNoteById(currentId.value) || { id: currentId.value, ownerId: currentOwnerId, cloudVersion: 0, published: published.value })
 const baseRevision = ref(0)
 
 let currentAuthor = '我'
@@ -572,8 +578,27 @@ async function importFile() {
 	}
 }
 
-function removeAttachment(id) {
+async function removeAttachment(id) {
+	if (!verifyEditorIdentity() || denied) return
+	if (cloudAttachmentsPanel.value && !await cloudAttachmentsPanel.value.releaseLocalFile(id)) {
+		uni.showToast({ title: '请先完成或取消这项上传，再移除本机文件', icon: 'none' })
+		return
+	}
+	if (!verifyEditorIdentity() || denied) return
 	attachments.value = attachments.value.filter(file => file.id !== id)
+	markDirty()
+	flushSave()
+}
+
+function rememberUploadedAttachment({ localId, file }) {
+	if (denied || !verifyEditorIdentity()) return
+	attachments.value = linkCloudAttachment(attachments.value, localId, file)
+	markDirty()
+	flushSave()
+}
+function forgetCloudAttachment({ id }) {
+	if (denied || !verifyEditorIdentity()) return
+	attachments.value = unlinkCloudAttachment(attachments.value, id)
 	markDirty()
 	flushSave()
 }

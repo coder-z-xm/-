@@ -32,6 +32,7 @@ const waitFor = async (predicate, label = 'condition') => {
 function notesHarness(initial = [], overrides = {}) {
 	const database = new Map(initial.map(note => [note.id, structuredClone(note)]))
 	const pushed = []
+	const outbox = new Map()
 	const removed = []
 	const cleared = []
 	const activity = []
@@ -80,10 +81,23 @@ function notesHarness(initial = [], overrides = {}) {
 		registerSyncHandlers: value => { handlers = value },
 		syncAdapter: {
 			mode: 'test',
-			push: async note => { pushed.push(structuredClone(note)); return { ok: true } },
+			push: async note => {
+				pushed.push(structuredClone(note))
+				outbox.set(String(note.id), { id: String(note.id), uid: String(note.ownerId || ''), type: 'save' })
+				return { ok: true }
+			},
 			flush: async () => ({ ok: true }),
-			discard: () => {},
-			remove: async (id, options = {}) => { removed.push({ id, options }); return { ok: true } }
+			discard: id => { outbox.delete(String(id || '')) },
+			remove: async (id, options = {}) => {
+				outbox.delete(String(id || ''))
+				removed.push({ id, options })
+				return { ok: true }
+			},
+			pendingFor: (id, uid = user.id) => {
+				const item = outbox.get(String(id || ''))
+				const owner = String(uid || '')
+				return { queued: Boolean(item && (!owner || item.uid === owner)), uid: item?.uid }
+			}
 		},
 		fromCloudNote: raw => (raw ? { ...structuredClone(raw), synced: true } : null),
 		shouldAcceptRemote: (local, remote) =>
@@ -97,6 +111,8 @@ function notesHarness(initial = [], overrides = {}) {
 		normalizeFormulaCards: value => (Array.isArray(value) ? structuredClone(value) : []),
 		recordNoteVersion: async () => {},
 		reassignNoteHistory: async (id, ownerId) => { historyMoves.push({ id, ownerId }) },
+		listNoteVersions: async () => [],
+		copyNoteHistory: async () => 0,
 		recordNoteActivity: note => activity.push(note.id),
 		cloudListMine: async () => ({ notes: [], hasMore: false }),
 		cloudListPublic: async () => ({ notes: [], hasMore: false }),
@@ -117,7 +133,7 @@ function notesHarness(initial = [], overrides = {}) {
 
 	return {
 		...context.api,
-		user, database, pushed, removed, cleared, activity, historyMoves,
+		user, database, pushed, outbox, removed, cleared, activity, historyMoves,
 		setBeforePut(fn) { beforePut = fn },
 		handlers: () => handlers
 	}
@@ -143,17 +159,21 @@ test('a legacy local draft is not implicitly claimed by a logged-in cloud accoun
 	assert.equal(h.cleared.includes('legacy_draft_1'), false, 'old local draft must be preserved for its owner')
 })
 
-test('an explicit migration claims a local note and moves its history to the current account', async () => {
+test('an explicit migration copies a local note to the current account and keeps the original', async () => {
 	const h = notesHarness([localNote()])
 	await h.ensureNotesLoaded()
 
 	const result = await h.migrateLocalNoteToCloud('note_local_1')
 
 	assert.equal(result.ok, true)
-	assert.equal(result.note.ownerId, 'author-a')
-	assert.equal(h.database.get('note_local_1').ownerId, 'author-a')
-	assert.equal(h.pushed.some(note => note.id === 'note_local_1'), true)
-	assert.deepEqual(h.historyMoves[0], { id: 'note_local_1', ownerId: 'author-a' })
+	assert.equal(result.status, 'queued')
+	assert.equal(result.copy.ownerId, 'author-a')
+	assert.equal(result.copy.migrationSourceId, 'note_local_1')
+	assert.equal(result.copy.published, false)
+	// 原本机笔记保留，不被改写 / 占用 ID
+	assert.equal(h.database.get('note_local_1').ownerId, 'local')
+	assert.equal(h.pushed.some(note => note.id === result.copy.id), true)
+	assert.equal(h.pushed.some(note => note.id === 'note_local_1'), false)
 })
 
 test('saveNote commits nothing to the new account when the identity changes during putNote', async () => {

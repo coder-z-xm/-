@@ -37,6 +37,8 @@ export const SYNC_MODE = 'local-first-cloud'
 export const syncState = reactive({
 	mode: SYNC_MODE,
 	pending: 0,
+	// 队列成员的轻量指纹；页面 computed 读取它即可在出队 / 入队时自动重算。
+	pendingIds: [],
 	syncing: false,
 	lastError: '',
 	lastSyncedAt: 0
@@ -145,6 +147,35 @@ export const syncAdapter = {
 		persistQueue()
 	},
 
+	/**
+	 * 按当前账号 + note id 查询真实 outbox，供迁移页判断「是否仍在等待同步」。
+	 * 只读；不根据旧笔记快照推断状态。删除 / 永久失败出队后会如实返回 queued:false。
+	 */
+	pendingFor(id, uid = user.id) {
+		// 读取响应式依赖：队列变化时驱动迁移页 computed 重新计算。
+		void syncState.pendingIds
+		const noteId = String(id || '')
+		const owner = String(uid || '')
+		if (!noteId) return { queued: false }
+
+		const item = queue.find(
+			entry =>
+				entry &&
+				entry.id === noteId &&
+				(entry.type || 'save') === 'save' &&
+				(!owner || entry.uid === owner)
+		)
+		if (!item) return { queued: false }
+
+		return {
+			queued: true,
+			uid: item.uid,
+			type: 'save',
+			updatedAt: Number(item.updatedAt) || 0,
+			baseVersion: Number(item.baseVersion) || 0
+		}
+	},
+
 	/** 拉取由 notesStore 直接调用 cloudListMine / cloudListPublic，这里保留接口形状 */
 	async pull() {
 		return { ok: false, notes: [], skipped: true, reason: 'use notesStore.syncNotesFromCloud' }
@@ -157,7 +188,6 @@ export const syncAdapter = {
 	clear() {
 		queue = []
 		persistQueue()
-		syncState.pending = 0
 	}
 }
 
@@ -250,7 +280,17 @@ function persistQueue() {
 		console.warn('[sync] 保存待同步队列失败', error)
 	}
 
+	syncPendingState()
+}
+
+/** 把队列长度与成员指纹同步到响应式状态，供页面 computed 依赖。 */
+function syncPendingState() {
 	syncState.pending = queue.length
+	// 整体赋新数组（而不是原地 splice）：computed 读取的是这个属性，
+	// 只有替换引用才能可靠触发重算，即使队列长度恰好没变。
+	syncState.pendingIds = queue.map(
+		item => `${item.uid || ''}:${item.id || ''}:${item.type || 'save'}`
+	)
 }
 
 function enqueue(note) {
@@ -434,7 +474,7 @@ async function runFlush() {
 	} finally {
 		// 无论 handler 是否抛错，都必须复位，避免 UI 永久显示「同步中」
 		syncState.syncing = false
-		syncState.pending = queue.length
+		syncPendingState()
 		if (failed) syncState.lastError = syncState.lastError || '部分笔记未能同步，稍后重试'
 	}
 
@@ -581,4 +621,4 @@ function notify(message) {
 	if (handlers.notify) handlers.notify(message)
 }
 
-syncState.pending = queue.length
+syncPendingState()

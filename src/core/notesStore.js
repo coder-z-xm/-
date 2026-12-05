@@ -12,7 +12,7 @@ import { normalizeTitle, summaryFromContent } from './format.js'
 import { isNoteDeleted, registerSyncHandlers, syncAdapter } from './sync.js'
 import { cloudGetNote, cloudListMine, cloudListPublic, hasCloudSession, isCloudAvailable } from './cloud.js'
 import { CLOUD_NOTE_ID_PATTERN, fromCloudNote, shouldAcceptRemote } from './cloudModel.js'
-import { recordNoteVersion, reassignNoteHistory } from './noteHistory.js'
+import { recordNoteVersion, reassignNoteHistory, copyNoteHistory } from './noteHistory.js'
 import { trashNote } from './recycleBin.js'
 import { recordNoteActivity } from './activity.js'
 import { normalizeFormulaCards } from './formulaCards.js'
@@ -190,6 +190,10 @@ function normalizeNote(raw) {
 		revision: Number(raw.revision) || 1,
 		cloudVersion: Number(raw.cloudVersion) || 0,
 		synced: Boolean(raw.synced),
+		// 迁移副本与本机原笔记的关联必须随记录持久化：
+		// 重复点击、编辑副本、云端回写后都不能丢失，否则会重复造副本。
+		migrationSourceId: raw.migrationSourceId ? String(raw.migrationSourceId) : '',
+		migrationState: raw.migrationState === 'queued' || raw.migrationState === 'local' ? raw.migrationState : '',
 		dirty: false
 	}
 }
@@ -467,6 +471,9 @@ async function commitNote(snapshot, identity, epoch = 0) {
 		createdAt: existing?.createdAt || snapshot.createdAt || Date.now(),
 		// 云端版本必须沿用，否则每次保存都会退化成「新建」，触发 ID 冲突
 		cloudVersion: existing?.cloudVersion || Number(snapshot.cloudVersion) || 0,
+		// 编辑器不会回传这两个字段；编辑迁移副本不能把回溯关联抹掉
+		migrationSourceId: existing?.migrationSourceId || snapshot.migrationSourceId || '',
+		migrationState: existing?.migrationState || snapshot.migrationState || '',
 		synced: false
 	}
 
@@ -642,7 +649,10 @@ async function persistCloudNote(remote, local) {
 		attachments: local?.attachments || [],
 		cards: remote.cards === undefined ? local?.cards || [] : remote.cards,
 		color: local?.color || DEFAULT_COLORS[0],
-		createdAt: local?.createdAt || remote.createdAt
+		createdAt: local?.createdAt || remote.createdAt,
+		// 云端不保存迁移关联；回写时沿用本机副本上的关联，保证幂等
+		migrationSourceId: local?.migrationSourceId || '',
+		migrationState: local?.migrationState || ''
 	})
 
 	// 只有「本机 local → 当前账号」这种明确迁移才移动历史；
@@ -694,47 +704,320 @@ async function queueUnsyncedNotes() {
 }
 
 /**
- * 明确迁移接口：把某条本机笔记（ownerId === 'local'）认领到当前云端账号。
+ * 查找「当前账号」为某条本机笔记创建的迁移副本。
  *
- * 只允许用户主动调用（例如 UI 上的「迁移到云端」按钮），不会在登录 / 拉取时隐式执行。
- * 迁移会改写 owner、把该笔记的历史检查点转到当前账号、然后入 outbox 推送。
+ * 只按 ownerId === 当前 uid 且 migrationSourceId === 来源本机 id 匹配：
+ * - 其他云账号的副本永远不会被复用或显示；
+ * - 关联字段随笔记一起落 IDB，重复点击、编辑副本、云端回写后仍能识别。
  */
-export async function migrateLocalNoteToCloud(id) {
-	if (!id) return { ok: false, reason: 'missing-id' }
-	if (!user.cloud || !user.id || !hasCloudSession()) {
-		return { ok: false, reason: 'no-cloud-session' }
+function findMigrationCopy(sourceId, uid = user.cloud ? String(user.id || '') : '') {
+	const source = String(sourceId || '')
+	const owner = String(uid || '')
+	if (!source || !owner) return null
+
+	return (
+		notes.find(
+			note =>
+				note &&
+				note.id !== source &&
+				note.ownerId === owner &&
+				String(note.migrationSourceId || '') === source
+		) || null
+	)
+}
+
+/**
+ * 只查当前账号的真实 outbox，不读笔记上的旧 migrationState 快照。
+ * 队列被删除 / 永久失败出队后返回 null，页面不会再假显示「已排队」。
+ */
+function pendingQueueEntry(copyId) {
+	const id = String(copyId || '')
+	if (!id || typeof syncAdapter.pendingFor !== 'function') return null
+	try {
+		return syncAdapter.pendingFor(id, user.cloud && user.id ? String(user.id) : '')
+	} catch (error) {
+		return null
+	}
+}
+
+/** 依据当前内存里的副本 + 真实 outbox 计算单条副本状态。 */
+function migrationStatusForCopy(copy) {
+	if (!copy) return 'none'
+	if (copy.synced && Number(copy.cloudVersion) > 0) return 'cloud'
+	const pending = pendingQueueEntry(copy.id)
+	return pending && pending.queued ? 'queued' : 'local'
+}
+
+/**
+ * 当前账号视角的迁移状态：
+ * - none：本机原笔记还在，当前账号没有副本；
+ * - local：本机副本已写入，但当前不在待同步队列里（离线 / 内容超限 / 已出队）；
+ * - queued：真实 outbox 里仍有当前 uid 的待推送项；
+ * - cloud：云端已确认（synced 且有 cloudVersion）。
+ *
+ * 绝不把 queued 当作 cloud，也不会返回其他账号的副本内容。
+ */
+export function migrationStatusFor(sourceId) {
+	const copy = findMigrationCopy(sourceId)
+	if (!copy) return { status: 'none', copy: null, cloudSynced: false }
+	const status = migrationStatusForCopy(copy)
+	return { status, copy, cloudSynced: status === 'cloud' }
+}
+
+/** 迁移页专用列表：只返回本机笔记，不包含公开笔记或其他账号的缓存。 */
+export function listLocalNotesForMigration() {
+	return notes.filter(note => note && note.ownerId === 'local' && !isNoteLocallyDeleted(note.id))
+}
+
+/** Vue 响应式 Proxy / 嵌套附件不能直接进 IDB；失败时让调用方保留原笔记。 */
+function snapshotPlain(value) {
+	try {
+		return JSON.parse(JSON.stringify(value))
+	} catch (error) {
+		return null
+	}
+}
+
+function createCloudCopyId() {
+	for (let attempt = 0; attempt < 12; attempt += 1) {
+		const candidate =
+			attempt === 0
+				? createNoteId()
+				: `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+		const id = String(candidate || '')
+
+		// 短 ID（如示例 n3）绝不能直接沿用；云端只接受 6–64 位合法 ID。
+		if (CLOUD_NOTE_ID_PATTERN.test(id) && !getNoteById(id)) return id
 	}
 
-	const note = getNoteById(id)
-	if (!note) return { ok: false, reason: 'not-found' }
-	if (note.ownerId !== 'local') return { ok: false, reason: 'not-local' }
+	const error = new Error('无法生成合法的云端笔记 ID')
+	error.code = 'ID_GENERATION_FAILED'
+	throw error
+}
+
+/** 用新合法 ID 建一条当前账号的私有副本；原本机笔记不修改。 */
+function buildMigrationCopy(source, uid) {
+	const plain = snapshotPlain(source)
+	if (!plain) throw new Error('本机笔记内容无法完整复制，原笔记仍保留')
+
+	const copy = {
+		...plain,
+		id: createCloudCopyId(),
+		ownerId: uid,
+		title: normalizeTitle(plain.title),
+		content: String(plain.content ?? ''),
+		summary: plain.summary || summaryFromContent(plain.content || ''),
+		category: plain.category || '未分类',
+		tags: Array.isArray(plain.tags) ? plain.tags.map(tag => String(tag)) : [],
+		attachments: cloneAttachments(plain.attachments),
+		cards: normalizeFormulaCards(plain.cards),
+		// 迁移副本一律私有，即使原本机笔记曾被标记公开
+		published: false,
+		author: user.name || plain.author || '我',
+		color: plain.color || DEFAULT_COLORS[0],
+		createdAt: Number(plain.createdAt) || Date.now(),
+		updatedAt: Number(plain.updatedAt) || Date.now(),
+		cloudVersion: 0,
+		synced: false,
+		dirty: false,
+		migrationSourceId: String(source.id),
+		migrationState: 'local'
+	}
+
+	delete copy.revision
+	delete copy.savedAt
+	return copy
+}
+
+/** 撤销一条尚未归属确认的迁移副本；原本机笔记不受影响。 */
+async function discardMigrationCopy(id) {
+	if (!id) return
+	const index = notes.findIndex(note => note.id === id)
+	if (index >= 0) notes.splice(index, 1)
+
+	try {
+		await deleteNoteFromIdb(id)
+	} catch (error) {
+		console.warn('[notes] 撤销未归属的迁移副本失败', error)
+	}
+
+	syncAdapter.discard(id)
+}
+
+/**
+ * 入队后如实返回状态；push ok 只代表「已进入 outbox」，不代表云端已确认。
+ *
+ * 不再把 await 前的旧副本整条 putNote 回去：
+ * - push 期间用户编辑副本 → 保留编辑后的正文；
+ * - 后台同步已回写 cloudVersion → 不回退版本号 / synced；
+ * - 用户删除副本 → 不复活；状态从真实 outbox 读取。
+ */
+async function pushMigrationCopy(copy, identity) {
+	let push
+	try {
+		push = await syncAdapter.push(copy)
+	} catch (error) {
+		push = { ok: false, reason: 'push-failed', error: error?.message || String(error) }
+	}
+
+	if (identityKey() !== identity) {
+		return { status: 'local', copy, push, sessionChanged: true }
+	}
+
+	// 以当前内存 / outbox 为准，不信任调用前的 copy 快照。
+	const live = getNoteById(copy.id)
+	if (!live) return { status: 'local', copy, push, sessionChanged: false, deleted: true }
+
+	return {
+		status: migrationStatusForCopy(live),
+		copy: live,
+		push,
+		sessionChanged: false
+	}
+}
+
+/** 同账号同一条本机笔记的并发迁移合并为一次，避免双击造出两个副本。 */
+const migrationInflight = new Map()
+
+/**
+ * 明确迁移接口：把某条本机笔记（ownerId === 'local'）复制到当前云端账号。
+ *
+ * 设计要点：
+ * - 不改原笔记：用新合法 ID 建私有副本，原 ownerId === 'local' 记录完整保留；
+ * - 短 ID（n3 等）不会再先改 owner 再被云端拒绝，避免留下「已认领但未同步」的坏状态；
+ * - 复制正文 / 摘要 / 分类 / 标签 / 附件 / cards，并复制历史检查点到副本；
+ * - 只接受 ownerId === 'local'，传入其他云用户条目直接拒绝；
+ * - 重复点击 / 重试复用同一副本；账号切换时撤销归属不明的副本；
+ * - ok 仅在副本已排队或云端已确认时为 true；status === 'local' 绝不冒充成功。
+ */
+export function migrateLocalNoteToCloud(id) {
+	const sourceId = String(id || '')
+	if (!sourceId) return Promise.resolve({ ok: false, reason: 'missing-id', status: 'none' })
 
 	const identity = identityKey()
-	const plain = JSON.parse(JSON.stringify(note))
-	const saved = await putNote(
-		{
-			...plain,
-			ownerId: user.id,
-			author: user.name || plain.author || '我',
-			cloudVersion: 0,
-			synced: false,
-			updatedAt: Number(plain.updatedAt) || Date.now()
-		},
-		{ preserveUpdatedAt: true }
-	)
+	const key = `${identity}:${sourceId}`
+	const running = migrationInflight.get(key)
+	if (running) return running
 
-	if (identityKey() !== identity) return { ok: false, reason: 'session-changed' }
+	const task = runLocalMigration(sourceId, identity).finally(() => {
+		if (migrationInflight.get(key) === task) migrationInflight.delete(key)
+	})
+	migrationInflight.set(key, task)
+	return task
+}
 
-	localDeleted.delete(saved.id)
-	upsertMemory(saved)
-	try {
-		await reassignNoteHistory(saved.id, user.id)
-	} catch (error) {
-		console.warn('[notes] 迁移历史检查点失败', error)
+async function runLocalMigration(sourceId, identity) {
+	if (!user.cloud || !user.loggedIn || !user.id || !hasCloudSession()) {
+		return { ok: false, reason: 'no-cloud-session', status: 'none' }
+	}
+	if (identityKey() !== identity) return { ok: false, reason: 'session-changed', status: 'none' }
+
+	const source = getNoteById(sourceId)
+	if (!source) return { ok: false, reason: 'not-found', status: 'none' }
+	// 其他云账号的笔记、演示里的别人笔记都不能迁移
+	if (source.ownerId !== 'local') return { ok: false, reason: 'not-local', status: 'none' }
+
+	const uid = String(user.id)
+	const existing = findMigrationCopy(sourceId, uid)
+
+	if (existing) {
+		// 已经云端确认：重复点击只返回当前账号副本，不再推送或新建
+		if (existing.synced && Number(existing.cloudVersion) > 0) {
+			return {
+				ok: true,
+				status: 'cloud',
+				cloudSynced: true,
+				duplicate: true,
+				copy: existing,
+				note: snapshotPlain(existing) || existing,
+				historyCopied: 0
+			}
+		}
+
+		// 本地副本已存在但未确认：只重试入队，不重复造副本
+		const pushed = await pushMigrationCopy(existing, identity)
+		if (pushed.sessionChanged) {
+			return {
+				ok: false,
+				reason: 'session-changed',
+				status: pushed.status,
+				duplicate: true,
+				copy: existing
+			}
+		}
+
+		return {
+			ok: pushed.status === 'queued' || pushed.status === 'cloud',
+			status: pushed.status,
+			cloudSynced: pushed.status === 'cloud',
+			duplicate: true,
+			copy: pushed.copy,
+			note: snapshotPlain(pushed.copy) || pushed.copy,
+			push: pushed.push,
+			historyCopied: 0
+		}
 	}
 
-	const pushed = await syncAdapter.push(saved)
-	return { ok: Boolean(pushed?.ok), note: saved, push: pushed }
+	let copy
+	try {
+		copy = buildMigrationCopy(source, uid)
+	} catch (error) {
+		return { ok: false, reason: 'invalid-source', status: 'none', error: error?.message || '无法复制本机笔记' }
+	}
+
+	let saved
+	try {
+		saved = await putNote(copy, { preserveUpdatedAt: true })
+	} catch (error) {
+		// 存储失败：不更新内存、不推送，原本机笔记保持原样，绝不假成功
+		return { ok: false, reason: 'storage-failed', status: 'none', error }
+	}
+
+	// putNote 在途期间切换账号：副本属于旧 uid，不能算到新账号头上；
+	// 撤销这条尚未入队的副本，原本机笔记仍在。
+	if (identityKey() !== identity) {
+		await discardMigrationCopy(saved.id)
+		return { ok: false, reason: 'session-changed', status: 'none' }
+	}
+
+	// 复制期间原笔记被删除 / 改了归属：不把来源不明的内容留在新账号下
+	const stillLocal = getNoteById(sourceId)
+	if (!stillLocal || stillLocal.ownerId !== 'local') {
+		await discardMigrationCopy(saved.id)
+		return { ok: false, reason: 'source-changed', status: 'none' }
+	}
+
+	upsertMemory(saved)
+	// 历史复制在 noteHistory.js 的统一串行链里完成，并与副本已有检查点合并；
+	// notesStore 不再直接写历史 key，也不会用旧数组覆盖同期新增的检查点。
+	const historyCopied = await copyNoteHistory(source, saved)
+
+	if (identityKey() !== identity) {
+		return { ok: false, reason: 'session-changed', status: 'local', copy: saved, historyCopied }
+	}
+
+	const pushed = await pushMigrationCopy(saved, identity)
+	if (pushed.sessionChanged) {
+		return {
+			ok: false,
+			reason: 'session-changed',
+			status: pushed.status,
+			copy: pushed.copy,
+			historyCopied
+		}
+	}
+
+	return {
+		// 只有真实 outbox 里的 queued，或已由同步回写的 cloud，才算本次操作成功。
+		ok: pushed.status === 'queued' || pushed.status === 'cloud',
+		status: pushed.status,
+		cloudSynced: pushed.status === 'cloud',
+		duplicate: false,
+		copy: pushed.copy,
+		note: snapshotPlain(pushed.copy) || pushed.copy,
+		push: pushed.push,
+		historyCopied
+	}
 }
 
 /**
@@ -849,6 +1132,9 @@ async function handleRemoteMissing(note) {
 			ownerId: current.ownerId,
 			cloudVersion: 0,
 			synced: false,
+			// 恢复副本不是迁移副本，不能继承原笔记的迁移关联
+			migrationSourceId: '',
+			migrationState: '',
 			updatedAt: Number(source.updatedAt) || Date.now()
 		})
 		upsertMemory(recovered)
