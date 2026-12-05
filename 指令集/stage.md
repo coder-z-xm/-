@@ -9,7 +9,7 @@
 
 ### Git 提交身份修正（2026-12-04 21:20）
 
-- [x] 本仓库 `user.name` / `user.email` 已改为 `cnncckdeep-afk` / `261859807+cnncckdeep-afk@users.noreply.github.com`；后续提交记在用户名下。已推送的 `fdeedfe` 保持原样，不改写历史，详见 `problem.md` P51。
+- [x] 本仓库 `user.name` / `user.email` 已改为 `cnncckdeep-afk` / `261859807+cnncckdeep-afk@users.noreply.github.com`；后续提交记在用户名下。已推送的 `fdeedfe`（author / committer 为同事 `coder-z-xm`）保持原样，不改写历史，详见 `problem.md` P51。
 
 ### 多模型停止快照补录 20261204（2026-12-04 21:01）
 

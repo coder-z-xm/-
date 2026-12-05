@@ -13,6 +13,7 @@
 ### P51 已推送 fdeedfe 的提交作者是 coder-z-xm
 - **状态**：已知边界（2026-12-04 21:20）。
 - **现象**：本仓库原先沿用同事 `coder-z-xm` 的 git 身份，`fdeedfe` 的 author / committer 显示为同事；用户实际账号为 `cnncckdeep-afk`。
+- **历史提交作者**：`fdeedfe`（2026-12-04 21:08:31 +0800）的 author / committer 为 `coder-z-xm <coder-z-xm@users.noreply.github.com>`；用户本人是 `cnncckdeep-afk`。
 - **已处理**：本仓库 `user.name` / `user.email` 已改为 `cnncckdeep-afk` / `261859807+cnncckdeep-afk@users.noreply.github.com`，后续提交记在用户名下；未使用 GitHub 会话 Cookie 推送。
 - **边界 / 建议**：已推送历史保持原样，不改写共享分支、不 force push；如需修正 `fdeedfe` 归属，由仓库所有者与同事确认后处理。推送认证如需切换到用户账号，需在本机 Git 凭据管理器中登录 `cnncckdeep-afk` 并确认仓库写权限。
 
