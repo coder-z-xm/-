@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-06 15:50 ｜ 恢复推进检查点3：搜索命中片段与迁移说明
+
+- **授权**：用户再次恢复持续开发，保留全部配色，约20分钟UP/PUSH/GIT；作者和提交者均cnncckdeep-afk。当前根代理/DeepSeek/GLM/Bailian按文件划界并行，无云部署。
+- **搜索（root）**：新增纯文本命中片段，不生成HTML；标题/分类/标签标记匹配，正文命中展示附近有长度上限的摘录，作者命中时补作者字段；保留多词AND与权重排序，处理重叠词、正则符号、Unicode大小写长度变化及emoji。只用加粗/下划线，不改配色。
+- **迁移说明（Bailian初稿+root复核）**：登录/关于/设置/首页说明与显式逐条迁移保持一致，原本机笔记不自动上传、保留原件；知识树/热力图描述对应真实实现；root修正可选云附件和未核实服务商口径，不宣称部署成功。
+- **验证**：搜索6/6实跑；28个Vue脚本/模板/样式、24JSON(C)、93JS语法检查通过。Bailian的auto模式拒绝其Bash检查，初稿不能据此宣称测试完成，检查由root执行。本检查点不以并行中的附件/队列测试数字声明整体完成。
+- **进行中**：DeepSeek P52第一轮29项通过仍漏4种实际交错，独立审查已复现，继续修；GLM队列初稿的容量淘汰方案不接受，交内置代理改为保留旧任务/拒绝新增，3个VM跨realm测试失败也待修。上述文件不纳入本检查点。
+- **Git网络**：GitHub直连/既有本机代理均遇reset/TLS EOF，检查点推送未能按20分钟完成；将继续重试。若网络持续失败，仅保留已验证的本地提交并明确待推送，不强推、不改证书校验、不覆盖远端。
+- **文件**：src/core/search.js、components/search-highlight/search-highlight.vue、pages/notes/notes.vue、pages/login/login.vue、pages/about/about.vue、pages/settings/settings.vue、pages/index/index.vue、tests/search.test.mjs；UP/PUSH/AI_LOG同期更新。
+
+---
+
 ## 2026-12-05 23:56 ｜ 恢复推进检查点 2：附件接线、明确迁移、分享撤回与停止交接
 
 - **授权与顺序**：本轮延续不改配色、每约20分钟UP/PUSH/GIT、作者/提交者cnncckdeep-afk；用户最新要求收尾，先Git、再全量追加本地gpt协作并停止。首检查点b500c47已推送；本条随最后代码提交，gpt协作仍忽略不提交。

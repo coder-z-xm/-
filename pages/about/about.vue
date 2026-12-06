@@ -43,10 +43,10 @@
 				<text class="eyebrow group-title">数据说明</text>
 
 				<view class="group-card note-card">
-					<text class="note-line">笔记先保存在本机 IndexedDB，登录云端账号后在后台推送到云数据库。</text>
-					<text class="note-line">未登录、断网或云函数未部署时，本地功能仍然可用。</text>
-					<text class="note-line">附件（PDF / 图片）目前只保存在本机，不参与云端同步。</text>
-					<text class="note-line">搜索与知识换肤在本机完成，不会上传笔记内容用于分析。</text>
+					<text class="note-line">笔记先保存在本机；登录云端账号后，新建和修改的笔记才会在后台排队同步。</text>
+					<text class="note-line">登录前已有的本机笔记不会自动上传，需要你在「我的 → 本机笔记迁移」逐条确认，原笔记始终保留。</text>
+					<text class="note-line">云端功能能否使用以实际服务状态为准；未登录、断网或服务不可用时，本地功能照常可用。</text>
+					<text class="note-line">附件原件保存在本机，同步笔记不会自动上传附件；云端附件可在笔记中单独管理。搜索与知识换肤在本机完成。</text>
 				</view>
 			</view>
 
@@ -65,7 +65,7 @@ import AppHeader from '../../components/app-header/app-header.vue'
 
 const facts = [
 	{ label: '前端', value: 'uni-app（Vue 3）+ Vite' },
-	{ label: '后端', value: 'uniCloud 阿里云 · 云对象 + 云数据库' },
+	{ label: '后端', value: 'uniCloud · 云对象 + 云数据库' },
 	{ label: '本机存储', value: 'IndexedDB 主库 + localStorage 草稿' },
 	{ label: '登录', value: '自建 zhixu-users · scrypt + HMAC token' },
 	{ label: '版本', value: 'v0.1 · 课程阶段版本' }
@@ -73,11 +73,13 @@ const facts = [
 
 const features = [
 	'本地优先笔记：自动保存、关闭草稿、自由分类',
-	'云端账号与笔记 CRUD：注册 / 登录 / 同步 / 服务端权限',
+	'云端账号与笔记：注册 / 登录 / 后台同步，作者权限在服务端校验',
+	'本机笔记迁移：逐条确认后保存到当前账号，原本机笔记完整保留',
 	'搜索：标题、正文、标签、分类、作者关键词',
 	'知识换肤：四套配色 + 20 秒连续渐变轮播',
-	'知识树：分类枝 + 笔记块拖拽归位',
-	'知识热力图与交互知识卡片原型',
+	'知识树：以笔记为一级枝的画布，可拖动整理、平移缩放、撤销重做',
+	'知识热力图：按真实笔记统计的年度记录与知识点气泡',
+	'交互式公式卡片：调参数时公式、曲线与周期一起变化',
 	'本地文件导入：PDF / MD / PNG / JPG',
 	'导出：Markdown 下载与打印 / PDF',
 	'分享管理：查看公开笔记、复制链接、取消公开'

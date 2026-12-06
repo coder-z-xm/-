@@ -42,7 +42,7 @@
 				<view class="security">
 					<text class="security-mark">云端</text>
 					<text class="security-text">
-						登录状态保存在本机，笔记保存到云数据库；退出登录不会删除任何笔记。
+						登录状态只保存在这台设备上；笔记先存本机，再在后台排队同步，能否送达以实际服务状态为准。退出登录不会删除任何笔记，也不会动尚未迁移的本机笔记。
 					</text>
 				</view>
 
@@ -106,7 +106,7 @@
 				<view class="security">
 					<text class="security-mark">账号</text>
 					<text class="security-text">
-						账号用于跨设备同步；密码只以 scrypt 哈希保存在云数据库，不会明文存储。
+						账号用于在你的设备之间取回笔记；这里不保存明文密码。需要把本机笔记保存到这个账号时，请在「我的 → 本机笔记迁移」逐条确认。
 					</text>
 				</view>
 
@@ -213,11 +213,11 @@ const pageTitle = computed(() => {
 })
 
 const pageDesc = computed(() => {
-	if (user.cloud) return '昵称与简介会同步到云端；账号创建后不可修改。'
+	if (user.cloud) return '昵称与简介会保存到当前账号；账号本身创建后不能修改。'
 	if (mode.value === 'cloud') {
 		return cloudMode.value === 'register'
-			? '账号 + 密码即可注册，注册后本机笔记会补传到云端。'
-			: '登录后笔记保存到云端，并在设备之间同步。'
+			? '用账号和密码创建云端身份；本机已有笔记不会自动上传，需要你逐条确认迁移。'
+			: '登录后新建和修改的笔记会先存本机再排队同步；能否送达以实际服务状态为准。'
 	}
 	return user.loggedIn
 		? '修改昵称或账号，只影响本机显示。'
@@ -279,7 +279,8 @@ async function submitCloud() {
 		}
 
 		password.value = ''
-		// 后台拉取云端笔记并补传本机笔记；不阻塞返回
+		// 后台拉取当前账号的云端笔记；不会自动上传本机原有笔记，
+		// 迁移由用户在「我的 → 本机笔记迁移」逐条确认。不阻塞返回。
 		syncNotesFromCloud().catch(() => {})
 		setTimeout(goBack, 400)
 	} catch (error) {
@@ -333,7 +334,7 @@ function doLogout() {
 	uni.showModal({
 		title: '退出登录',
 		content: user.cloud
-			? '退出后会清除本机登录状态；云端与本机已同步的笔记都不会删除。'
+			? '退出后只清除这台设备上的登录状态；云端笔记和本机笔记都不会删除，尚未迁移的本机笔记仍留在本机。'
 			: '只清除本机身份，不会删除你的笔记。',
 		success(result) {
 			if (!result.confirm) return

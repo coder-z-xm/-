@@ -119,17 +119,22 @@ const tips = [
 	{
 		index: '02',
 		title: '知识块',
-		desc: '知识树里拖动笔记块到另一根枝上松手即归位；可新增空枝、左右调整枝顺序。'
+		desc: '知识树里每篇笔记是一根一级枝：拖动它可以调整位置，拖动空白处平移画布，还能缩放、撤销和重做。'
 	},
 	{
 		index: '03',
 		title: '保存与草稿',
-		desc: '编辑页自动保存到 IndexedDB，关闭页面时还会写一份 localStorage 草稿兜底。'
+		desc: '编辑过程中会自动保存在本机，关闭页面时还会留一份草稿兜底。'
 	},
 	{
 		index: '04',
 		title: '导出',
-		desc: '详情页可以导出 Markdown 或打开打印窗口另存 PDF；附件只在本机，不会一起导出。'
+		desc: '详情页可以导出 Markdown，或打开打印窗口另存 PDF；导出内容里会列出附件名称，附件本体仍留在本机。'
+	},
+	{
+		index: '05',
+		title: '本机笔记迁移',
+		desc: '登录云端账号后，原有本机笔记不会自动上传；到「我的 → 本机笔记迁移」逐条确认才会保存到你的账号，原笔记完整保留。'
 	}
 ]
 
@@ -140,8 +145,8 @@ onShow(() => {
 
 const storageLabel = computed(() =>
 	storeState.storage === 'localstorage'
-		? 'localStorage 兼容模式（IndexedDB 不可用）'
-		: 'IndexedDB 主库 + localStorage 关闭草稿'
+		? '备用本机存储（主存储当前不可用）'
+		: '本机主存储 + 关闭页面时的草稿备份'
 )
 
 const identityLabel = computed(() => {
@@ -151,7 +156,7 @@ const identityLabel = computed(() => {
 })
 
 const syncLabel = computed(() => {
-	if (!user.cloud) return '登录云端账号后，笔记会先存本机再后台同步。'
+	if (!user.cloud) return '笔记始终先存本机；登录云端账号后才会在后台排队同步，本机原有笔记不会被自动上传。'
 	if (storeState.syncing) return '正在同步…'
 	if (storeState.syncError) return storeState.syncError
 	if (storeState.lastSyncAt) return `上次同步 ${formatClock(storeState.lastSyncAt)}`

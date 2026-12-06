@@ -65,18 +65,20 @@
 
 			<!-- 笔记卡片 -->
 			<view class="note-grid" v-if="filtered.length > 0">
-				<view class="note-card" v-for="(note, index) in filtered" :key="note.id" @click="detail(note.id)">
+				<view class="note-card" v-for="(row, index) in searchRows" :key="row.note.id" @click="detail(row.note.id)">
 					<view class="card-top">
-						<text class="tag">{{ note.category }}</text>
+						<search-highlight class="tag" :parts="row.category" />
 						<text class="card-index">{{ pad(index + 1) }}</text>
 					</view>
 
-					<text class="card-title">{{ note.title }}</text>
-					<text class="card-desc">{{ note.summary }}</text>
+					<search-highlight class="card-title" :parts="row.title" />
+					<search-highlight class="card-desc" :parts="row.preview.parts" />
+					<text v-if="searching && row.preview.source === 'content'" class="card-time">正文匹配</text>
+					<view v-if="row.author.some(part => part.match)" class="card-time">作者：<search-highlight :parts="row.author" /></view>
 
 					<view class="card-foot">
-						<text class="card-tags">{{ note.tags.map(tag => '#' + tag).join('　') }}</text>
-						<text class="card-time">{{ formatUpdatedAt(note.updatedAt) }}</text>
+						<search-highlight class="card-tags" :parts="row.tags" />
+						<text class="card-time">{{ formatUpdatedAt(row.note.updatedAt) }}</text>
 					</view>
 				</view>
 			</view>
@@ -119,10 +121,11 @@ import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, openNewNote, storeState, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { DEFAULT_CATEGORIES } from '../../src/core/categories.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
-import { consumeSearchFocus, searchNotes } from '../../src/core/search.js'
+import { consumeSearchFocus, searchNotes, searchTextParts, searchNotePreview } from '../../src/core/search.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import SearchHighlight from '../../components/search-highlight/search-highlight.vue'
 
 const current = ref('全部')
 const keyword = ref('')
@@ -163,6 +166,15 @@ const filtered = computed(() => {
 		? notes.slice()
 		: notes.filter(note => note.category === current.value)
 })
+
+const searchRows = computed(() => filtered.value.map(note => ({
+	note,
+	title: searchTextParts(note.title, keyword.value),
+	category: searchTextParts(note.category, keyword.value),
+	tags: searchTextParts((note.tags || []).map(tag => '#' + tag).join('　'), keyword.value),
+	author: searchTextParts(note.author, keyword.value),
+	preview: searching.value ? searchNotePreview(note, keyword.value) : { source: 'summary', parts: [{ text: note.summary || '', match: false }] }
+})))
 
 function selectCategory(category) {
 	current.value = category

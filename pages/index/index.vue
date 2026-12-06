@@ -85,7 +85,7 @@
 					</view>
 
 					<text class="hero-desc">
-						像用 XMind 整理思路一样，未来在知序里，你可以把一条笔记、一个标签或一张卡片当作知识块，拖到任意一根树枝上；松手前它一直悬在枝头，等你决定它属于哪里。它会沿着你选中的路径归位，和已有节点连成清晰的脉络。笔记不再只是按时间排队的列表，而是一张可以随时重排、不断分叉的知识地图——先种下主干，再慢慢添枝加叶，这棵树会长成什么样，由你每一次拖动决定。
+						像用思维导图整理思路一样，在知序里每篇笔记都是一根一级枝，从同一个根节点长出来，枝上标着它的分类。你可以拖动枝条调整位置、拖动空白处平移画布、缩放或让它适应屏幕，也能撤销和重做刚才的整理；松手时这一枝会吸附到网格，并避开相邻的枝。笔记不再只是按时间排队的列表，而是一张可以随时重排的知识地图——布局保存在这台设备上，这棵树长成什么样，由你每一次拖动决定。
 					</text>
 				</view>
 			</view>
@@ -108,7 +108,7 @@
 							<text class="lab-arrow">↗</text>
 						</view>
 						<text class="lab-title">知识热力图</text>
-						<text class="lab-desc">知识点变成会呼吸的圆圈，大小综合基础权重与关联笔记数（视觉原型）。</text>
+						<text class="lab-desc">按你的真实笔记聚合知识点，结合关联笔记与最近记录显示热度。</text>
 						<text class="lab-link">打开热力图 →</text>
 					</view>
 
@@ -130,7 +130,7 @@
 							<text class="lab-arrow">↗</text>
 						</view>
 						<text class="lab-title">知识树</text>
-						<text class="lab-desc">把笔记当作知识块，拖到树枝上归位、分叉与重排。</text>
+						<text class="lab-desc">每篇笔记是一根一级枝，可拖动整理、平移缩放，也能撤销重做。</text>
 						<text class="lab-link">打开知识树 →</text>
 					</view>
 
@@ -190,7 +190,7 @@
 							<text class="lab-arrow">↗</text>
 						</view>
 						<text class="lab-title">云端账号与权限</text>
-						<text class="lab-desc">账号 + 密码与作者权限代码已接入；云函数尚未部署，待真实环境验证。</text>
+						<text class="lab-desc">账号与笔记同步已接入，作者权限在服务端校验；能否使用以实际服务状态为准。</text>
 						<text class="lab-link">打开登录 →</text>
 					</view>
 
@@ -201,7 +201,7 @@
 							<text class="lab-arrow">↗</text>
 						</view>
 						<text class="lab-title">点赞 · 收藏 · 关注</text>
-						<text class="lab-desc">共享广场的赞、收藏、关注在本机生效，收藏可回「我的收藏」。</text>
+						<text class="lab-desc">共享广场的赞、收藏、关注先记在本机，收藏可回「我的收藏」；服务未开通时不会跨设备同步。</text>
 						<text class="lab-link">去共享广场 →</text>
 					</view>
 
@@ -212,7 +212,7 @@
 							<text class="lab-arrow">↗</text>
 						</view>
 						<text class="lab-title">本地优先 · 云端同步</text>
-						<text class="lab-desc">先写 IndexedDB，再后台推送；云函数待部署，未部署时保持本地模式。</text>
+						<text class="lab-desc">先写本机，再在后台排队同步；未登录或服务不可用时保持本地模式，原有本机笔记需要你逐条确认迁移。</text>
 						<text class="lab-link">打开笔记仓库 →</text>
 					</view>
 				</view>
@@ -528,7 +528,7 @@ function goTree() {
 	uni.navigateTo({ url: '/pages/tree/tree' })
 }
 
-// 首页换肤卡：点色点立即切换；「自动」回到靛蓝并每 10 秒轮播
+// 首页换肤卡：点色点立即切换；「自动」回到靛蓝并每 20 秒轮播
 const paletteOptions = PALETTES.map(item => ({ id: item.id, name: item.name, dot: item.accent }))
 
 function choosePalette(id) {

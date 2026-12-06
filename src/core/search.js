@@ -73,6 +73,71 @@ export function searchNotes(list, keyword) {
 		.map(item => item.note)
 }
 
+/** Match offsets refer to the original text, including case folds that change UTF-16 length. */
+function matchRanges(value, keyword) {
+	const text = String(value ?? '')
+	const terms = new Set(splitKeywords(keyword))
+	if (!text || !terms.size) return { text, ranges: [] }
+	const folded = text.toLowerCase()
+	const offsets = []
+	let offset = 0
+	if (folded.length !== text.length) {
+		for (const char of text) {
+			for (let i = 0; i < char.toLowerCase().length; i++) offsets.push([offset, offset + char.length])
+			offset += char.length
+		}
+	}
+	const ranges = []
+	for (const term of terms) {
+		let cursor = 0
+		while (cursor <= folded.length - term.length) {
+			const start = folded.indexOf(term, cursor)
+			if (start < 0) break
+			ranges.push(offsets.length ? [offsets[start][0], offsets[start + term.length - 1][1]] : [start, start + term.length])
+			cursor = start + 1
+		}
+	}
+	ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1])
+	const merged = []
+	for (const range of ranges) {
+		const last = merged[merged.length - 1]
+		if (last && range[0] <= last[1]) last[1] = Math.max(last[1], range[1])
+		else merged.push(range.slice())
+	}
+	return { text, ranges: merged }
+}
+
+/** Plain text fragments only: never generate HTML from a search query or note. */
+export function searchTextParts(value, keyword) {
+	const { text, ranges } = matchRanges(value, keyword)
+	const parts = []
+	let cursor = 0
+	for (const [start, end] of ranges) {
+		if (start > cursor) parts.push({ text: text.slice(cursor, start), match: false })
+		parts.push({ text: text.slice(start, end), match: true })
+		cursor = end
+	}
+	if (cursor < text.length || !parts.length) parts.push({ text: text.slice(cursor), match: false })
+	return parts
+}
+
+/** Show a bounded excerpt around an actual body hit when the summary doesn't contain it. */
+export function searchNotePreview(note, keyword, limit = 160) {
+	const summary = String(note?.summary || '').replace(/\s+/g, ' ').trim()
+	const content = String(note?.content || '').replace(/\s+/g, ' ').trim()
+	const summaryMatch = matchRanges(summary, keyword)
+	const bodyMatch = matchRanges(content, keyword)
+	const useBody = Boolean(splitKeywords(keyword).length && !summaryMatch.ranges.length && bodyMatch.ranges.length)
+	const chosen = useBody ? bodyMatch : summaryMatch
+	const chars = Array.from(chosen.text)
+	const size = Math.max(24, Math.min(500, Math.floor(Number(limit) || 160)))
+	const hit = chosen.ranges[0]?.[0] || 0
+	const hitIndex = Array.from(chosen.text.slice(0, hit)).length
+	const start = Math.min(Math.max(0, hitIndex - Math.floor(size / 3)), Math.max(0, chars.length - size))
+	const text = (start ? '…' : '') + chars.slice(start, start + size).join('') + (start + size < chars.length ? '…' : '')
+	return { text, source: useBody ? 'content' : 'summary', parts: searchTextParts(text, keyword) }
+}
+
 /**
  * 首页点搜索框 → 切到笔记页并聚焦输入框。
  * tabBar 页面不能带 query，用 localStorage 传一次性标记。

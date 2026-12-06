@@ -10,6 +10,13 @@
 
 ## 一、当前改动遗留的问题
 
+### P53 同步队列持久化与容量边界
+- **状态**：进行中 · 2026-12-06 15:50恢复推进。
+- **影响**：写入localStorage失败可能假报排队，MAX_QUEUE超限淘汰旧保存；换号同ID去重边界需完善。GLM初稿已修改，但容量仅提示仍淘汰，root已退回改为保留旧任务、拒绝新增保存并可重试；不接受假持久化。
+- **验证**：root实跑新旧同步/搜索68项，65通过、3个新测试因VM跨realm数组比较失败；既有同步防线通过。当前并行修复，不纳入搜索检查点。
+- **P52补充**：独立审查仍复现begin前未落盘崩溃、cancelled再次取消重建session、旧失败重试立即取消、内容改变丢begin ID四个漏测；不关闭P52。
+
+
 ### P52 初始化上传在途取消会遗留服务端预留锁
 - **状态**：未解决 · P1 · 2026-12-05 23:56停止交接。
 - **复现**：beginUpload已在服务端成功、响应尚未到客户端时调用cancelNoteAttachmentUpload；返回true，cancel RPC为0，serverReservationStillHeld=true，之后上传抛UPLOAD_PAUSED，persistedProgressCount=0。
