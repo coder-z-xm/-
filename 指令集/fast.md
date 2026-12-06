@@ -91,6 +91,8 @@ git diff --quiet HEAD..origin/main   # 无输出 = 内容相同
 ```
 
 **注意**：
+- **上传目标固定为 `main` 主分支**：仓库默认分支是 `main`；`fuguo-work` 是同事的旧分支，代码、文档、计划书等一切上传都只推 `main`，不推其他分支，也不新建分支。只有用户明确指定其他分支时才例外。
+- **推送后核对远端**：`git push` 返回成功不等于 GitHub 已更新。推送后用 `git ls-remote --heads origin main`（网络受限时用 GitHub API）核对远端 `main` 的提交 hash 与本地 `HEAD` 一致，再汇报完成。
 - 只同步项目文件，不带 `unpackage/`、`.hbuilderx/`、`node_modules/` 等忽略项。
 - 不推送 `.env`、密钥等敏感文件。
 - 远端不是我提交、且未获得我的审阅确认时，绝不 commit / push。

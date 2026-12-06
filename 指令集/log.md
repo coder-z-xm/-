@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-06 17:24 ｜ 核对计划书已上传并补充「只推 main 主分支」规则
+
+- **计划书核对**：`项目资料/知序计划书.md`、`鼠标特效计划书.md`、`交互卡片扩展计划.md` 三个计划书均已在远端 `main`（分别随 fdeedfe / ae418be / a24f570 提交）；本地 `HEAD` 与 `origin/main` 同为 5300afc，工作树干净，无需重复上传。另经 GitHub API 确认三个文件在远端 `main` 可读取。
+- **指令集补充**：`指令集/fast.md` 的 GIT「注意」新增两条——上传目标固定 `main` 主分支，`fuguo-work` 是同事旧分支不作目标；push 后用 `git ls-remote`（必要时 GitHub API）核对远端 main 与本地 HEAD 一致。`指令集/README.md` 的关键词速览与约定同步注明。
+- **文件**：`指令集/fast.md`、`指令集/README.md`、`指令集/log.md`、`AI_details/AI_LOG.md`。
+
+---
+
 ## 2026-12-06 16:48 ｜ 孤儿云附件清理闭环与停止交接（Git由DeepSeek负责）
 
 - **授权变化**：用户16:18之后把Git交给其指定DeepSeek，root已停止全部Git命令；最后一个已发出操作回执为cafcf82，此后的Git状态不代其宣称。用户现要求先Git、全量写gpt协作、写完停止；本轮不再扩功能，只完成交接。
