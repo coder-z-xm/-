@@ -19,6 +19,7 @@ import { reactive } from 'vue'
 import {
 	cloudCreateNote,
 	cloudRemoveNote,
+	cloudPurgeDeletedNoteFiles,
 	cloudUpdateNote,
 	hasCloudSession
 } from './cloud.js'
@@ -583,6 +584,8 @@ async function runFlush() {
 					failed = true
 					break
 				}
+				if (result === 'deferred') { failed = true; continue }
+				if (result === 'superseded') continue
 				pushed += 1
 				continue
 			}
@@ -689,20 +692,44 @@ function rememberRemoteVersion(item, remote, local) {
 }
 
 async function flushDelete(item) {
+	let active = item
 	try {
-		await cloudRemoveNote(item.id)
-		removeIfSame(item)
-		clearTombstone(item.id)
+		if (item.cleanupPhase !== 'files') {
+			try { await cloudRemoveNote(item.id) } catch (error) {
+				if (error?.code !== 'NOT_FOUND') throw error
+			}
+			if (!user.cloud || user.id !== item.uid) return 'stop'
+			const index = queue.indexOf(item)
+			if (index < 0) return 'superseded'
+			active = { ...item, cleanupPhase: 'files' }
+			queue[index] = active
+			persistQueue()
+		}
+		let cleanup
+		try {
+			cleanup = await cloudPurgeDeletedNoteFiles(active.id)
+		} catch (error) {
+			if (!user.cloud || user.id !== active.uid || error?.code === 'SESSION_CHANGED') return 'stop'
+			if (!queue.includes(active)) return 'superseded'
+			if (['TOKEN_INVALID', 'TOKEN_EXPIRED', 'NO_SESSION', 'ACCOUNT_NOT_FOUND'].includes(error?.code)) throw error
+			syncState.lastError = ['CLOUD_NOT_DEPLOYED', 'STORAGE_NOT_CONFIGURED', 'CLOUD_UNAVAILABLE'].includes(error?.code)
+				? '笔记已从云端删除，附件清理服务尚未启用；清理任务已保留'
+				: '笔记已从云端删除，附件清理暂未完成；任务已保留，请稍后同步重试'
+			return 'deferred'
+		}
+		if (!user.cloud || user.id !== active.uid) return 'stop'
+		if (!queue.includes(active)) return 'superseded'
+		if (cleanup.aborted || cleanup.pending > 0 || cleanup.hasMore) {
+			syncState.lastError = cleanup.aborted
+				? '目标笔记已重新出现，附件清理已停止；请重新同步确认'
+				: '笔记已从云端删除，附件仍在分批清理；请稍后同步重试'
+			return 'deferred'
+		}
+		removeIfSame(active)
+		if (!queue.some(entry => entry.id === active.id && entry.type === 'delete')) clearTombstone(active.id)
 		return 'continue'
 	} catch (error) {
 		const code = error?.code || 'CLOUD_ERROR'
-
-		// 云端已经没有这条：删除目的已达成
-		if (code === 'NOT_FOUND') {
-			removeIfSame(item)
-			clearTombstone(item.id)
-			return 'continue'
-		}
 
 		if (code === 'FORBIDDEN' || code === 'ID_CONFLICT') {
 			removeIfSame(item)

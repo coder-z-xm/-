@@ -48,7 +48,7 @@ function createHarness({ storage = new Map(), failKeys = [], seedQueue = [], use
 	}
 
 	const user = initialUser || { cloud: true, loggedIn: true, id: 'user-a', name: '用户 A' }
-	const calls = { create: [], update: [], remove: [], applied: [] }
+	const calls = { create: [], update: [], remove: [], applied: [], cleanup: [] }
 	const notifications = []
 	const warnings = []
 	let handlers = {}
@@ -105,6 +105,7 @@ function createHarness({ storage = new Map(), failKeys = [], seedQueue = [], use
 			calls.remove.push(id)
 			return id
 		},
+		cloudPurgeDeletedNoteFiles: async id => { calls.cleanup.push(id); return { pending: 0, hasMore: false, aborted: false } },
 		registerSyncHandlers: value => {
 			handlers = { ...handlers, ...value }
 			return handlers
@@ -690,4 +691,91 @@ test('a deletion captured before an account switch stays queued for its original
 	await h.flushQueue()
 	assert.deepEqual(h.calls.remove, ['note_abcdef'])
 	assert.equal(h.getQueue().length, 0)
+})
+
+test('delete persists a cleanup phase across restart and never repeats the successful note deletion', async () => {
+	const h = createHarness({ overrides: { cloudPurgeDeletedNoteFiles: async () => { throw Object.assign(new Error('missing'), { code: 'CLOUD_NOT_DEPLOYED' }) } } })
+	await h.syncAdapter.remove('note_abcdef')
+	const first = await h.flushQueue()
+	assert.equal(first.ok, false)
+	assert.equal(h.calls.remove.length, 1)
+	assert.equal(h.getQueue()[0].cleanupPhase, 'files')
+	assert.equal(h.isNoteDeleted('note_abcdef'), true)
+	assert.equal(h.syncState.lastSyncedAt, 0)
+	const restarted = createHarness({ storage: h.storage })
+	assert.equal((await restarted.flushQueue()).ok, true)
+	assert.equal(restarted.calls.remove.length, 0)
+	assert.deepEqual(restarted.calls.cleanup, ['note_abcdef'])
+	assert.equal(restarted.getQueue().length, 0)
+	assert.equal(restarted.isNoteDeleted('note_abcdef'), false)
+})
+
+test('an already absent note still cleans its files; pagination and active leases retain durable retry work', async () => {
+	let step = 0
+	const h = createHarness({ overrides: {
+		cloudRemoveNote: async () => { throw Object.assign(new Error('gone'), { code: 'NOT_FOUND' }) },
+		cloudPurgeDeletedNoteFiles: async () => (++step === 1 ? { pending: 0, hasMore: true, aborted: false } : step === 2 ? { pending: 1, hasMore: false, aborted: false } : { pending: 0, hasMore: false, aborted: false })
+	} })
+	await h.syncAdapter.remove('note_abcdef')
+	assert.equal((await h.flushQueue()).ok, false)
+	assert.equal(h.getQueue()[0].cleanupPhase, 'files')
+	assert.equal((await h.flushQueue()).ok, false)
+	assert.equal(h.syncState.lastSyncedAt, 0)
+	assert.equal((await h.flushQueue()).ok, true)
+	assert.equal(h.getQueue().length, 0)
+})
+
+test('deferred attachment cleanup does not block saves of other notes or report the batch complete', async () => {
+	const h = createHarness({ overrides: { cloudPurgeDeletedNoteFiles: async () => { throw new Error('offline cleanup') } } })
+	flushDefaults(h)
+	await h.syncAdapter.remove('note_deleted')
+	await h.syncAdapter.push(cloudNote({ id: 'note_live_123' }))
+	const result = await h.flushQueue()
+	assert.equal(result.ok, false)
+	assert.equal(h.calls.create.length, 1)
+	assert.equal(h.getQueue().length, 1)
+	assert.equal(h.getQueue()[0].cleanupPhase, 'files')
+	assert.equal(h.syncState.lastSyncedAt, 0)
+})
+
+test('switching account after the note deletion never sends its cleanup as the new account', async () => {
+	let h
+	h = createHarness({ overrides: { cloudRemoveNote: async () => { h.user.id = 'user-b' } } })
+	await h.syncAdapter.remove('note_abcdef')
+	assert.equal((await h.flushQueue()).ok, false)
+	assert.equal(h.calls.cleanup.length, 0)
+	assert.equal(h.getQueue()[0].uid, 'user-a')
+})
+
+test('a resaved note supersedes in-flight cleanup without losing the new save', async () => {
+	let release, reached
+	const gate = new Promise(resolve => { release = resolve })
+	const started = new Promise(resolve => { reached = resolve })
+	const h = createHarness({ overrides: { cloudPurgeDeletedNoteFiles: async () => { reached(); return gate } } })
+	flushDefaults(h)
+	await h.syncAdapter.remove('note_abcdef')
+	const flushing = h.flushQueue()
+	await started
+	await h.syncAdapter.push(cloudNote())
+	release({ pending: 0, hasMore: false, aborted: false })
+	await flushing
+	assert.equal(h.getQueue().length, 1)
+	assert.equal(h.getQueue()[0].type, 'save')
+	assert.equal(h.isNoteDeleted('note_abcdef'), false)
+})
+
+test('recreated notes and expired cleanup credentials keep retry intent without fabricating success', async () => {
+	let expired = false
+	const h = createHarness({ overrides: { cloudPurgeDeletedNoteFiles: async () => {
+		if (expired) throw Object.assign(new Error('expired'), { code: 'TOKEN_EXPIRED' })
+		return { pending: 0, hasMore: false, aborted: true }
+	} } })
+	await h.syncAdapter.remove('note_abcdef')
+	assert.equal((await h.flushQueue()).ok, false)
+	assert.match(h.syncState.lastError, /重新出现/)
+	expired = true
+	assert.equal((await h.flushQueue()).ok, false)
+	assert.match(h.syncState.lastError, /登录已失效/)
+	assert.equal(h.getQueue()[0].cleanupPhase, 'files')
+	assert.equal(h.syncState.lastSyncedAt, 0)
 })

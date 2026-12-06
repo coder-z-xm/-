@@ -5,6 +5,19 @@
 
 ---
 
+## 2026-12-06 16:48 ｜ 孤儿云附件清理闭环与停止交接（Git由DeepSeek负责）
+
+- **授权变化**：用户16:18之后把Git交给其指定DeepSeek，root已停止全部Git命令；最后一个已发出操作回执为cafcf82，此后的Git状态不代其宣称。用户现要求先Git、全量写gpt协作、写完停止；本轮不再扩功能，只完成交接。
+- **孤儿附件后端（DeepSeek+knowledge_data）**：新增purgeDeletedNoteFiles，只清本人、已不存在目标关联的ready对象/元数据、会话、parts、锁和cleanup记录；存储删除确认后标removed；活跃完成租约保护；分片DB删除失败保留session/lock线索；单次候选尝试计预算、失败/剩余工作返回pending/hasMore；目标重现停止。
+- **隐私复核**：原“所有live目标拒绝”会区分他人私有笔记存在与空目标；改为无本人关联数据的他人live安全no-op，零统计与空目标一致，不执行删除；本人live仍拒绝，本人旧关联且目标重现则aborted。原始方案报告保留，复核报告取代该旧结论。
+- **客户端闭环（root）**：cloudPurgeDeletedNoteFiles捕获uid/token，校验目标/limit与统计白名单，不返回永久存储ID；outbox把成功删笔记后的任务持久化为cleanupPhase=files；重启只续清理，NOT_FOUND也继续清附件；未部署/未就绪/网络/分页/租约保留任务、不伪报整轮完成；清理延期不阻塞别篇保存，旧在途结果不能移除后续新保存。
+- **验证**：专项orphan17/17，旧附件61项保持；全量554/554，32个行为文件，28Vue/24JSON(C)/95JS检查通过；H5生产75文件/1760308bytes，文本gzip387099bytes，6配色hash相同。
+- **界面边界**：独立4189预览启动后，浏览器宿主不可用；原生Chrome连续检测用户输入，URL输入前即拒绝，已停止UI输入。未宣称搜索界面走查成功，原GitHub页面未操作。仅自启4189服务按PID/起始时间核实后停止，不动5173。
+- **仍未完成**：真实新云对象/ACL/SDK/索引/跨设备/扫码/触屏验收；跨集合非事务与同ID重建的窄窗口；跨标签页队列CAS；评论/授权/社交不做完整级联；永久失败仍可pending。其他清单功能不因本轮停止而被视为完成。
+- **文件**：zhixu-files/index.obj.js、cloud.js、sync.js、orphan/cleanup-client/queue/adversarial tests、CLAUDE.md、uniCloud-alipay/README.md及本次UP/PUSH/AI_LOG；模型报告与原始轨迹在.codex_tmp/models。
+
+---
+
 ## 2026-12-06 16:16 ｜ 恢复推进检查点4：P52取消恢复与同步队列可靠性
 
 - **P52（DeepSeek两轮+root+knowledge_data）**：取消等待begin结果和服务端确认，begin出网前持久化无字节/无token元数据，丢响应/刷新后幂等恢复ID，失败保留可重试记录；并发取消共享任务、同ID互斥，普通Abort仍暂停。root补旧失败重试立即取消、sourceChanged先捕获ID、改变内容hash前恢复并释放旧锁；cancelled重复取消不再新建会话。UI刷新实际列表，complete赢得竞态时显示成品，不误删。

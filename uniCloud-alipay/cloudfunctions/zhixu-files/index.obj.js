@@ -44,6 +44,9 @@ const MAX_FILES_PER_NOTE = 20
 const MAX_NAME_LENGTH = 200
 const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000
 const COMPLETION_LEASE_MS = 2 * 60 * 1000
+const PURGE_DEFAULT_LIMIT = 20
+const PURGE_MAX_LIMIT = 100
+const PURGE_FETCH_LIMIT = 200
 
 const NOTE_ID = /^[A-Za-z0-9_-]{6,64}$/
 const ATTACHMENT_ID = /^[A-Za-z0-9_-]{1,128}$/
@@ -445,6 +448,23 @@ function deleteSucceeded(result, fileID) {
 	if (Number(entry.status) === 0) return true
 	// 对象本来就不存在时，删除操作等价于成功。
 	return /not\s*(found|exist)|不存在/i.test(String(entry.errMsg || entry.message || ''))
+}
+
+/** uniCloud 的 where().remove() 在不同版本返回 deleted / removed / stats.removed。 */
+function removedCount(result) {
+	if (!result) return 0
+	const value = result.deleted !== undefined
+		? result.deleted
+		: result.removed !== undefined
+			? result.removed
+			: (result.stats && result.stats.removed)
+	return Number(value) || 0
+}
+
+function completionLeaseActive(session, now) {
+	if (!session || session.status !== 'completing') return false
+	const deadline = toMillis(session.completion_expires_at) || toMillis(session.updated_at) + COMPLETION_LEASE_MS
+	return deadline > now
 }
 
 module.exports = {
@@ -967,5 +987,297 @@ module.exports = {
 		}
 		await releaseLock(session.note_id, uploadId)
 		return authCore.ok({ uploadId })
+	},
+
+	/**
+	 * 清理「笔记已经不存在」后遗留的本账号云附件与上传预留。
+	 *
+	 * 设计边界：
+	 * - 只处理 token 对应用户自己的、note_id 等于目标笔记的数据；本人的存活笔记拒绝清理。
+	 *   他人存活笔记且无本人关联数据时，与空的不存在目标返回相同零统计，避免存在性探测。
+	 * - 笔记不存在且本账号没有数据时幂等成功；响应只返回计数，不返回 fileID / 存储路径。
+	 * - ready 文件必须 storage delete 得到「匹配该 fileID 的成功结果」后才写 removed，
+	 *   删除失败则保留 ready，等待下一次调用重试。
+	 * - 活跃的 completing 租约一律不动，作为 pending 返回；过期 completing 走既有的
+	 *   过期/cleanup 规则，把 staged 对象交给 cleanup 记录重试。
+	 * - 每次调用都从 offset 0 重新取候选行；单次最多尝试 limit 项，失败和活跃租约也计预算。
+	 * - 每次破坏性操作前后都重读笔记：一旦笔记重新出现立即停止，并如实返回 aborted。
+	 *   跨 notes / zhixu-files / zhixu-upload-parts 无法原子，重读只能缩小而不能消除窗口。
+	 */
+	async purgeDeletedNoteFiles({ token, noteId, limit = PURGE_DEFAULT_LIMIT } = {}) {
+		if (!storageConfigured()) return notConfigured()
+		const auth = await requireUser(token)
+		if (auth.error) return auth.error
+
+		const targetNoteId = String(noteId || '')
+		if (!NOTE_ID.test(targetNoteId)) return invalid('笔记 ID 不合法')
+		if (!Number.isInteger(limit) || limit < 1 || limit > PURGE_MAX_LIMIT) return invalid('分页参数不合法')
+
+		const ownerId = auth.uid
+		const stats = {
+			filesRemoved: 0,
+			sessionsRemoved: 0,
+			partsRemoved: 0,
+			locksRemoved: 0,
+			cleanupRecordsRemoved: 0,
+			pending: 0
+		}
+		let budget = limit
+		let hasMore = false
+		let aborted = false
+		const pendingUploads = new Set()
+		const liveNote = await findNote(targetNoteId)
+		if (liveNote) {
+			if (liveNote.owner_id === ownerId) return unavailable()
+			const [ownedFiles, ownedUploads] = await Promise.all([
+				files.where({ owner_id: ownerId, note_id: targetNoteId }).limit(1).get(),
+				uploads.where({ owner_id: ownerId, note_id: targetNoteId }).limit(1).get()
+			])
+			// Echoing the caller-provided noteId reveals nothing about its existence.
+			// Only the caller's own old associations may distinguish a reappeared target.
+			return authCore.ok({ noteId: targetNoteId,
+				aborted: Boolean((ownedFiles.data || []).length || (ownedUploads.data || []).length),
+				...stats, hasMore: false })
+		}
+
+		/** 破坏性操作前后都调用：笔记一旦重新出现就停止，不继续宣称清理成功。 */
+		const stillDeleted = async () => {
+			if (await findNote(targetNoteId)) {
+				aborted = true
+				return false
+			}
+			return true
+		}
+
+		const removePartsFor = async uploadIdValue => {
+			if (!uploadIdValue) return 0
+			try {
+				return removedCount(await uploads.where({ upload_id: uploadIdValue, kind: 'part', owner_id: ownerId }).remove())
+			} catch (error) {
+				return -1
+			}
+		}
+
+		/**
+		 * completeUpload 会先写文件记录、再把会话置为 completed。这个窗口里文件已经是
+		 * ready，但 completing 租约仍然活跃；此时绝不能把完成方马上要返回的对象删掉。
+		 */
+		const hasActiveCompletionForFile = async fileIdValue => {
+			const result = await uploads
+				.where({ owner_id: ownerId, note_id: targetNoteId, kind: 'session' })
+				.limit(PURGE_FETCH_LIMIT)
+				.get()
+			const now = Date.now()
+			return (result.data || []).some(session =>
+				completionLeaseActive(session, now) &&
+				(session.file_id === fileIdValue || deriveFileId(session.upload_id) === fileIdValue))
+		}
+
+		/** 只清本账号、本笔记的 ready 文件；storage 确认成功后才写 removed 墓碑。 */
+		const purgeReadyFile = async fileIdValue => {
+			const file = await getDocument(files, String(fileIdValue || ''))
+			if (!file) return 'done'
+			if (file.owner_id !== ownerId || file.note_id !== targetNoteId) return 'skip'
+			if (file.status === 'removed') return 'done'
+			if (file.status !== 'ready') return 'skip'
+			if (!file.file_id) return 'pending'
+			if (await hasActiveCompletionForFile(file._id)) return 'pending'
+			if (!await stillDeleted()) return 'aborted'
+			if (!await safeDeleteCloud(file.file_id)) return 'pending'
+			const updated = await files.where({ _id: file._id, owner_id: ownerId, status: 'ready' }).update({
+				status: 'removed',
+				removed_at: new Date(),
+				updated_at: new Date()
+			})
+			if (!(Number(updated && updated.updated) > 0)) return 'pending'
+			stats.filesRemoved += 1
+			if (!await stillDeleted()) return 'aborted'
+			return 'done'
+		}
+
+		/**
+		 * 会话的 staged 对象：如果它正是该会话派生出的正式文件对象，就交给文件自身处理，
+		 * 不在这里重复删除；否则删除失败时通过 cleanup 记录保留重试。
+		 */
+		const purgeSessionStaged = async session => {
+			const staged = String(session.staged_file_id || '')
+			if (!staged) return 'done'
+			const canonicalId = session.upload_id ? deriveFileId(session.upload_id) : ''
+			const canonical = canonicalId ? await getDocument(files, canonicalId) : null
+			// 只要该对象仍是这条会话派生出的正式文件对象，就不能在这里删除——哪怕元数据
+			// 归属异常，也不冒删到别账号对象的风险。
+			if (canonical && canonical.file_id === staged) return 'done'
+			if (!await stillDeleted()) return 'aborted'
+			const deleted = await deleteOrDefer(staged, {
+				owner_id: ownerId,
+				note_id: targetNoteId,
+				upload_id: session.upload_id
+			})
+			return deleted ? 'done' : 'pending'
+		}
+
+		const purgeSession = async session => {
+			const status = String(session.status || '')
+			if (status === 'completing') {
+				// 活跃租约由完成方持有，可能正在写存储；绝不触碰，交给调用方稍后重试。
+				if (completionLeaseActive(session, Date.now())) return 'pending'
+				const staged = await purgeSessionStaged(session)
+				if (staged === 'aborted') return 'aborted'
+				if (staged === 'pending') return 'pending'
+				if (!await stillDeleted()) return 'aborted'
+				const parts = await removePartsFor(session.upload_id)
+				if (parts < 0) return 'pending'
+				stats.partsRemoved += parts
+				const removed = await uploads.where({ _id: session._id, kind: 'session', owner_id: ownerId }).remove()
+				if (removedCount(removed) > 0) {
+					stats.sessionsRemoved += 1
+					return 'done'
+				}
+				return 'pending'
+			}
+			if (status === 'open' || status === 'canceled' || status === 'removed' || status === 'completed') {
+				if (status === 'completed' && session.file_id) {
+					const fileResult = await purgeReadyFile(session.file_id)
+					if (fileResult === 'aborted') return 'aborted'
+					if (fileResult === 'pending') return 'pending'
+				}
+				const staged = await purgeSessionStaged(session)
+				if (staged === 'aborted') return 'aborted'
+				if (staged === 'pending') return 'pending'
+				if (!await stillDeleted()) return 'aborted'
+				const parts = await removePartsFor(session.upload_id)
+				if (parts < 0) return 'pending'
+				stats.partsRemoved += parts
+				const removed = await uploads.where({ _id: session._id, kind: 'session', owner_id: ownerId }).remove()
+				if (removedCount(removed) > 0) {
+					stats.sessionsRemoved += 1
+					return 'done'
+				}
+				return 'pending'
+			}
+			return 'skip'
+		}
+
+		// 1) cleanup 记录优先重试，避免遗忘已经写入存储、但没有元数据的对象。
+		const cleanupRows = (await uploads
+			.where({ owner_id: ownerId, note_id: targetNoteId, kind: 'cleanup' })
+			.limit(Math.min(PURGE_FETCH_LIMIT, budget))
+			.get()).data || []
+		for (const row of cleanupRows) {
+			if (budget <= 0) { hasMore = true; break }
+			if (aborted) break
+			budget -= 1
+			if (!await stillDeleted()) break
+			const current = await getDocument(uploads, row._id)
+			if (!current || current.kind !== 'cleanup' || current.owner_id !== ownerId || current.note_id !== targetNoteId) continue
+			const staged = String(current.staged_file_id || '')
+			if (staged) {
+				const canonical = current.upload_id ? await getDocument(files, deriveFileId(current.upload_id)) : null
+				const canonicalProtected = canonical && canonical.status === 'ready' && canonical.file_id === staged
+				if (!canonicalProtected) {
+					if (!await stillDeleted()) break
+					if (!await safeDeleteCloud(staged)) {
+						stats.pending += 1
+						continue
+					}
+					if (!await stillDeleted()) break
+				}
+			}
+			const removed = await uploads.where({ _id: current._id, kind: 'cleanup', owner_id: ownerId }).remove()
+			if (removedCount(removed) > 0) {
+				stats.cleanupRecordsRemoved += 1
+			} else {
+				stats.pending += 1
+			}
+		}
+
+		// 2) 独立 ready 文件。
+		if (!aborted && budget > 0) {
+			const readyFiles = (await files
+				.where({ owner_id: ownerId, note_id: targetNoteId, status: 'ready' })
+				.limit(Math.min(PURGE_FETCH_LIMIT, budget))
+				.get()).data || []
+			for (const row of readyFiles) {
+				if (budget <= 0) { hasMore = true; break }
+				if (aborted) break
+				budget -= 1
+				const result = await purgeReadyFile(row._id)
+				if (result === 'aborted') break
+				if (result === 'pending') { stats.pending += 1; continue }
+			}
+		}
+
+		// 3) 会话及其分片（completed 会话会先确保其 ready 文件被删除）。
+		if (!aborted && budget > 0) {
+			const sessions = (await uploads
+				.where({ owner_id: ownerId, note_id: targetNoteId, kind: 'session' })
+				.limit(Math.min(PURGE_FETCH_LIMIT, budget))
+				.get()).data || []
+			for (const row of sessions) {
+				if (budget <= 0) { hasMore = true; break }
+				if (aborted) break
+				budget -= 1
+				const current = await getDocument(uploads, row._id)
+				if (!current || current.kind !== 'session' || current.owner_id !== ownerId || current.note_id !== targetNoteId) continue
+				const result = await purgeSession(current)
+				if (result === 'aborted') break
+				if (result === 'pending') { stats.pending += 1; pendingUploads.add(current.upload_id); continue }
+			}
+		}
+
+		// 4) 对应的上传锁；只要有活跃 completing 会话仍绑定这把锁就保留。
+		if (!aborted && budget > 0) {
+			const lock = await getDocument(uploads, lockId(targetNoteId))
+			if (lock && lock.kind === 'lock' && lock.owner_id === ownerId) {
+				budget -= 1
+				const sessions = (await uploads
+					.where({ owner_id: ownerId, note_id: targetNoteId, kind: 'session' })
+					.limit(PURGE_FETCH_LIMIT)
+					.get()).data || []
+				const activeLease = sessions.some(session => session.upload_id === lock.upload_id && completionLeaseActive(session, Date.now()))
+				if (activeLease || pendingUploads.has(lock.upload_id)) {
+					stats.pending += 1
+				} else if (await stillDeleted()) {
+					const parts = await removePartsFor(lock.upload_id)
+					if (parts < 0) {
+						stats.pending += 1
+					} else {
+						stats.partsRemoved += parts
+						const removed = await uploads.where({ _id: lockId(targetNoteId), kind: 'lock', owner_id: ownerId }).remove()
+						if (removedCount(removed) > 0) {
+							stats.locksRemoved += 1
+						} else {
+							stats.pending += 1
+						}
+					}
+				}
+			}
+		}
+
+		// 失败/租约等待也有剩余工作，不能只在预算用满时统计，否则会假收敛。
+		if (!aborted) {
+			const [pendingFiles, pendingSessions, pendingCleanup] = await Promise.all([
+				files.where({ owner_id: ownerId, note_id: targetNoteId, status: 'ready' }).count(),
+				uploads.where({ owner_id: ownerId, note_id: targetNoteId, kind: 'session' }).count(),
+				uploads.where({ owner_id: ownerId, note_id: targetNoteId, kind: 'cleanup' }).count()
+			])
+			const lock = await getDocument(uploads, lockId(targetNoteId))
+			hasMore = Number(pendingFiles && pendingFiles.total) > 0 ||
+				Number(pendingSessions && pendingSessions.total) > 0 ||
+				Number(pendingCleanup && pendingCleanup.total) > 0 ||
+				Boolean(lock && lock.kind === 'lock' && lock.owner_id === ownerId)
+		}
+
+		return authCore.ok({
+			noteId: targetNoteId,
+			aborted,
+			filesRemoved: stats.filesRemoved,
+			sessionsRemoved: stats.sessionsRemoved,
+			partsRemoved: stats.partsRemoved,
+			locksRemoved: stats.locksRemoved,
+			cleanupRecordsRemoved: stats.cleanupRecordsRemoved,
+			pending: stats.pending,
+			hasMore: aborted ? false : hasMore
+		})
 	}
 }

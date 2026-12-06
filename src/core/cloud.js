@@ -107,6 +107,7 @@ export function hasCloudSession() {
 
 let authInstance = null
 let notesInstance = null
+let filesInstance = null
 
 function getCloudModule() {
 	if (!isCloudAvailable()) {
@@ -262,4 +263,24 @@ export async function cloudRemoveNote(id) {
 	const session = requireSession()
 	const result = await invoke(getNotes(), 'remove', { token: session.token, id })
 	return result.id
+}
+
+/** Cleanup is a separate, retryable phase after the note itself has been deleted. */
+export async function cloudPurgeDeletedNoteFiles(noteId, { limit = 20 } = {}) {
+	if (!/^[A-Za-z0-9_-]{6,64}$/.test(String(noteId || '')) || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+		throw new CloudError('INVALID_PARAM', '附件清理参数无效')
+	}
+	const session = requireSession()
+	const uid = session.user.uid, token = session.token
+	if (!filesInstance) filesInstance = getCloudModule().importObject('zhixu-files', { customUI: true })
+	if (typeof filesInstance?.purgeDeletedNoteFiles !== 'function') throw new CloudError('CLOUD_NOT_DEPLOYED', '附件清理服务尚未部署，清理任务已保留')
+	const result = await invoke(filesInstance, 'purgeDeletedNoteFiles', { token, noteId, limit })
+	const current = readCloudSession()
+	if (current?.user?.uid !== uid || current.token !== token) throw new CloudError('SESSION_CHANGED', '账号已变化，旧附件清理结果不再应用')
+	const names = ['filesRemoved', 'sessionsRemoved', 'partsRemoved', 'locksRemoved', 'cleanupRecordsRemoved', 'pending']
+	if (result.noteId !== noteId || typeof result.aborted !== 'boolean' || typeof result.hasMore !== 'boolean' ||
+		names.some(name => !Number.isSafeInteger(result[name]) || result[name] < 0)) {
+		throw new CloudError('INVALID_RESPONSE', '附件清理结果不完整，任务保留以便重试')
+	}
+	return { noteId, aborted: result.aborted, hasMore: result.hasMore, ...Object.fromEntries(names.map(name => [name, result[name]])) }
 }

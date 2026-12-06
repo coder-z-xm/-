@@ -193,6 +193,7 @@ function syncHarness({ seedQueue = [], seedTombstones = [], user: initialUser, o
 			}
 		},
 		cloudRemoveNote: async id => { calls.remove.push(id); return id },
+		cloudPurgeDeletedNoteFiles: async () => ({ pending: 0, hasMore: false, aborted: false }),
 		registerSyncHandlers: value => {
 			handlers = { ...handlers, ...value }
 			return handlers
