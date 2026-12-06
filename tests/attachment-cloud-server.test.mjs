@@ -710,3 +710,124 @@ test('actual client cannot bypass the private-storage deployment readiness gate'
 	assert.ok(local.dataUrl)
 	assert.equal(h.storage.calls.upload.length, 0)
 })
+
+test('P52 actual client cancellation waits for delayed server begin and releases the real note reservation', async () => {
+	const h = harness(), file = describeFile(pdfBytes(80), 'pending-begin.pdf', 'application/pdf')
+	const records = new Map(), calls = []
+	let reachedBegin, releaseBegin
+	const reached = new Promise(resolve => { reachedBegin = resolve })
+	const gate = new Promise(resolve => { releaseBegin = resolve })
+	const bridge = { ...h.api,
+		async beginUpload(payload) {
+			calls.push({ method: 'beginUpload', ...payload })
+			const result = await h.api.beginUpload(payload)
+			reachedBegin(result)
+			await gate
+			return result
+		},
+		async cancelUpload(payload) { calls.push({ method: 'cancelUpload', ...payload }); return h.api.cancelUpload(payload) }
+	}
+	const dependencies = {
+		readSession: () => ({ token: h.tokenA, user: { uid: UID_A } }), getObject: () => bridge,
+		getMeta: async key => records.has(key) ? structuredClone(records.get(key)) : null,
+		setMeta: async (key, value) => records.set(key, structuredClone(value))
+	}
+	const client = createAttachmentCloudClient(dependencies)
+	const local = { id: 'p52_pending_begin', name: file.name, type: file.mime, size: file.size, dataUrl: `data:${file.mime};base64,${file.bytes.toString('base64')}` }
+	const upload = client.uploadNoteAttachment(NOTE_PRIVATE, local).then(() => null, error => error)
+	const begin = await reached
+	assert.equal(begin.ok, true)
+	const rows = h.db.tables.get('zhixu-upload-parts')
+	assert.equal(rows.get('lock_' + NOTE_PRIVATE).upload_id, begin.uploadId)
+	assert.equal([...records.values()][0].beginAttempted, true, 'recovery metadata must be durable before begin reaches the server')
+	let cancelSettled = false
+	const cancel = client.cancelNoteAttachmentUpload(NOTE_PRIVATE, local.id).then(result => { cancelSettled = true; return result })
+	await new Promise(resolve => setImmediate(resolve))
+	assert.equal(cancelSettled, false)
+	assert.equal(rows.has('lock_' + NOTE_PRIVATE), true)
+	releaseBegin()
+	assert.equal(await cancel, true)
+	assert.equal((await upload).code, 'UPLOAD_PAUSED')
+	assert.equal(rows.has('lock_' + NOTE_PRIVATE), false)
+	assert.equal(rows.get('sess_' + begin.uploadId).status, 'canceled')
+	assert.equal(partRows(h, begin.uploadId).length, 0)
+	assert.equal(h.storage.objects.size, 0)
+	assert.equal(calls.filter(call => call.method === 'cancelUpload').length, 1)
+	const next = await h.api.beginUpload(beginPayload({ token: h.tokenA, noteId: NOTE_PRIVATE, attachmentId: 'p52_next_attachment', file }))
+	assert.equal(next.ok, true, 'a different attachment on this note must no longer be blocked')
+	assert.equal(await client.cancelNoteAttachmentUpload(NOTE_PRIVATE, local.id), true, 'terminal cancel is idempotent even while another attachment holds the note lock')
+	assert.equal(rows.get('lock_' + NOTE_PRIVATE).upload_id, next.uploadId)
+	assert.equal(calls.filter(call => call.method === 'beginUpload').length, 1)
+})
+
+test('P52 a restarted actual client recovers a lost begin response and releases the original server lock', async () => {
+	const h = harness(), file = describeFile(pngBytes(60), 'lost-begin.png', 'image/png')
+	const records = new Map(), receivedIds = []
+	let loseResponse = true, cancelCalls = 0
+	const bridge = { ...h.api,
+		async beginUpload(payload) {
+			const result = await h.api.beginUpload(payload)
+			receivedIds.push(result.uploadId)
+			if (loseResponse) { loseResponse = false; throw Error('begin response lost after the real server committed its reservation') }
+			return result
+		},
+		async cancelUpload(payload) { cancelCalls += 1; return h.api.cancelUpload(payload) }
+	}
+	const dependencies = {
+		readSession: () => ({ token: h.tokenA, user: { uid: UID_A } }), getObject: () => bridge,
+		getMeta: async key => records.has(key) ? structuredClone(records.get(key)) : null,
+		setMeta: async (key, value) => records.set(key, structuredClone(value))
+	}
+	const local = { id: 'p52_lost_begin', name: file.name, type: file.mime, size: file.size, dataUrl: `data:${file.mime};base64,${file.bytes.toString('base64')}` }
+	await assert.rejects(createAttachmentCloudClient(dependencies).uploadNoteAttachment(NOTE_PUBLIC, local), error => error.code === 'NETWORK_ERROR')
+	const rows = h.db.tables.get('zhixu-upload-parts'), firstId = receivedIds[0]
+	assert.equal(rows.get('lock_' + NOTE_PUBLIC).upload_id, firstId)
+	assert.equal([...records.values()][0].uploadId, '')
+	assert.equal(JSON.stringify([...records.values()]).includes(h.tokenA), false)
+	const restarted = createAttachmentCloudClient(dependencies)
+	assert.equal(await restarted.cancelNoteAttachmentUpload(NOTE_PUBLIC, local.id), true)
+	assert.deepEqual(receivedIds, [firstId, firstId], 'idempotent recovery must recover the original reservation, not create another upload')
+	assert.equal(cancelCalls, 1)
+	assert.equal(rows.has('lock_' + NOTE_PUBLIC), false)
+	assert.equal(rows.get('sess_' + firstId).status, 'canceled')
+	assert.equal([...records.values()][0].status, 'cancelled')
+	const next = await h.api.beginUpload(beginPayload({ token: h.tokenA, noteId: NOTE_PUBLIC, attachmentId: 'p52_after_recovery', file }))
+	assert.equal(next.ok, true)
+	assert.equal(fileRows(h).length, 0)
+	assert.equal(h.storage.objects.size, 0)
+})
+
+test('P52 cancelling after actual server completion cannot delete the finished private object or metadata', async () => {
+	const h = harness(), file = describeFile(pdfBytes(90), 'finished.pdf', 'application/pdf')
+	const records = new Map()
+	let reachedCompletion, releaseCompletion
+	const completed = new Promise(resolve => { reachedCompletion = resolve })
+	const gate = new Promise(resolve => { releaseCompletion = resolve })
+	const bridge = { ...h.api, async completeUpload(payload) {
+		const result = await h.api.completeUpload(payload)
+		reachedCompletion(result)
+		await gate
+		return result
+	} }
+	const client = createAttachmentCloudClient({
+		readSession: () => ({ token: h.tokenA, user: { uid: UID_A } }), getObject: () => bridge,
+		getMeta: async key => records.has(key) ? structuredClone(records.get(key)) : null,
+		setMeta: async (key, value) => records.set(key, structuredClone(value))
+	})
+	const local = { id: 'p52_finished', name: file.name, type: file.mime, size: file.size, dataUrl: `data:${file.mime};base64,${file.bytes.toString('base64')}` }
+	const upload = client.uploadNoteAttachment(NOTE_PRIVATE, local).then(() => null, error => error)
+	const done = await completed
+	assert.equal(done.ok, true)
+	assert.equal(h.storage.objects.size, 1)
+	assert.equal(await client.cancelNoteAttachmentUpload(NOTE_PRIVATE, local.id), true)
+	assert.equal(fileRows(h).find(row => row._id === done.file.id).status, 'ready')
+	assert.equal(h.storage.objects.size, 1)
+	assert.equal(h.storage.calls.delete.length, 0, 'cancelUpload must never call deleteFile on a committed object')
+	releaseCompletion()
+	assert.equal((await upload).code, 'UPLOAD_PAUSED')
+	assert.equal((await client.listCloudAttachments(NOTE_PRIVATE))[0].id, done.file.id)
+	assert.match((await client.getCloudAttachmentAccess(done.file.id)).url, /^https:\/\//)
+	assert.equal(await client.cancelNoteAttachmentUpload(NOTE_PRIVATE, local.id), true)
+	assert.equal(h.storage.objects.size, 1)
+	assert.ok([...h.storage.objects.values()][0].equals(file.bytes))
+})

@@ -745,7 +745,7 @@ function migrationStatusForCopy(copy) {
 	if (!copy) return 'none'
 	if (copy.synced && Number(copy.cloudVersion) > 0) return 'cloud'
 	const pending = pendingQueueEntry(copy.id)
-	return pending && pending.queued ? 'queued' : 'local'
+	return pending && pending.queued && pending.persisted !== false ? 'queued' : 'local'
 }
 
 /**
@@ -1224,12 +1224,12 @@ export async function deleteNote(id) {
 	clearDraft(id)
 
 	const hasCloudCopy = existing.ownerId !== 'local' || Number(existing.cloudVersion) > 0
-	await syncAdapter.remove(id, { cloud: hasCloudCopy })
+	const cloudDelete = await syncAdapter.remove(id, { cloud: hasCloudCopy, uid: actor.id || '' })
 
 	// 点赞 / 收藏等本机状态一并清掉
-	forgetNote(id)
+	if (identityKey() === identity) forgetNote(id)
 
-	return { ok: true }
+	return { ok: true, cloudDeletePending: hasCloudCopy, cloudDeletePersisted: !hasCloudCopy || cloudDelete?.persisted !== false }
 }
 
 registerSyncHandlers({

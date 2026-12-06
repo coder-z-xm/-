@@ -221,6 +221,20 @@ test('a failed recycle-bin write aborts deletion and leaves the original content
 	} finally { restore() }
 })
 
+test('an identity switch during local deletion cannot attribute its cloud intent to the new account', async () => {
+	let h, removal
+	h = harness([note()], { deleteNoteFromIdb: async id => { h.user.id = 'author-b'; return h.database.delete(id) } })
+	await h.ensureNotesLoaded()
+	h.syncAdapter.remove = async (id, options) => { removal = { id, ...options }; return { ok: true, persisted: false } }
+	const result = await h.deleteNote('note_abcdef')
+	assert.equal(result.ok, true)
+	assert.equal(result.cloudDeletePersisted, false)
+	assert.equal(removal.uid, 'author-a')
+	assert.equal(removal.cloud, true)
+	assert.equal(h.user.id, 'author-b')
+	assert.equal(h.database.has('note_abcdef'), false)
+})
+
 /* 本机笔记 → 云端账号的明确迁移 */
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
@@ -607,6 +621,22 @@ test('migration status follows the real outbox when a pending item leaves the qu
 	assert.equal(retry.copy.id, result.copy.id)
 	assert.equal(retry.status, 'queued')
 	assert.equal([...h.database.keys()].filter(id => id !== 'n3').length, 1)
+})
+
+test('an in-memory-only migration queue is never described as reliably queued', async () => {
+	const h = harness([localMigrationNote()])
+	await h.ensureNotesLoaded()
+	let persisted = false
+	h.syncAdapter.pendingFor = () => ({ queued: true, persisted })
+	h.syncAdapter.push = async () => ({ ok: false, queued: true, persisted: false, reason: 'persist-failed' })
+	const result = await h.migrateLocalNoteToCloud('n3')
+	assert.equal(result.ok, false)
+	assert.equal(result.status, 'local')
+	assert.equal(h.migrationStatusFor('n3').status, 'local')
+	assert.ok(h.getNoteById('n3'))
+	assert.ok(h.getNoteById(result.copy.id))
+	persisted = true
+	assert.equal(h.migrationStatusFor('n3').status, 'queued')
 })
 
 test('history copied to the copy keeps checkpoints added during migration', async () => {

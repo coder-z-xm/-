@@ -537,3 +537,16 @@ test('autosaving a note with identical permission fields does not reset an activ
 	gate.resolve(remoteFile('after_save', { attachmentId: file.id }))
 	assert.equal(await running, true)
 })
+
+test('cancellation refreshes a file that completed on the server instead of pretending it was deleted', async () => {
+	const h = harness()
+	await tick()
+	const file = h.state.props.localFiles[0]
+	h.state.listResult = [remoteFile('already_complete', { attachmentId: file.id })]
+	assert.equal(await h.api.cancelUpload(file), true)
+	assert.equal(h.api.uploadedCloudId(file), 'already_complete')
+	assert.equal(h.api.uploadStateOf(file).status, 'complete')
+	assert.equal(h.emitted.filter(event => event.name === 'uploaded').length, 1)
+	assert.equal(h.calls.filter(call => call.method === 'remove').length, 0)
+	assert.ok(file.dataUrl)
+})

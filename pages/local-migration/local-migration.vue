@@ -310,6 +310,8 @@ function failureText(result) {
 	if (pushReason === 'invalid-note-id') return '这份笔记暂时无法同步，请稍后重试'
 	if (pushReason === 'cloud-sync-not-ready') return '云端未连接，副本已留在本机，可稍后重试'
 	if (pushReason === 'push-failed') return '同步未成功，副本已留在本机，可再点一次继续同步'
+	if (pushReason === 'persist-failed') return '副本已留在本机，待同步记录暂未保存，请保留页面并稍后重试'
+	if (pushReason === 'queue-full') return '待同步笔记较多，请先完成一次同步，再重试这份本机副本'
 
 	return '尚未同步，副本已留在本机，可再点一次继续同步'
 }

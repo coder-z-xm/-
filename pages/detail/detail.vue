@@ -460,7 +460,10 @@ async function performDelete() {
 			return
 		}
 
-		uni.showToast({ title: '已移入本机回收站', icon: 'none' })
+		uni.showToast({
+			title: outcome.cloudDeletePersisted === false ? '已移入回收站，云端删除记录暂未保存，请保留页面重试同步' : '已移入本机回收站',
+			icon: 'none', duration: outcome.cloudDeletePersisted === false ? 3500 : 1500
+		})
 		setTimeout(leaveDetail, 350)
 	} catch (error) {
 		uni.showToast({ title: error?.message || '删除失败，请重试', icon: 'none' })

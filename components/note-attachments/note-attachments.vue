@@ -378,6 +378,15 @@ async function cancelUpload(file) {
 		if (!isCurrent(ep, scope)) return false
 		if (controllers.get(localId) === controller) controllers.delete(localId)
 		setUploadState(localId, { status: 'cancelled', loaded: 0, percent: 0, message: '已取消，本机文件仍保留。' })
+		// complete may have won the server race. Cancellation never deletes that file;
+		// refresh its authoritative metadata rather than presenting a missing upload.
+		await refreshCloud()
+		if (!isCurrent(ep, scope)) return false
+		const completed = cloudFiles.value.find(item => item.attachmentId === localId)
+		if (completed) {
+			setUploadState(localId, { status: 'complete', percent: 100, loaded: completed.size, total: completed.size, cloudId: completed.id, message: '' })
+			emit('uploaded', { localId, file: completed })
+		}
 		return true
 	} catch (error) {
 		if (isCurrent(ep, scope)) {

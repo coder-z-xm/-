@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-06 16:16 ｜ 恢复推进检查点4：P52取消恢复与同步队列可靠性
+
+- **P52（DeepSeek两轮+root+knowledge_data）**：取消等待begin结果和服务端确认，begin出网前持久化无字节/无token元数据，丢响应/刷新后幂等恢复ID，失败保留可重试记录；并发取消共享任务、同ID互斥，普通Abort仍暂停。root补旧失败重试立即取消、sourceChanged先捕获ID、改变内容hash前恢复并释放旧锁；cancelled重复取消不再新建会话。UI刷新实际列表，complete赢得竞态时显示成品，不误删。
+- **端到端证据**：真实client接真实zhixu-files源码（mockDB/mockStorage），延迟begin/丢响应/完成后取消3项新增通过；客户端37+服务器24=61项。真云SDK/ACL仍未验证。
+- **P53（GLM初稿+social_isolation复核+root）**：持久化失败如实报告，读回校验/缺失storage/静默写失败不假成功；满100拒绝新save，保留所有已接纳save/delete，已有uid+id原位更新；删除可超限、历史队列与205删除标记不裁切；按uid+id持久记录容量阻塞。pendingFor返回真实persisted，flush失败不推进完成时间。
+- **页面/删除接入（root）**：迁移页不把内存队列称可靠排队，增加配额/容量提示。删除在IDB await前捕获owner uid，切号后仍排给原账号、不误清新账号社交；云删除记录未可靠保存时明确提示。
+- **验证**：527/527行为测试（30文件），28Vue/24JSON(C)/93JS编译语法通过；生产75文件/1758052bytes、文本gzip386319bytes；6配色hash不变。没有skip旧失败来造绿灯。
+- **执行边界**：GLM/Bailian遇auto工具检查拒绝，root和内置代理接手实跑；模型原报告保留，不伪称其测试已执行。新增云服务未部署；跨标签页队列多键CAS/事务尚未实现，本地单进程可靠性通过不代表跨标签原子性。
+- **文件**：attachmentCloud/sync/notesStore、note-attachments、detail/local-migration及对应client/server/UI/队列/笔记tests、部署README、UP/PUSH/AI_LOG。首检查点91c8290已于16:06推送；本检查点继续固定作者/提交者cnncckdeep-afk。
+
+---
+
 ## 2026-12-06 15:50 ｜ 恢复推进检查点3：搜索命中片段与迁移说明
 
 - **授权**：用户再次恢复持续开发，保留全部配色，约20分钟UP/PUSH/GIT；作者和提交者均cnncckdeep-afk。当前根代理/DeepSeek/GLM/Bailian按文件划界并行，无云部署。

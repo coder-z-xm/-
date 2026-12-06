@@ -10,6 +10,8 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/
 const HASH = /^[a-f0-9]{64}$/
 const MIME_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg'])
 const MIME_BY_EXTENSION = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' }
+const CANCEL_ALREADY_GONE = new Set(['NOT_AVAILABLE', 'NOT_FOUND', 'UPLOAD_EXPIRED'])
+const RECOVERABLE_BEGIN_ERRORS = new Set(['NETWORK_ERROR'])
 let filesObject = null
 
 function defaultObject() {
@@ -56,6 +58,16 @@ function portableSha256(bytes) {
 		for (const [index, value] of [a, b, c, d, e, f, g, h].entries()) state[index] = (state[index] + value) >>> 0
 	}
 	return state.map(value => value.toString(16).padStart(8, '0')).join('')
+}
+
+/** A one-way tag lets persisted progress recognise a changed login token without storing the token itself. */
+function identityTag(token) {
+	if (!token) return ''
+	const value = String(token)
+	const bytes = typeof TextEncoder === 'function'
+		? new TextEncoder().encode(value)
+		: Uint8Array.from(value, character => character.charCodeAt(0) & 0xff)
+	return portableSha256(bytes)
 }
 
 export async function sha256AttachmentBytes(bytes, provider = globalThis.crypto) {
@@ -123,6 +135,7 @@ export function createAttachmentCloudClient(dependencies = {}) {
 	const hashBytes = dependencies.hashBytes || sha256AttachmentBytes
 	const cache = new Map()
 	const active = new Map()
+	const writes = new Map()
 
 	function capture(required) {
 		const session = readSession()
@@ -133,25 +146,28 @@ export function createAttachmentCloudClient(dependencies = {}) {
 		const next = readSession()
 		return session.uid === String(next?.user?.uid || '') && session.token === String(next?.token || '')
 	}
-	function guard(session, signal, operation) {
+	function guard(session, signal, operation, options = {}) {
 		if (!current(session)) throw new CloudError('SESSION_CHANGED', '账号已切换，本次附件上传已停止')
-		if (signal?.aborted || operation?.cancelled) throw new CloudError('UPLOAD_PAUSED', '附件上传已暂停，重试时将续传')
-		if (operation?.sourceChanged?.()) throw new CloudError('ATTACHMENT_CHANGED', '附件内容已改变，请重试以开始上传新版本')
+		if (!options.deferInterrupt && (signal?.aborted || operation?.cancelled)) throw new CloudError('UPLOAD_PAUSED', '附件上传已暂停，重试时将续传')
+		if (!options.deferSource && operation?.sourceChanged?.()) throw new CloudError('ATTACHMENT_CHANGED', '附件内容已改变，请重试以开始上传新版本')
 	}
-	async function invoke(method, payload, session, signal, operation) {
-		guard(session, signal, operation)
+	async function invoke(method, payload, session, signal, operation, options = {}) {
+		guard(session, signal, operation, options)
+		// A begun request carries the immutable original upload metadata. Capture its id
+		// before reacting to edits of the local source, so cancellation can release it.
+		const responseOptions = options.deferInterrupt ? { ...options, deferSource: true } : options
 		let result
 		try {
 			const target = object()
 			if (typeof target?.[method] !== 'function') throw new CloudError('CLOUD_NOT_DEPLOYED', '附件云对象尚未部署，原附件仍保留在本机')
 			result = await target[method]({ ...payload, ...(session.token ? { token: session.token } : {}) })
 		} catch (error) {
-			guard(session, signal, operation)
+			guard(session, signal, operation, responseOptions)
 			if (error instanceof CloudError) throw error
 			const code = error?.code || error?.errCode
 			throw new CloudError(code === 'CLOUD_FUNCTION_NOT_FOUND' ? 'CLOUD_NOT_DEPLOYED' : 'NETWORK_ERROR', error?.message || '附件请求失败，原附件仍保留在本机')
 		}
-		guard(session, signal, operation)
+		guard(session, signal, operation, responseOptions)
 		if (result?.ok !== true) throw new CloudError(result?.code || 'CLOUD_ERROR', result?.message || '附件请求失败', result)
 		return result
 	}
@@ -162,14 +178,103 @@ export function createAttachmentCloudClient(dependencies = {}) {
 		guard(session)
 		return cache.get(key) || persisted
 	}
-	async function persist(key, state, session) {
+	/** Writes for one upload are serialised so an older part/progress snapshot cannot overwrite a newer cancel result. */
+	function persist(key, state, session) {
 		guard(session)
 		const snapshot = JSON.parse(JSON.stringify(state))
 		cache.set(key, snapshot)
-		try { await writeProgress(key, snapshot); guard(session); return true } catch (error) {
+		const previous = writes.get(key) || Promise.resolve()
+		const write = previous.then(() => writeProgress(key, snapshot), () => writeProgress(key, snapshot))
+		const settled = write.then(() => undefined, () => undefined)
+		writes.set(key, settled)
+		settled.then(() => { if (writes.get(key) === settled) writes.delete(key) })
+		return write.then(() => {
+			guard(session)
+			return true
+		}, error => {
 			if (!current(session)) throw new CloudError('SESSION_CHANGED', '账号已切换，本次附件上传已停止')
 			return false
+		})
+	}
+	function sameIdentity(operation, session) {
+		return operation.uid === session.uid && operation.token === session.token
+	}
+	function stateMatchesSession(state, session) {
+		if (!state) return true
+		if (String(state.uid || '') !== session.uid) return false
+		return !state.identity || state.identity === identityTag(session.token)
+	}
+	function cancelledSnapshot(state, attempted) {
+		return { ...state, status: 'cancelled', uploadId: '', received: [], beginAttempted: Boolean(attempted), updatedAt: Date.now() }
+	}
+	function retryableSnapshot(state, uploadId) {
+		return { ...state, status: 'cancelling', uploadId, beginAttempted: true, received: Array.isArray(state.received) ? state.received : [], updatedAt: Date.now() }
+	}
+	/** Legacy records were only written after a begin attempt; new records carry the marker explicitly. */
+	function beginWasAttempted(state) {
+		return typeof state.beginAttempted === 'boolean' ? state.beginAttempted : true
+	}
+	function validStoredUpload(state) {
+		return Boolean(state) &&
+			NOTE_ID.test(String(state.noteId || '')) && ID.test(String(state.attachmentId || '')) &&
+			HASH.test(String(state.sha256 || '')) && MIME_TYPES.has(state.mime) &&
+			Number.isInteger(state.size) && state.size > 0 && state.size <= MAX_CLOUD_ATTACHMENT_SIZE &&
+			Number.isInteger(state.partCount) && state.partCount > 0 &&
+			state.partCount === Math.ceil(state.size / ATTACHMENT_PART_SIZE)
+	}
+	/**
+	 * Explicit cancellation owns the server confirmation. It waits for an in-flight begin so
+	 * the upload id can be saved, recovers an id through the idempotent begin when the first
+	 * response was lost, and only then clears the local record.
+	 */
+	async function performCancellation(key, session, operation, placeholder) {
+		await operation.beginSettled
+		const state = placeholder ? await load(key, session) : (operation.state || await load(key, session))
+		if (!state) return true
+		if (!stateMatchesSession(state, session)) throw new CloudError('SESSION_CHANGED', '登录身份已变化，不能取消另一身份的附件上传')
+		// Terminal outcomes are idempotent. A completed attachment is a real file that must
+		// never be deleted; an already-cancelled record must not start another idempotent
+		// session just to cancel it again.
+		if (state.status === 'complete' || state.status === 'cancelled') return true
+		let uploadId = ID.test(String(state.uploadId || '')) ? String(state.uploadId) : ''
+		if (!uploadId) {
+			// With no in-memory operation (fresh client) the persisted marker decides whether
+			// begin can have reached the server. A starting record that never sent begin must
+			// not create a new cloud session just to cancel it.
+			const attempted = placeholder || !operation.state ? beginWasAttempted(state) : Boolean(operation.beginAttempted)
+			const recoverable = placeholder || !operation.beginError || RECOVERABLE_BEGIN_ERRORS.has(operation.beginError.code)
+			if (!attempted || !recoverable) {
+				// No cloud session was ever requested (or the server rejected it outright).
+				await persist(key, cancelledSnapshot(state, attempted), session)
+				return true
+			}
+			if (!validStoredUpload(state)) throw new CloudError('INVALID_RESPONSE', '本地上传记录不完整，无法确认取消结果，请重试')
+			// Keep the metadata (never bytes or a token) before retrying begin, so a crash or
+			// a failed cancel can still recover the idempotent server id.
+			await persist(key, { ...state, status: 'cancelling', uploadId: '', beginAttempted: true, updatedAt: Date.now() }, session)
+			const begin = await invoke('beginUpload', {
+				noteId: state.noteId, attachmentId: state.attachmentId, name: state.name,
+				mime: state.mime, size: state.size, sha256: state.sha256, partCount: state.partCount
+			}, session)
+			if (!ID.test(String(begin.uploadId || '')) || begin.partSize !== ATTACHMENT_PART_SIZE ||
+				!Array.isArray(begin.received) || begin.received.some(index => !Number.isInteger(index) || index < 0 || index >= state.partCount)) {
+				throw new CloudError('INVALID_RESPONSE', '云端分片协议不匹配，原附件仍保留在本机')
+			}
+			uploadId = String(begin.uploadId)
+			state.received = [...new Set(begin.received)].sort((left, right) => left - right)
 		}
+		try {
+			await invoke('cancelUpload', { uploadId }, session)
+		} catch (error) {
+			if (!CANCEL_ALREADY_GONE.has(error.code)) {
+				try { await persist(key, retryableSnapshot({ ...state, uploadId }, uploadId), session) } catch (persistError) {
+					if (persistError.code === 'SESSION_CHANGED') throw persistError
+				}
+				throw error
+			}
+		}
+		await persist(key, cancelledSnapshot({ ...state, uploadId }, true), session)
+		return true
 	}
 	function emit(callback, state, status, persistent, resumed, session) {
 		if (typeof callback !== 'function' || !current(session)) return
@@ -188,7 +293,20 @@ export function createAttachmentCloudClient(dependencies = {}) {
 		const initialDataUrl = file.dataUrl
 		const key = progressKey(session.uid, noteId, attachmentId)
 		if (active.has(key)) throw new CloudError('UPLOAD_IN_PROGRESS', '这个附件正在上传')
-		const operation = { cancelled: false, sourceChanged: () => String(file.id) !== attachmentId || file.dataUrl !== initialDataUrl }
+		const operation = {
+			uid: session.uid, token: session.token, cancelled: false, placeholder: false,
+			beginAttempted: false, beginError: null, beginSettledDone: false, beginSettled: null,
+			state: null, cancelPromise: null,
+			sourceChanged: () => String(file.id) !== attachmentId || file.dataUrl !== initialDataUrl
+		}
+		let settleBegin
+		operation.beginSettled = new Promise(resolve => { settleBegin = resolve })
+		const finishBegin = outcome => {
+			if (operation.beginSettledDone) return
+			operation.beginSettledDone = true
+			operation.beginError = outcome?.error || null
+			settleBegin(outcome || { attempted: operation.beginAttempted, uploadId: operation.state?.uploadId || '' })
+		}
 		active.set(key, operation)
 		let state = null, persistent = true, resumed = false
 		try {
@@ -199,23 +317,59 @@ export function createAttachmentCloudClient(dependencies = {}) {
 			if (!HASH.test(sha256)) throw new CloudError('HASH_FAILED', '无法计算附件校验值，原附件仍保留在本机')
 			const previous = await load(key, session)
 			guard(session, signal, operation)
-			if (previous?.uploadId && previous.sha256 !== sha256) {
-				try { await invoke('cancelUpload', { uploadId: previous.uploadId }, session, signal, operation) } catch (error) {
-					// The old upload still holds the server's note reservation if cancellation
-					// failed. Keep its id/hash so a retry can cancel it before starting anew.
-					if (!['NOT_AVAILABLE', 'NOT_FOUND', 'UPLOAD_EXPIRED'].includes(error.code)) throw error
-				}
+			if (previous && previous.sha256 !== sha256 && !['cancelled', 'complete'].includes(previous.status)) {
+				// A previous begin may have reached the server even when its response and id
+				// were lost. Release that immutable old reservation before replacing its only
+				// recovery metadata with the new file's hash. This is independent of the new
+				// operation, so cancellation does not await its own unfinished begin promise.
+				await performCancellation(key, session, {
+					beginSettled: Promise.resolve(), state: previous,
+					beginAttempted: beginWasAttempted(previous), beginError: null
+				}, false)
+				guard(session, signal, operation)
 			}
-			state = { uid: session.uid, noteId, attachmentId, name, mime, size: bytes.length, sha256,
-				partCount: Math.ceil(bytes.length / ATTACHMENT_PART_SIZE), uploadId: '', received: [], status: 'starting', updatedAt: Date.now() }
+			state = { uid: session.uid, identity: identityTag(session.token), noteId, attachmentId, name, mime,
+				size: bytes.length, sha256, partCount: Math.ceil(bytes.length / ATTACHMENT_PART_SIZE),
+				uploadId: '', received: [], status: 'starting', beginAttempted: false, updatedAt: Date.now() }
+			operation.state = state
+			// Persist pure metadata (never bytes/dataUrl/token) before begin leaves the device.
+			// If the page is refreshed or crashes while the begin response is on the wire, a new
+			// client can still recover the idempotent server id from this record. A failed write
+			// keeps the local file and memory fallback, but is reported as non-persistent so the
+			// UI cannot claim it survives a refresh.
+			persistent = await persist(key, state, session)
+			guard(session, signal, operation)
 			emit(onProgress, state, 'starting', persistent, resumed, session)
-			const begin = await invoke('beginUpload', { noteId, attachmentId, name, mime, size: bytes.length, sha256, partCount: state.partCount }, session, signal, operation)
-			if (!ID.test(String(begin.uploadId || '')) || begin.partSize !== ATTACHMENT_PART_SIZE || !Array.isArray(begin.received) || begin.received.some(index => !Number.isInteger(index) || index < 0 || index >= state.partCount)) throw new CloudError('INVALID_RESPONSE', '云端分片协议不匹配，原附件仍保留在本机')
+			// Record that begin is about to be attempted before sending it. This marker is what
+			// lets a recovered client tell "no server session exists" from "the server may have
+			// created one", so a crash during the request is still recoverable.
+			state.beginAttempted = true
+			persistent = await persist(key, state, session)
+			guard(session, signal, operation)
+			// An explicit cancel or a pause may arrive while begin is on the wire. Defer the
+			// interrupt guard so the returned upload id is not discarded; the caller still
+			// never continues with parts after the response.
+			operation.beginAttempted = true
+			let begin
+			try {
+				begin = await invoke('beginUpload', { noteId, attachmentId, name, mime, size: bytes.length, sha256, partCount: state.partCount },
+					session, signal, operation, { deferInterrupt: true })
+			} catch (error) {
+				finishBegin({ attempted: true, error })
+				throw error
+			}
+			if (!ID.test(String(begin.uploadId || '')) || begin.partSize !== ATTACHMENT_PART_SIZE || !Array.isArray(begin.received) || begin.received.some(index => !Number.isInteger(index) || index < 0 || index >= state.partCount)) {
+				const error = new CloudError('INVALID_RESPONSE', '云端分片协议不匹配，原附件仍保留在本机')
+				finishBegin({ attempted: true, error })
+				throw error
+			}
 			state.uploadId = begin.uploadId
 			state.received = [...new Set(begin.received)].sort((a, b) => a - b)
 			resumed = state.received.length > 0
 			state.status = 'uploading'
 			persistent = await persist(key, state, session)
+			finishBegin({ attempted: true, uploadId: state.uploadId })
+			if (signal?.aborted || operation.cancelled) throw new CloudError('UPLOAD_PAUSED', '附件上传已暂停，重试时将续传')
 			emit(onProgress, state, 'uploading', persistent, resumed, session)
 			for (let index = 0; index < state.partCount; index += 1) {
 				guard(session, signal, operation)
@@ -242,12 +396,23 @@ export function createAttachmentCloudClient(dependencies = {}) {
 		} catch (error) {
 			if (state && current(session) && !operation.cancelled) {
 				state.status = error.code === 'UPLOAD_PAUSED' ? 'paused' : 'failed'
+				// Only claim a begin attempt if invoke('beginUpload') was actually reached; a
+				// pause/cancel during the metadata write must not invent a server session later.
+				state.beginAttempted = Boolean(operation.beginAttempted)
 				state.updatedAt = Date.now()
 				persistent = await persist(key, state, session)
 				emit(onProgress, state, state.status, persistent, resumed, session)
 			}
 			throw error
-		} finally { active.delete(key) }
+		} finally {
+			finishBegin()
+			// Explicit cancellation must finish its server confirmation before this active
+			// slot is released, otherwise a same-id retry could race the cleanup write.
+			if (operation.cancelPromise) {
+				try { await operation.cancelPromise } catch { /* The cancel caller receives this error. */ }
+			}
+			if (active.get(key) === operation) active.delete(key)
+		}
 	}
 
 	async function listCloudAttachments(noteId) {
@@ -274,11 +439,50 @@ export function createAttachmentCloudClient(dependencies = {}) {
 		if (!NOTE_ID.test(String(noteId || '')) || !ID.test(String(attachmentId || ''))) throw new CloudError('INVALID_PARAM', '笔记或附件 ID 无效')
 		const session = capture(true)
 		const key = progressKey(session.uid, noteId, attachmentId)
-		if (active.has(key)) active.get(key).cancelled = true
-		const state = await load(key, session)
-		if (state?.uploadId) await invoke('cancelUpload', { uploadId: state.uploadId }, session)
-		if (state) await persist(key, { ...state, status: 'cancelled', uploadId: '', received: [] }, session)
-		return true
+		let operation = active.get(key)
+		let placeholder = false
+		if (!operation) {
+			// An already-cancelled record for this identity is a terminal no-op. Checking the
+			// in-memory snapshot synchronously lets a repeated cancel return without briefly
+			// claiming the active slot or starting an idempotent begin. Fresh clients reach
+			// the same early return in performCancellation after loading the persisted record.
+			const snapshot = cache.get(key)
+			if (snapshot?.status === 'cancelled' && stateMatchesSession(snapshot, session)) return true
+		}
+		if (operation) {
+			if (!sameIdentity(operation, session)) throw new CloudError('SESSION_CHANGED', '登录身份已变化，不能取消另一身份的附件上传')
+			if (operation.placeholder && operation.cancelPromise) return operation.cancelPromise
+		} else {
+			// Serialise cleanup with a same-id upload. Without this claim a new upload could
+			// start while the persisted cancel is on the wire and have its state overwritten.
+			operation = {
+				uid: session.uid, token: session.token, cancelled: true, placeholder: true,
+				beginAttempted: false, beginError: null, beginSettledDone: true,
+				beginSettled: Promise.resolve({ attempted: false }), state: null, cancelPromise: null
+			}
+			active.set(key, operation)
+			placeholder = true
+		}
+		operation.cancelled = true
+		if (!operation.cancelPromise) {
+			const task = performCancellation(key, session, operation, placeholder)
+			operation.cancelPromise = task
+			try {
+				return await task
+			} catch (error) {
+				// A failed server confirmation must stay retryable, even before the upload's
+				// finally block releases this active slot.
+				if (operation.cancelPromise === task) operation.cancelPromise = null
+				throw error
+			} finally {
+				if (placeholder && active.get(key) === operation) active.delete(key)
+			}
+		}
+		try {
+			return await operation.cancelPromise
+		} finally {
+			if (placeholder && active.get(key) === operation) active.delete(key)
+		}
 	}
 	return { uploadNoteAttachment, listCloudAttachments, getCloudAttachmentAccess, removeCloudAttachment, cancelNoteAttachmentUpload }
 }
