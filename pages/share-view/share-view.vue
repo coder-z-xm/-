@@ -25,12 +25,8 @@
 				<view class="article-rule"></view>
 
 				<view class="article-body">
-					<note-markdown :content="note.content || note.summary" />
-				</view>
-
-				<view v-if="note.cards && note.cards.length" class="shared-cards">
-					<text class="shared-card-hint">可以试调参数，调整不会改变原笔记。</text>
-					<formula-card v-for="(card, index) in note.cards" :key="card.id" :model-value="card" @update:model-value="updateCard(index, $event)" />
+					<text v-if="note.cards && note.cards.length" class="shared-card-hint">可以试调参数，调整不会改变原笔记。</text>
+					<note-document :content="note.content || note.summary" :cards="note.cards || []" @update-card="updateCard(note.cards.findIndex(card => card.id === $event.id), $event)" />
 				</view>
 
 				<note-attachments v-if="cloudId" :note="note" :editable="false" />
@@ -65,8 +61,7 @@ import { noteBody, formatExportTime } from '../../src/core/export.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
-import FormulaCard from '../../components/formula-card/formula-card.vue'
-import NoteMarkdown from '../../components/note-markdown/note-markdown.vue'
+import NoteDocument from '../../components/note-document/note-document.vue'
 import NoteAttachments from '../../components/note-attachments/note-attachments.vue'
 import { cloudGetNote } from '../../src/core/cloud.js'
 import { CLOUD_NOTE_ID_PATTERN, fromCloudNote } from '../../src/core/cloudModel.js'

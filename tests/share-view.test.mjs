@@ -80,7 +80,9 @@ function harness(options = {}) {
 
 test('share view compiles while retaining the attachments and interactive-card markup', () => {
 	assert.match(source, /<note-attachments v-if="cloudId" :note="note" :editable="false"/)
-	assert.match(source, /@update:model-value="updateCard\(index, \$event\)"/)
+	assert.match(source, /<note-document[^>]*:cards="note\.cards \|\| \[\]"[^>]*@update-card="updateCard\(note\.cards\.findIndex/)
+	const documentSource = fs.readFileSync(new URL('../components/note-document/note-document.vue', import.meta.url), 'utf8')
+	assert.match(documentSource, /<formula-card[^>]*@update:model-value="\$emit\('update-card', \$event\)"/)
 	const requireFrom = createRequire(path.join(findToolchain(), 'package.json'))
 	const compiler = requireFrom('@vue/compiler-sfc')
 	const parsed = compiler.parse(source, { filename: 'share-view.vue' })

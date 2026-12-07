@@ -65,7 +65,7 @@
 						<text class="counter">{{ content.length }} 字</text>
 					</view>
 
-					<note-markdown v-if="previewMarkdown" :content="content" />
+					<note-document v-if="previewMarkdown" :content="content" :cards="cards" @update-card="updateCardById" />
 					<textarea
 						v-else
 						class="textarea"
@@ -74,13 +74,16 @@
 						placeholder="记录此刻的想法…"
 						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
 						:maxlength="-1"
-						@blur="flushSave"
+						@input="rememberCursor"
+						@blur="bodyBlur"
 					/>
+					<text class="attach-hint">把光标放在正文中，再点「＋ 交互卡片」，卡片会插入该位置。预览中可直接调节参数。</text>
 				</view>
 
-				<view v-if="cards.length" class="field note-card-list">
+				<view v-if="cards.length && !previewMarkdown" class="field note-card-list">
 					<view v-for="(card, index) in cards" :key="card.id" class="note-card-item">
 						<formula-card :model-value="card" @update:model-value="updateCard(index, $event)" />
+						<button class="edit-tool" @click="placeCard(card)">放到正文光标处</button>
 						<button class="edit-tool card-remove" @click="removeCard(index)">移除这张卡片</button>
 					</view>
 				</view>
@@ -178,7 +181,8 @@ import { isDark } from '../../src/theme.js'
 import { currentAccent, paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import FormulaCard from '../../components/formula-card/formula-card.vue'
-import NoteMarkdown from '../../components/note-markdown/note-markdown.vue'
+import NoteDocument from '../../components/note-document/note-document.vue'
+import { insertCardReference, removeCardReference, mergeImportedDocument } from '../../src/core/noteDocument.js'
 import NoteAttachments from '../../components/note-attachments/note-attachments.vue'
 import { linkCloudAttachment, unlinkCloudAttachment } from '../../src/core/attachmentLinks.js'
 import { createEditHistory } from '../../src/core/editHistory.js'
@@ -214,6 +218,7 @@ const published = ref(false)
 const attachments = ref([])
 const cards = ref([])
 const previewMarkdown = ref(false)
+let bodyCursor = null
 const cardOptions = formulaTemplates()
 const cardNames = cardOptions.map(item => `${item.category} · ${item.name}`)
 let editHistory = null
@@ -345,6 +350,8 @@ onLoad(async options => {
 	const incomingCard = decodeFormulaCard(options?.card)
 	if (incomingCard && cards.value.length < 20) {
 		cards.value = [...cards.value, incomingCard]
+		const placed = insertCardReference(content.value, incomingCard)
+		content.value = placed.content
 		if (!title.value) title.value = getFormulaTemplate(incomingCard)?.name || '交互知识笔记'
 	}
 
@@ -417,10 +424,30 @@ function redoEdit() { if (editHistory?.canRedo) restoreEdit(editHistory.redo()) 
 function addSelectedCard(event) {
 	if (!loaded.value || cards.value.length >= 20) return uni.showToast({ title: '每篇笔记最多 20 张卡片', icon: 'none' })
 	const template = cardOptions[Number(event.detail.value)]
-	if (template) cards.value = [...cards.value, createFormulaCard(template.id)]
+	if (template) {
+		const card = createFormulaCard(template.id)
+		if (!placeCard(card)) return
+		cards.value = [...cards.value, card]
+	}
 }
+function rememberCursor(event) {
+	const cursor = event?.detail?.cursor
+	if (Number.isFinite(cursor) && cursor >= 0) bodyCursor = cursor
+}
+function bodyBlur(event) { rememberCursor(event); flushSave() }
+function placeCard(card) {
+	try {
+		const placed = insertCardReference(content.value, card, bodyCursor)
+		content.value = placed.content; bodyCursor = placed.cursor
+		return true
+	} catch (error) { uni.showToast({ title: error.message, icon: 'none' }); return false }
+}
+function updateCardById(card) { cards.value = cards.value.map(item => item.id === card.id ? card : item) }
 function updateCard(index, card) { cards.value = cards.value.map((item, i) => i === index ? card : item) }
-function removeCard(index) { cards.value = cards.value.filter((_, i) => i !== index) }
+function removeCard(index) {
+	content.value = removeCardReference(content.value, cards.value[index].id)
+	cards.value = cards.value.filter((_, i) => i !== index)
+}
 
 function markDirty() {
 	if (denied || !verifyEditorIdentity()) return
@@ -557,10 +584,9 @@ async function importFile() {
 				title.value = file.name.replace(/\.md$/i, '')
 			}
 
-			content.value = [content.value.trimEnd(), imported.content]
-				.filter(Boolean)
-				.join('\n\n')
-			cards.value = normalizeFormulaCards([...cards.value, ...imported.cards])
+			const merged = mergeImportedDocument({ content: content.value, cards: cards.value }, imported)
+			content.value = merged.content
+			cards.value = merged.cards
 		} else {
 			attachments.value = [...attachments.value, prepared.attachment]
 		}

@@ -28,13 +28,8 @@
 				<view class="article-rule"></view>
 
 				<view class="article-body">
-					<note-markdown :content="note.content || note.summary" />
-				</view>
-
-				<view v-if="note.cards && note.cards.length" class="article-cards">
-					<text class="article-attach-title">可执行知识卡片</text>
-					<text class="card-session-hint">可以试调参数；{{ canEdit ? '点击保存参数写入笔记。' : '调整仅在当前页面生效。' }}</text>
-					<formula-card v-for="card in note.cards" :key="card.id" :model-value="cardDrafts[card.id] || card" :saveable="canEdit" @update:model-value="cardDrafts[card.id] = $event" @save="saveCard" />
+					<text v-if="note.cards && note.cards.length" class="card-session-hint">可以试调参数；{{ canEdit ? '点击保存参数写入笔记。' : '调整仅在当前页面生效。' }}</text>
+					<note-document :content="note.content || note.summary" :cards="note.cards || []" :card-drafts="cardDrafts" :saveable="canEdit" @update-card="cardDrafts[$event.id] = $event" @save-card="saveCard" />
 				</view>
 
 				<view v-if="note.attachments && note.attachments.length" class="article-attachments">
@@ -186,8 +181,7 @@ import {
 	paletteMode
 } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
-import FormulaCard from '../../components/formula-card/formula-card.vue'
-import NoteMarkdown from '../../components/note-markdown/note-markdown.vue'
+import NoteDocument from '../../components/note-document/note-document.vue'
 import NoteDiscussion from '../../components/note-discussion/note-discussion.vue'
 import NoteAttachments from '../../components/note-attachments/note-attachments.vue'
 import { linkCloudAttachment, unlinkCloudAttachment } from '../../src/core/attachmentLinks.js'

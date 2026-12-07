@@ -7,6 +7,7 @@
 
 import { buildFormulaCardView, formulaCardText, getFormulaTemplate, normalizeFormulaCard, normalizeFormulaCards } from './formulaCards.js'
 import { renderMarkdownHtml } from './markdown.js'
+import { cardMarker, documentLines, splitNoteDocument } from './noteDocument.js'
 
 const ILLEGAL_FILENAME = /[\\/:*?"<>|]/g
 
@@ -73,9 +74,9 @@ export function noteToMarkdown(note) {
 
 	const body = noteBody(note)
 	if (body) {
-		lines.push('---', '', body, '')
+		lines.push('---', '', splitNoteDocument(body, note.cards, { appendUnplaced: false }).map(block => block.kind === 'markdown' ? block.content : serializeCard(block.card)).join('\n\n'), '')
 	}
-	const cards = normalizeFormulaCards(note.cards)
+	const cards = splitNoteDocument(body, note.cards).filter(block => block.kind === 'card' && !block.inline).map(block => block.card)
 	if (cards.length) {
 		lines.push('## 可执行知识卡片', '')
 		for (const card of cards) {
@@ -98,19 +99,33 @@ export function noteToMarkdown(note) {
 /** Recognized card blocks are restored on import; malformed blocks remain ordinary Markdown. */
 export function extractFormulaCardsFromMarkdown(markdown) {
 	const cards = []
-	const content = String(markdown || '').replace(/^```zhixu-card\s*\r?\n([\s\S]*?)^```\s*$/gm, (block, json) => {
+	const lines = documentLines(markdown), output = [], ids = new Set()
+	for (let index = 0; index < lines.length; index++) {
+		const line = lines[index]
+		const opening = line.text.trimEnd().match(/^ {0,3}(`{3,}|~{3,})zhixu-card[ \t]*$/)
+		if (!opening || line.fencedBefore || cards.length >= 20) { output.push(line.text); continue }
+		let end = index + 1
+		while (end < lines.length && !new RegExp('^ {0,3}' + opening[1][0] + '{' + opening[1].length + ',}[ \\t]*$').test(lines[end].text.trimEnd())) end++
+		if (end === lines.length) { output.push(line.text); continue }
 		try {
-			const card = normalizeFormulaCard(JSON.parse(json))
-			if (!card || cards.length >= 20) return block
+			let card = normalizeFormulaCard(JSON.parse(lines.slice(index + 1, end).map(item => item.text).join('')))
+			if (!card) { output.push(line.text); continue }
+			if (ids.has(card.id)) card = normalizeFormulaCard({ ...card, id: undefined })
+			ids.add(card.id)
 			cards.push(card)
-			return ''
-		} catch { return block }
-	})
-	return { content: content.trim(), cards: normalizeFormulaCards(cards) }
+			output.push(cardMarker(card.id) + '\n')
+			index = end
+		} catch { output.push(line.text) }
+	}
+	return { content: output.join('').trim(), cards: normalizeFormulaCards(cards) }
 }
 
-function cardsToPrintHtml(note) {
-	return normalizeFormulaCards(note.cards).map(card => {
+function serializeCard(card) { return '```zhixu-card\n' + JSON.stringify(card) + '\n```\n' }
+
+function documentToPrintHtml(note) {
+	return splitNoteDocument(note.content || note.summary, note.cards).map(block => {
+		if (block.kind === 'markdown') return renderMarkdownHtml(block.content)
+		const card = block.card
 		const view = buildFormulaCardView(card, { dark: false })
 		return `<section class="formula-block"><h2>${escapeHtml(view.template.name)}</h2><p>${escapeHtml(view.formula)}</p>${view.graph.svg}<p class="meta">参数：${escapeHtml(JSON.stringify(card.params))}</p></section>`
 	}).join('')
@@ -154,8 +169,7 @@ export function buildPrintHtml(list, docTitle = '知序笔记') {
 		<p class="meta">${escapeHtml(note.category || '未分类')}${
 				note.author ? ` · ${escapeHtml(note.author)}` : ''
 			}${note.updatedAt ? ` · ${escapeHtml(formatExportTime(note.updatedAt))}` : ''}</p>
-		${note.content || note.summary ? `<div class="body">${renderMarkdownHtml(note.content || note.summary)}</div>` : ''}
-		${cardsToPrintHtml(note)}
+		<div class="body">${documentToPrintHtml(note)}</div>
 		${
 			Array.isArray(note.attachments) && note.attachments.length
 				? `<p class="attachments">附件：${note.attachments
