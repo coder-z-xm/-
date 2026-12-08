@@ -189,8 +189,16 @@ export function buildFormulaGraph(template, params = {}, options = {}) {
 		return { ...curve, path: path.trim() }
 	})
 	const curveSvg = paths.map((curve, index) => `<path d="${curve.path}" fill="none" stroke="${curve.derivative ? options.dark ? '#8dd8b3' : '#21845b' : index === 0 ? accent : options.dark ? '#ce9edc' : '#b669a5'}" stroke-width="${index === 0 ? '2.3' : '1.7'}"${curve.dashed ? ' stroke-dasharray="6 4"' : ''} stroke-linecap="round" stroke-linejoin="round"/>`).join('')
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${xml(template.name)}曲线"><g font-family="sans-serif">${gridSvg}</g>${curveSvg}<text x="${width - right}" y="${height - 1}" text-anchor="end" fill="${text}" font-size="10">${template.id === 'shm' ? 't (s)' : template.mode === 'cartesian' || !template.mode ? 'x' : 'x(t)'}</text></svg>`
-	return { svg, dataUri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, paths, window }
+	let focus = null, focusSvg = ''
+	if (template.complexPlane && template.focus) {
+		const point = { x: expression(template.focus.fx).evaluate(params), y: expression(template.focus.fy).evaluate(params) }
+		if ([point.x, point.y].every(Number.isFinite)) {
+			focus = point
+			if (point.x >= window.x[0] && point.x <= window.x[1] && point.y >= window.y[0] && point.y <= window.y[1]) focusSvg = `<circle class="complex-focus" cx="${round(mapX(point.x))}" cy="${round(mapY(point.y))}" r="4.5" fill="${accent}"/>`
+		}
+	}
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${xml(template.name)}曲线"><g font-family="sans-serif">${gridSvg}</g>${curveSvg}${focusSvg}<text x="${width - right}" y="${height - 1}" text-anchor="end" fill="${text}" font-size="10">${template.complexPlane ? 'Re(w)' : template.id === 'shm' ? 't (s)' : template.mode === 'cartesian' || !template.mode ? 'x' : 'x(t)'}</text>${template.complexPlane ? `<text x="4" y="12" fill="${text}" font-size="10">Im(w)</text>` : ''}</svg>`
+	return { svg, dataUri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, paths, window, focus }
 }
 
 // A fixed isometric camera keeps the projection deterministic and dependency-free.

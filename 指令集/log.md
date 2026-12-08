@@ -5,6 +5,16 @@
 
 ---
 
+## 2026-12-08 11:29 ｜ 复平面动态卡片与变换示例
+
+- **改动**：新增6模板（单边指数傅里叶/拉普拉斯、几何序列Z、平方/指数/倒数）；统一复数实/虚坐标，频率/角度播放驱动取值点和数值，支持原有参数保存、正文插入、分享/导出。
+- **约定**：傅里叶采用角频率及负指数核；拉普拉斯σ≥0、Z扫描ρ=a+gap，始终处于相应ROC。当前为指定信号的解析示例，不声称通用符号变换。定义来源、范围见src/core/formulaRegistry/complex.md。
+- **验证**：7项新专项（全部模板极值/深浅图形/白名单、数值积分、几何级数、复数恒等式、导入分享）通过；加组件扫描播放回归。最终603/603，32Vue/26JSON(C)/112JS检查与H5生产构建通过。
+- **云端/配色**：6类型加入zhixu-notes白名单，需部署新版本；沿用原图形色和配色文件，UI通道仍未恢复。前批85cc6b5已推main且双身份为cnncckdeep-afk。
+- **文件**：formulaRegistry/complex.js/md/index.js、formulaGraph、formula-card、服务端formula-types.json、formula-complex/interaction tests及待办/UP/PUSH/AI_LOG。
+
+---
+
 ## 2026-12-08 10:57 ｜ 浏览量与Markdown下载量
 
 - **改动**：新增noteMetrics纯客户端、运行时适配与计数组件；详情/分享记录浏览，仓库/广场展示统计；详情和导出页只在Markdown成功发起下载时记录下载，打印/复制不计。

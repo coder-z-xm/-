@@ -117,5 +117,11 @@
   "saddle-helicoid",
   "saddle-xy",
   "saddle-enneper",
+  "complex-fourier-exp",
+  "complex-laplace-exp",
+  "complex-z-geometric",
+  "complex-square",
+  "complex-exp",
+  "complex-reciprocal",
   "custom"
 ]

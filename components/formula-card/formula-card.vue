@@ -155,6 +155,7 @@ const meta = computed(() => {
 	catch { return ['当前参数无可用说明'] }
 })
 const graphHint = computed(() => {
+	if (template.value.complexPlane) return '横轴 Re(w)、纵轴 Im(w)；点标记为当前频率/角度的值，播放扫描参数可观察动态轨迹'
 	if (template.value.mode !== 'surface3d') return '点击曲线读取最近采样点坐标'
 	if (!selectedAxis.value) return '点击坐标轴选中，Ctrl + / − 缩放该轴'
 	return `已选中 ${selectedAxis.value.toUpperCase()} 轴 · 缩放 ${axisScale.value[selectedAxis.value].toFixed(2)}× · Ctrl + / − 调整`

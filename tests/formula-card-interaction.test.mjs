@@ -50,6 +50,16 @@ test('surface section controls change the independent curve and overlay without 
 	h.destroy()
 })
 
+test('complex-frequency playback moves the focus marker and persists only normalized card parameters', () => {
+	const h = harness(false, 'complex-fourier-exp')
+	const initial = h.api.graph.value.focus
+	h.api.toggleAnimation(h.api.parameters.value.find(parameter => parameter.key === 'omega'))
+	h.frame(1000)
+	assert.notDeepEqual(h.api.graph.value.focus, initial)
+	assert.ok(h.emitted.some(event => event.name === 'update:modelValue' && event.payload.type === 'complex-fourier-exp'))
+	h.hide(); assert.equal(h.frames.size, 0); h.destroy()
+})
+
 test('component playback updates only normalized model values and pauses when the page hides', () => {
 	const h = harness()
 	h.api.toggleAnimation(h.api.parameters.value[0])
