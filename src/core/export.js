@@ -68,11 +68,13 @@ export function noteToMarkdown(note) {
 		lines.push(`> ${meta.join(' · ')}`, '')
 	}
 
-	if (note.summary) {
+	if (note.summary && !note.content) {
 		lines.push(`**${note.summary}**`, '')
 	}
 
-	const body = noteBody(note)
+	// Summaries can end halfway through a card reference. Export the original
+	// body intact rather than removing a summary prefix from the document.
+	const body = String(note.content || '')
 	if (body) {
 		lines.push('---', '', splitNoteDocument(body, note.cards, { appendUnplaced: false }).map(block => block.kind === 'markdown' ? block.content : serializeCard(block.card)).join('\n\n'), '')
 	}

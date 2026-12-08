@@ -420,7 +420,8 @@ export function buildSurfaceGraph(template, params = {}, options = {}) {
 		const amount = (index + 0.5) / 6
 		return `<g fill="${accent}" fill-opacity="${round(0.015 + 0.05 * amount)}" stroke="${accent}" stroke-opacity="${round(0.16 + 0.62 * amount)}" stroke-width="${round(0.7 + 0.5 * amount)}" stroke-linejoin="round">${polygons.join('')}</g>`
 	}).join('')
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}立体曲面"><g font-family="sans-serif">${ground ? `<g stroke="${gridColor}" stroke-width="${sampled.height ? '0.55' : '0.5'}" stroke-opacity="${sampled.height ? '0.45' : '0.3'}">${ground}</g>` : ''}${surfaceSvg}${axisSvg}${axisLabels}</g></svg>`
+	const sectionSvg = Array.isArray(options.sectionSegments) ? options.sectionSegments.filter(pair => Array.isArray(pair) && pair.length === 2 && pair.every(point => point && ['x', 'y', 'z'].every(key => Number.isFinite(point[key])))).slice(0, 10000).map(pair => mapLine(...pair)).join('') : ''
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}立体曲面"><g font-family="sans-serif">${ground ? `<g stroke="${gridColor}" stroke-width="${sampled.height ? '0.55' : '0.5'}" stroke-opacity="${sampled.height ? '0.45' : '0.3'}">${ground}</g>` : ''}${surfaceSvg}${axisSvg}${axisLabels}${sectionSvg ? `<g class="surface-section" fill="none" stroke="${accent}" stroke-width="3" stroke-linecap="round">${sectionSvg}</g>` : ''}</g></svg>`
 	return { svg, dataUri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, paths: [], window: view, mode: 'surface3d', quads: visible.length, sampledQuads: sampled.quads.length, depth: { visible: visibleDepth, sampled: sampledDepth }, offset: { x: shiftX, y: shiftY }, axes: axisScreens, axisScale }
 }
 

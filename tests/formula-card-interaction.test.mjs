@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import * as cards from '../src/core/formulaCards.js'
 import * as graph from '../src/core/formulaGraph.js'
+import * as section from '../src/core/surfaceSection.js'
 
 const setup = fs.readFileSync(new URL('../components/formula-card/formula-card.vue', import.meta.url), 'utf8').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/import[\s\S]*?from\s+['"][^'"]+['"]/g, '')
 
@@ -18,14 +19,14 @@ function harness(readonly = false, type = 'quad', params = {}) {
 	}
 	const doc = { hidden: false, addEventListener(name, fn) { documentListeners.set(name, fn) }, removeEventListener(name) { documentListeners.delete(name) } }
 	const context = {
-		...cards, ...graph, window: win, document: doc, performance: { now: () => 0 },
+		...cards, ...graph, ...section, window: win, document: doc, performance: { now: () => 0 },
 		ref: value => ({ value }), computed: fn => ({ get value() { return fn() } }),
 		watch(source, callback, options) { if (options?.immediate) callback(typeof source === 'function' ? source() : source.value) },
 		onMounted: callback => mounted.push(callback), onBeforeUnmount: callback => destroyed.push(callback), onHide: callback => hidden.push(callback),
 		defineProps: () => props, defineEmits: () => (name, payload) => emitted.push({ name, payload }),
 		isDark: { value: false }, currentAccent: () => '#4a72ca', uni: { showToast() {}, setClipboardData() {} }
 	}
-	const api = vm.runInNewContext(`${setup}\n;({localCard,parameters,animationKey,viewWindow,viewAngles,selectedAxis,axisScale,graph,graphColor,setGraphColor,panEnabled,toggleAnimation,changeParameter,zoomView,resetView,startGraphPan,moveGraphPan,endGraphPan,cancelGraphPan,wheelZoom,inspectPoint,handleGraphKey});`, context)
+	const api = vm.runInNewContext(`${setup}\n;({localCard,parameters,animationKey,viewWindow,viewAngles,selectedAxis,axisScale,graph,graphColor,setGraphColor,panEnabled,toggleAnimation,changeParameter,zoomView,resetView,startGraphPan,moveGraphPan,endGraphPan,cancelGraphPan,wheelZoom,inspectPoint,handleGraphKey,sectionEnabled,sectionData,sectionGraph,sectionAxis,sectionOffset,changeSection});`, context)
 	mounted.forEach(callback => callback())
 	return {
 		api, emitted, frames, listeners, documentListeners,
@@ -33,6 +34,21 @@ function harness(readonly = false, type = 'quad', params = {}) {
 		hide() { hidden.forEach(callback => callback()) }, destroy() { destroyed.forEach(callback => callback()) }
 	}
 }
+
+test('surface section controls change the independent curve and overlay without mutating saved parameters', () => {
+	const h = harness(false, 'solid-sphere')
+	const before = JSON.stringify(h.api.localCard.value)
+	h.api.sectionEnabled.value = true
+	assert.ok(h.api.sectionData.value.segments.length > 0)
+	assert.match(h.api.graph.value.svg, /surface-section/)
+	const initial = h.api.sectionGraph.value.svg
+	h.api.changeSection({ detail: { value: 1 } })
+	assert.equal(h.api.sectionOffset.value, 1)
+	assert.notEqual(h.api.sectionGraph.value.svg, initial)
+	assert.equal(JSON.stringify(h.api.localCard.value), before)
+	assert.equal(h.emitted.length, 0)
+	h.destroy()
+})
 
 test('component playback updates only normalized model values and pauses when the page hides', () => {
 	const h = harness()

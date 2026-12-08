@@ -52,10 +52,12 @@
 				<text :class="{ 'save-warning': storageWarning }">{{ storageWarning || '布局仅保存在本机' }}</text>
 			</view>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, visibleNotes as notes } from '../../src/core/notesStore.js'

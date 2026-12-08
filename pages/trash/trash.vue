@@ -80,10 +80,12 @@
 				</text>
 			</view>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { createNoteId, ensureNotesLoaded, getNoteById, saveNote } from '../../src/core/notesStore.js'

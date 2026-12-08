@@ -31,7 +31,7 @@
 				</button>
 				<!-- #endif -->
 				<text class="theme-toggle" @click="toggleTheme">{{ isDark ? '☀' : '☾' }}</text>
-				<text v-if="back" class="back" @click="goBack">← 返回</text>
+				<text class="back" role="button" tabindex="0" @click="goBack" @keydown.enter.prevent="goBack">← 返回</text>
 				<text v-if="action" class="action" @click="emit('action')">{{ action }}</text>
 			</view>
 		</view>
@@ -42,6 +42,7 @@
 import { computed, onMounted } from 'vue'
 import { isDark, syncTabBar, toggleTheme } from '../../src/theme.js'
 import { cyclePointerEffect, POINTER_EFFECT_LABELS, pointerEffectMode, pointerEffectState } from '../../src/core/pointerEffects.js'
+import { observeTabNavigation, previousTabRoute, recordTabRoute } from '../../src/core/navigation.js'
 
 const effectLabel = computed(() => POINTER_EFFECT_LABELS[pointerEffectMode.value])
 const effectHint = computed(() => {
@@ -88,9 +89,12 @@ const navs = [
 // 页面挂载后同步一次 tabBar，避免冷启动时 tabBar 还是浅色
 onMounted(() => {
 	syncTabBar(isDark.value)
+	const pages = getCurrentPages()
+	observeTabNavigation(pages[pages.length - 1]?.route)
 })
 
 function go(url) {
+	recordTabRoute(url)
 	uni.switchTab({ url })
 }
 
@@ -103,7 +107,7 @@ function goBack() {
 		return
 	}
 
-	uni.switchTab({ url: '/pages/index/index' })
+	uni.switchTab({ url: previousTabRoute() })
 }
 </script>
 

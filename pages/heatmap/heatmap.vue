@@ -224,10 +224,12 @@
 			</text>
 			<view v-if="tip.arrow" class="hm-tooltip-arrow"></view>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, openNewNote, visibleNotes as notes } from '../../src/core/notesStore.js'

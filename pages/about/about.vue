@@ -55,10 +55,12 @@
 				<text class="about-foot-line">Z H I X U &nbsp; N O T E S</text>
 			</view>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'

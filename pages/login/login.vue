@@ -171,10 +171,12 @@
 				</view>
 			</view>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'

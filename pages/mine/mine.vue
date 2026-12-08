@@ -230,10 +230,12 @@
 
 			<text class="version">知序 · 笔记管理系统　v0.1</text>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import {

@@ -171,10 +171,12 @@
 				>{{ storeState.recoveryNotice }}（点击关闭）</text>
 			</view>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'
@@ -556,7 +558,7 @@ async function importFile() {
 	importController = typeof AbortController === 'function' ? new AbortController() : null
 
 	try {
-		const file = await pickFile()
+		const file = await pickFile({ signal: importController?.signal })
 		if (!file || !verifyEditorIdentity() || disposed) return
 
 		const existingTotal = attachments.value.reduce(

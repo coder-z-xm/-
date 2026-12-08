@@ -36,10 +36,12 @@
 				<text class="lab-foot-desc">卡片保存公式类型和参数，重新打开可继续调整。图形按数值采样绘制；定义域外与无穷值会断开，不进行通用符号求解。</text>
 			</view>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'

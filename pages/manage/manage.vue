@@ -42,10 +42,12 @@
 				<view class="btn btn-ghost empty-btn" @click="goNotes">去笔记仓库</view>
 			</view>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, saveNote, visibleNotes as notes } from '../../src/core/notesStore.js'

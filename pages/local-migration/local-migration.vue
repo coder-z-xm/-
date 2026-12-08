@@ -96,10 +96,12 @@
 				</template>
 			</template>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, reactive } from 'vue'
 import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import {

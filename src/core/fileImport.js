@@ -380,9 +380,9 @@ async function prepareImage(file, extension, existingTotal, options) {
 }
 
 /** 打开系统文件选择框；只在 H5 浏览器里可用 */
-export function pickFile({ signal } = {}) {
+export function pickFile({ signal, multiple = false, accept = ACCEPT_ATTR } = {}) {
 	return new Promise((resolve, reject) => {
-		if (cancelled(signal)) { resolve(null); return }
+		if (cancelled(signal)) { resolve(multiple ? [] : null); return }
 		if (typeof document === 'undefined') {
 			reject(new Error('当前环境不支持文件选择'))
 			return
@@ -390,7 +390,8 @@ export function pickFile({ signal } = {}) {
 
 		const input = document.createElement('input')
 		input.type = 'file'
-		input.accept = ACCEPT_ATTR
+		input.accept = accept
+		input.multiple = multiple
 		input.style.position = 'fixed'
 		input.style.left = '-9999px'
 		input.style.opacity = '0'
@@ -410,11 +411,11 @@ export function pickFile({ signal } = {}) {
 			if (settled) return
 			settled = true
 			cleanup()
-			resolve(file)
+			resolve(multiple ? file || [] : file)
 		}
 
 		input.onchange = () => {
-			finish(input.files && input.files[0] ? input.files[0] : null)
+			finish(multiple ? Array.from(input.files || []) : input.files && input.files[0] ? input.files[0] : null)
 		}
 		input.oncancel = cancel
 
@@ -431,6 +432,8 @@ export function pickFile({ signal } = {}) {
 		catch (error) { settled = true; cleanup(); reject(error) }
 	})
 }
+
+export function pickFiles(options = {}) { return pickFile({ ...options, multiple: true }) }
 
 function readWithFileReader(file, mode, { signal } = {}) {
 	return new Promise((resolve, reject) => {

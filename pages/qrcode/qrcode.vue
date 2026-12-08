@@ -78,10 +78,12 @@
 			<image class="qr-zoom-image" :src="qrImage" mode="aspectFit" />
 			<text class="qr-zoom-close">点击任意处关闭</text>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, storeState, visibleNotes as notes } from '../../src/core/notesStore.js'

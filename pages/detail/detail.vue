@@ -137,10 +137,12 @@
 			<text class="toolbar-item" @click="share">↗ 分享</text>
 			<text class="toolbar-item" @click="ai">✧ AI 整理</text>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, ref, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import {

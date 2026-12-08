@@ -80,3 +80,10 @@ test('print/PDF uses the same order and safely renders hostile text around cards
 	assert.ok(!html.includes('<script>alert(1)</script>'))
 	assert.ok(!html.includes(cardMarker('first')))
 })
+
+test('generated summaries cannot swallow the first inline reference during export', () => {
+	const note = { title: '摘要兼容', content: body, summary: body.slice(0, 18) + '…', cards: [first] }
+	const imported = extractFormulaCardsFromMarkdown(noteToMarkdown(note))
+	assert.ok(imported.content.includes('之前')); assert.ok(imported.content.includes('之后'))
+	assert.equal(splitNoteDocument(imported.content, imported.cards).filter(block => block.kind === 'card' && block.inline).length, 1)
+})

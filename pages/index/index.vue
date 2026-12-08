@@ -134,7 +134,7 @@
 						<text class="lab-link">打开知识树 →</text>
 					</view>
 
-					<view class="lab-card lab-card-palette" @click="goMine">
+					<view class="lab-card lab-card-palette">
 						<geometry-art kind="petals" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">04</text>
@@ -194,26 +194,22 @@
 						<text class="lab-link">打开登录 →</text>
 					</view>
 
-					<view class="lab-card" @click="goShare">
+					<view class="lab-card lab-card-reserved">
 						<geometry-art kind="knot" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">07</text>
 							<text class="lab-arrow">↗</text>
 						</view>
-						<text class="lab-title">点赞 · 收藏 · 关注</text>
-						<text class="lab-desc">共享广场的赞、收藏、关注先记在本机，收藏可回「我的收藏」；服务未开通时不会跨设备同步。</text>
-						<text class="lab-link">去共享广场 →</text>
+						<text class="lab-title">预留位置</text>
 					</view>
 
-					<view class="lab-card" @click="goNotes">
+					<view class="lab-card lab-card-reserved">
 						<geometry-art kind="steps" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">08</text>
 							<text class="lab-arrow">↗</text>
 						</view>
-						<text class="lab-title">本地优先 · 云端同步</text>
-						<text class="lab-desc">先写本机，再在后台排队同步；未登录或服务不可用时保持本地模式，原有本机笔记需要你逐条确认迁移。</text>
-						<text class="lab-link">打开笔记仓库 →</text>
+						<text class="lab-title">预留位置</text>
 					</view>
 				</view>
 			</view>
@@ -315,10 +311,12 @@
 			</view>
 			<view class="geometry-afterword" aria-hidden="true"></view>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, openNewNote, visibleNotes as notes } from '../../src/core/notesStore.js'

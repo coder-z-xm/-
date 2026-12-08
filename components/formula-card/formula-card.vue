@@ -23,6 +23,7 @@
 			<button class="graph-button" @click="resetView">复位</button>
 			<button class="graph-button" :class="{ active: panEnabled }" @click="panEnabled = !panEnabled">{{ panEnabled ? '平移已开启' : '拖动平移' }}</button>
 			<button v-if="derivativeAllowed" class="graph-button" :class="{ active: showDerivative }" @click="showDerivative = !showDerivative">{{ showDerivative ? '隐藏数值导数' : '显示数值导数' }}</button>
+			<button v-if="template.mode === 'surface3d'" class="graph-button" :class="{ active: sectionEnabled }" @click="sectionEnabled = !sectionEnabled">{{ sectionEnabled ? '关闭剖面' : '剖面分析' }}</button>
 		</view>
 		<view v-if="graph" ref="graphEl" class="graph" :class="{ 'can-pan': panEnabled }" role="img" tabindex="0" :aria-label="graphAria" :style="{ backgroundImage: `url(&quot;${graph.dataUri}&quot;)` }">
 			<view v-if="selectedPoint" class="graph-point" :style="{ left: selectedPoint.left + '%', top: selectedPoint.top + '%' }"></view>
@@ -31,6 +32,18 @@
 		<text v-else class="point-hint">{{ graphHint }}</text>
 		<text v-if="showDerivative && derivativeAllowed" class="derivative-hint">绿色虚线为数值差分近似；不可导点与不稳定采样会断开。</text>
 		<text v-if="graphResult.error" class="entry-error">{{ graphResult.error }}</text>
+		<view v-if="sectionEnabled && template.mode === 'surface3d'" class="section-panel">
+			<view class="graph-toolbar">
+				<text>剖切平面</text>
+				<button v-for="axis in ['x', 'y', 'z']" :key="axis" class="graph-button" :class="{ active: sectionAxis === axis }" @click="sectionAxis = axis">{{ axis }} = 常数</button>
+			</view>
+			<text class="point-readout">{{ sectionAxis }} = {{ sectionOffset.toFixed(2) }}</text>
+			<slider :value="sectionOffset" :min="sectionRange[0]" :max="sectionRange[1]" :step="0.01" :activeColor="accent" :block-size="20" @changing="changeSection" @change="changeSection" />
+			<view v-if="sectionGraph" class="graph" role="img" :aria-label="'独立剖线图，平面 ' + sectionAxis + ' = ' + sectionOffset" :style="{ backgroundImage: `url(&quot;${sectionGraph.dataUri}&quot;)` }"></view>
+			<text class="point-hint">{{ sectionData?.segments.length ? `剖线长度约 ${sectionData.length.toFixed(3)}，${sectionData.segments.length} 条采样线段` : '当前平面未截出可见剖线' }}。网格求交近似；改变平面位置可单独观察剖线。</text>
+			<text v-if="sectionData?.coincident" class="point-hint">平面与部分网格面重合，该部分没有唯一剖线。</text>
+			<button v-if="sectionData?.segments.length" class="graph-button" @click="copySection">复制剖线坐标</button>
+		</view>
 		<view class="color-picker">
 			<text class="color-label">图形颜色</text>
 			<view class="color-options">
@@ -69,6 +82,7 @@ import { onHide } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'
 import { currentAccent } from '../../src/core/palette.js'
 import { SURFACE_DEFAULT_VIEW, SURFACE_MAX_ELEVATION, buildFormulaGraph, nearestFormulaPoint, panFormulaWindow, zoomFormulaWindow } from '../../src/core/formulaGraph.js'
+import { sliceSurface, buildSectionGraph } from '../../src/core/surfaceSection.js'
 import {
 	buildFormulaCardLink, createFormulaCard, formulaAnimationValue, formulaCardText, formulaParameters, getFormulaTemplate,
 	normalizeFormulaCard, parseShmFormula, validateCustomFormula
@@ -91,6 +105,7 @@ const animationKey = ref('')
 const viewWindow = ref(null)
 const viewAngles = ref({ ...SURFACE_DEFAULT_VIEW })
 const showDerivative = ref(false)
+const sectionEnabled = ref(false), sectionAxis = ref('z'), sectionOffset = ref(0)
 // Dragging is the primary way to move the drawing; the toolbar button can lock it.
 const panEnabled = ref(true)
 let animationFrame = 0
@@ -128,6 +143,12 @@ function setGraphColor(value) {
 const template = computed(() => getFormulaTemplate(localCard.value))
 const parameters = computed(() => formulaParameters(template.value))
 const derivativeAllowed = computed(() => !template.value.mode || template.value.mode === 'cartesian')
+const sectionRange = computed(() => template.value.window?.[sectionAxis.value] || [-3, 3])
+const sectionData = computed(() => sectionEnabled.value && template.value.mode === 'surface3d' ? sliceSurface(template.value, localCard.value.params, { axis: sectionAxis.value, offset: sectionOffset.value }) : null)
+const sectionGraph = computed(() => sectionData.value ? buildSectionGraph(sectionData.value, { accent: graphAccent.value, dark: isDark.value }) : null)
+watch(sectionRange, range => { sectionOffset.value = Math.min(range[1], Math.max(range[0], sectionOffset.value)) })
+function changeSection(event) { const value = Number(event.detail.value); if (Number.isFinite(value)) sectionOffset.value = Math.min(sectionRange.value[1], Math.max(sectionRange.value[0], value)) }
+function copySection() { if (sectionData.value) uni.setClipboardData({ data: JSON.stringify(sectionData.value, null, 2) }) }
 const formula = computed(() => formulaCardText(localCard.value))
 const meta = computed(() => {
 	try { return typeof template.value.meta === 'function' ? template.value.meta(localCard.value.params) : template.value.meta || [] }
@@ -142,7 +163,7 @@ const graphAria = computed(() => template.value.mode === 'surface3d'
 	? `${template.value.name}曲面，点击坐标轴选中，Ctrl 加号或减号缩放该轴`
 	: `${template.value.name}曲线，点击曲线可读取采样点坐标`)
 const graphResult = computed(() => {
-	try { return { graph: buildFormulaGraph(template.value, localCard.value.params, { dark: isDark.value, accent: graphAccent.value, window: viewWindow.value || undefined, view: viewAngles.value, axisScale: axisScale.value, selectedAxis: selectedAxis.value, derivative: showDerivative.value && derivativeAllowed.value }), error: '' } }
+	try { return { graph: buildFormulaGraph(template.value, localCard.value.params, { dark: isDark.value, accent: graphAccent.value, window: viewWindow.value || undefined, view: viewAngles.value, axisScale: axisScale.value, selectedAxis: selectedAxis.value, derivative: showDerivative.value && derivativeAllowed.value, sectionSegments: sectionData.value?.segments }), error: '' } }
 	catch (error) { return { graph: null, error: error.message } }
 })
 const graph = computed(() => graphResult.value.graph)
@@ -153,7 +174,7 @@ watch(() => props.modelValue || props.card, value => {
 watch(() => props.readonly, value => { if (value) stopAnimation() })
 watch(panEnabled, value => { if (!value) cancelGraphPan() })
 watch(graph, () => { selectedPoint.value = null })
-watch(() => localCard.value.type, () => { resetView(); showDerivative.value = false; loadGraphColor() })
+watch(() => localCard.value.type, () => { resetView(); showDerivative.value = false; sectionEnabled.value = false; loadGraphColor() })
 
 function syncInput() {
 	const p = localCard.value.params
@@ -424,6 +445,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.section-panel { display: grid; gap: 10px; margin: 16px 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .formula-card { position: relative; padding: 26px; background: linear-gradient(180deg,var(--surface-top),var(--surface-bottom)); border: 1px solid var(--surface-border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg),var(--edge-highlight); }
 .card-head,.entry-row,.slider-head,.card-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .card-copy { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

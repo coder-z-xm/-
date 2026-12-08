@@ -50,10 +50,12 @@
 				<view class="btn btn-ghost empty-btn" @click="openApp">打开知序</view>
 			</view>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
+import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { decodeNotePayload, noteShareText } from '../../src/core/qrshare.js'

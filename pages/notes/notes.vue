@@ -60,9 +60,26 @@
 				<text class="list-count">
 					{{ searching ? '全库搜索 · ' : '' }}{{ filtered.length }} 条笔记
 				</text>
-				<text class="list-create" @click="create">＋ 新建</text>
+				<view class="library-actions">
+					<button class="batch-button" :disabled="importing" @click="batchImport">批量导入文件</button>
+					<button class="batch-button" @click="showCodeSplitter = !showCodeSplitter">代码分割</button>
+					<text class="list-create" @click="create">＋ 新建</text>
+				</view>
+			</view>
+			<view v-if="importing || importResults.length || importError" class="batch-panel" role="status" aria-live="polite">
+				<text>{{ importing ? `正在导入 ${importProgress.completed}/${importProgress.total} · ${importProgress.name}` : importSummary }}</text>
+				<text class="batch-hint">MD / PDF / PNG / JPG；每个文件单独建立私有笔记，云账号下先保存到本机再排队同步。</text>
+				<button v-if="importing" class="batch-button" @click="cancelImport">取消剩余导入</button>
+				<text v-if="importError">{{ importError }}</text>
+				<scroll-view v-if="importResults.length" scroll-y class="batch-results">
+					<view v-for="(result, index) in importResults" :key="index" class="batch-result">
+						<text>{{ result.name }} · {{ result.status === 'saved' ? '已保存' : result.status === 'failed' ? result.error : '未导入 / 已取消' }}</text>
+						<button v-if="result.status === 'saved'" class="batch-button" @click="detail(result.id)">打开</button>
+					</view>
+				</scroll-view>
 			</view>
 
+			<code-segmenter v-if="showCodeSplitter" />
 			<!-- 笔记卡片 -->
 			<view class="note-grid" v-if="filtered.length > 0">
 				<view class="note-card" v-for="(row, index) in searchRows" :key="row.note.id" @click="detail(row.note.id)">
@@ -112,13 +129,19 @@
 				<text class="ai-arrow">→</text>
 			</view>
 		</view>
+		<app-footer />
 	</view>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
-import { ensureNotesLoaded, openNewNote, storeState, visibleNotes as notes } from '../../src/core/notesStore.js'
+import AppFooter from '../../components/app-footer/app-footer.vue'
+import { computed, ref, onBeforeUnmount, watch } from 'vue'
+import { onHide, onShow } from '@dcloudio/uni-app'
+import { ensureNotesLoaded, openNewNote, saveNote, createNoteId, storeState, visibleNotes as notes } from '../../src/core/notesStore.js'
+import { ensureUserLoaded, user } from '../../src/core/userStore.js'
+import { currentAuthorName } from '../../src/core/permissions.js'
+import { pickFiles } from '../../src/core/fileImport.js'
+import { importFilesAsNotes } from '../../src/core/batchImport.js'
 import { DEFAULT_CATEGORIES } from '../../src/core/categories.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { consumeSearchFocus, searchNotes, searchTextParts, searchNotePreview } from '../../src/core/search.js'
@@ -126,10 +149,45 @@ import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import SearchHighlight from '../../components/search-highlight/search-highlight.vue'
+import CodeSegmenter from '../../components/code-segmenter/code-segmenter.vue'
 
 const current = ref('全部')
+const showCodeSplitter = ref(false)
 const keyword = ref('')
 const searchFocus = ref(false)
+const importing = ref(false), importResults = ref([]), importError = ref('')
+const importProgress = ref({ completed: 0, total: 0, name: '' })
+const importSummary = computed(() => {
+	const count = status => importResults.value.filter(result => result.status === status).length
+	return `导入结束：${count('saved')} 篇已保存，${count('failed')} 项失败，${count('cancelled')} 项未导入`
+})
+let importController = null
+const importIdentity = () => `${user.cloud}:${user.loggedIn}:${user.id || ''}`
+function cancelImport() { importController?.abort() }
+onHide(cancelImport)
+onBeforeUnmount(cancelImport)
+watch(importIdentity, () => { cancelImport(); importResults.value = []; importError.value = '' }, { flush: 'sync' })
+async function batchImport() {
+	if (importing.value) return
+	ensureUserLoaded()
+	const identity = importIdentity()
+	importing.value = true; importResults.value = []; importError.value = ''
+	importController = new AbortController()
+	try {
+		const files = await pickFiles({ signal: importController.signal })
+		if (!files.length || importController.signal.aborted || importIdentity() !== identity) return
+		await ensureNotesLoaded()
+		if (importController.signal.aborted || importIdentity() !== identity) return
+		await importFilesAsNotes(files, {
+			save: saveNote, createId: createNoteId, currentIdentity: importIdentity, author: currentAuthorName(), signal: importController.signal,
+			onProgress(progress) {
+				if (importIdentity() !== identity) return
+				importProgress.value = progress; importResults.value = progress.results
+			}
+		})
+	} catch (error) { if (importIdentity() === identity) importError.value = error.message || '导入失败' }
+	finally { importing.value = false; importController = null }
+}
 
 // 分类改为用户自由填写后，筛选栏要跟着笔记里出现的分类动态增长
 const categories = computed(() => {
@@ -205,6 +263,12 @@ function ai() {
 </script>
 
 <style scoped>
+.library-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.batch-button { margin: 0; padding: 5px 10px; font-size: 12px; line-height: 1.7; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.batch-panel { display: grid; gap: 10px; padding: 16px; margin: 16px 0; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 13px; }
+.batch-hint { font-size: 12px; color: var(--muted); line-height: 1.7; }
+.batch-results { max-height: 240px; }
+.batch-result { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; overflow-wrap: anywhere; }
 /* 页头 */
 .page-head {
 	display: flex;
