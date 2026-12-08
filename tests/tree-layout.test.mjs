@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { createTreePointer, defaultTreePositions, readTreePositions, settleTreeNode, treeBounds, zoomTreeAt } from '../src/core/treeLayout.js'
+import { MAP_KINDS, knowledgeEdgeSvg } from '../src/core/knowledgeMap.js'
 
 const event = (x, y, pointerId = 1, extra = {}) => ({ clientX: x, clientY: y, pointerId, button: 0, isPrimary: true, preventDefault() {}, ...extra })
 function pointerHarness() {
@@ -109,12 +110,12 @@ function pageHarness(raw = '', storageFails = false) {
 		onMounted: fn => { hooks.mounted = fn }, onShow: fn => { hooks.show = fn }, onHide: fn => { hooks.hide = fn }, onUnmounted() {},
 		nextTick: () => Promise.resolve(), ensureNotesLoaded: () => Promise.resolve(), notes: [note],
 		isDark: { value: false }, currentAccent: () => '#333333', paletteClass: { value: '' },
-		createTreePointer, defaultTreePositions, readTreePositions, settleTreeNode, treeBounds, zoomTreeAt,
+		createTreePointer, defaultTreePositions, readTreePositions, settleTreeNode, treeBounds, zoomTreeAt, MAP_KINDS, knowledgeEdgeSvg,
 		window: { addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name), matchMedia: () => ({ matches: true }), cancelAnimationFrame() {} },
 		uni: { getStorageSync: () => raw, setStorageSync: (key, value) => { if (storageFails) throw Error('full'); writes.push({ key, value }) } }
 	}
 	vm.createContext(context)
-	const api = vm.runInContext(script + '\n;({nodes,positions,view,pointer,preview,storageWarning,undoStack,redoStack,onPointerDown,onPointerMove,onPointerUp,onPointerCancel,onBlur,onDragKey,onCanvasKey,undoLayout,redoLayout,resetLayout});', context)
+	const api = vm.runInContext(script + '\n;({nodes,positions,view,pointer,preview,storageWarning,undoStack,redoStack,onPointerDown,onPointerMove,onPointerUp,onPointerCancel,onBlur,onDragKey,onCanvasKey,undoLayout,redoLayout,resetLayout,mapData,mapToolsRef,openNote,customLinkStyle});', context)
 	hooks.mounted()
 	const target = { closest: selector => selector === '[data-tree-node]' ? target : null, getAttribute: () => 'a', focus() {} }
 	return { api, writes, note, hooks, listeners, down: e => api.onPointerDown({ ...e, target }) }
@@ -136,6 +137,19 @@ test('page integrates scaled dragging, reload, undo and redo without changing no
 	h.api.redoLayout(); assert.deepEqual({ ...h.api.positions.value.a }, saved)
 	const reloaded = pageHarness(JSON.stringify(h.api.positions.value))
 	assert.deepEqual({ x: reloaded.api.nodes.value[0].x, y: reloaded.api.nodes.value[0].y }, saved)
+})
+
+test('custom nodes enter the actual tree canvas and colored arrows follow dragged coordinates', () => {
+	const h = pageHarness(), inspected = []
+	h.api.mapData.value = { nodes: [{ id: 'map_1', title: '公式', kind: 'formula', body: 'a+b', url: '' }], edges: [{ id: 'edge_1', from: 'a', to: 'map_1', style: 'dashed', color: '#00824e', width: 4, arrow: true }] }
+	h.api.mapToolsRef.value = { inspectNode: id => inspected.push(id) }
+	assert.equal(h.api.nodes.value.length, 2)
+	const initial = h.api.customLinkStyle.value.backgroundImage
+	h.api.positions.value = { map_1: { x: 600, y: 100 } }
+	assert.notEqual(h.api.customLinkStyle.value.backgroundImage, initial)
+	assert.match(decodeURIComponent(h.api.customLinkStyle.value.backgroundImage), /marker-end/)
+	h.api.openNote(h.api.nodes.value.find(node => node.id === 'map_1').note)
+	assert.deepEqual(inspected, ['map_1']); assert.equal(h.note.content, 'unchanged')
 })
 
 test('page cancel, Escape, blur and hide do not save or leave a preview/listeners', () => {

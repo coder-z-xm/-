@@ -4,9 +4,9 @@
 		<view class="shell">
 			<view class="page-head">
 				<view>
-					<text class="eyebrow">Knowledge Tree · {{ pad(notes.length) }} Blocks</text>
+					<text class="eyebrow">Knowledge Tree · {{ pad(nodes.length) }} Blocks</text>
 					<text class="page-title">知识树</text>
-					<text class="page-desc">每篇笔记是一根枝。拖动整理，沿着连线发现知识。</text>
+					<text class="page-desc">连接笔记、词语、公式和资料。添加节点，拖动整理，沿着箭头发现知识。</text>
 				</view>
 				<view class="tree-tools">
 					<button class="tool-button" :disabled="!undoStack.length" aria-label="撤销布局调整" @click="undoLayout">↶</button>
@@ -14,16 +14,18 @@
 					<button class="tool-button tool-label" @click="resetLayout">重新舒展</button>
 				</view>
 			</view>
-			<view ref="viewportRef" class="tree-viewport" :class="{ 'is-panning': panning, 'is-moving': !!draggingId }" tabindex="0" role="region" aria-label="知识树画布，可拖动笔记或空白处，使用工具栏缩放">
+			<knowledge-map-tools ref="mapToolsRef" v-model="mapData" :notes="notes" :selected-id="selectedId" @select="selectNode" />
+			<view ref="viewportRef" class="tree-viewport" :class="{ 'is-panning': panning, 'is-moving': !!draggingId }" tabindex="0" role="region" aria-label="知识树画布，可拖动节点或空白处，使用工具栏缩放">
 				<view class="canvas-caption"><view class="status-dot"></view><text>我的知识脉络</text></view>
 				<view class="tree-world" :style="worldStyle">
 					<view class="tree-links" :style="linkStyle"></view>
+					<view class="tree-custom-links" :style="customLinkStyle"></view>
 					<view class="tree-root"><text class="root-seal">知</text><text class="root-name">知序</text></view>
 					<view
 						v-for="node in nodes" :key="node.id" class="tree-topic"
 						:class="{ 'is-left': node.x < 0, 'is-selected': selectedId === node.id, 'is-dragging': draggingId === node.id, 'is-settling': settlingId === node.id }"
 						:style="topicStyle(node)" :data-tree-node="node.id" tabindex="0" role="button"
-						:aria-label="node.note.title + '，可拖动调整位置，按 Enter 打开笔记'"
+						:aria-label="node.note.title + '，可拖动调整位置，按 Enter 打开内容'"
 						@click.stop="selectNode(node.id)" @dblclick.stop="openNote(node.note)"
 					>
 						<view class="topic-copy">
@@ -33,7 +35,7 @@
 						<view class="topic-line"><view class="topic-dot"></view></view>
 					</view>
 				</view>
-				<view v-if="!notes.length" class="tree-empty">
+				<view v-if="!nodes.length" class="tree-empty">
 					<text>从一篇笔记，长出自己的知识树。</text>
 					<button class="tool-button tool-label" @click="goToNotes">前往笔记仓库 ↗</button>
 				</view>
@@ -48,7 +50,7 @@
 				</view>
 			</view>
 			<view class="tree-footer">
-				<text>{{ pad(notes.length) }} 根一级枝 · 双击或按 Enter 阅读笔记</text>
+				<text>{{ pad(nodes.length) }} 个节点 · 双击或按 Enter 查看内容</text>
 				<text :class="{ 'save-warning': storageWarning }">{{ storageWarning || '布局仅保存在本机' }}</text>
 			</view>
 		</view>
@@ -65,8 +67,14 @@ import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import { createTreePointer, defaultTreePositions, readTreePositions, settleTreeNode, treeBounds, zoomTreeAt } from '../../src/core/treeLayout.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import KnowledgeMapTools from '../../components/knowledge-map-tools/knowledge-map-tools.vue'
+import { MAP_KINDS, knowledgeEdgeSvg } from '../../src/core/knowledgeMap.js'
+import { currentAccent } from '../../src/core/palette.js'
 
 const LAYOUT_KEY = 'zhixu-tree-layout:v2'
+const mapData = ref({ nodes: [], edges: [] })
+const mapToolsRef = ref(null)
+const allEntries = computed(() => [...notes, ...mapData.value.nodes.map(node => ({ id: node.id, title: node.title, category: MAP_KINDS[node.kind], mapNode: node }))])
 const positions = ref(loadPositions())
 const viewportRef = ref(null)
 const viewportSize = reactive({ width: 900, height: 600 })
@@ -88,13 +96,18 @@ let fitted = false
 let visibilityEpoch = 0
 let capturedPointer = null
 
-const defaults = computed(() => defaultTreePositions(notes.map(note => note.id).sort()))
-const nodes = computed(() => notes.map(note => {
+const defaults = computed(() => defaultTreePositions(allEntries.value.map(note => note.id).sort()))
+const nodes = computed(() => allEntries.value.map(note => {
 	const saved = Object.prototype.hasOwnProperty.call(positions.value, note.id) ? positions.value[note.id] : null
 	const point = preview.value?.id === note.id ? preview.value : saved || defaults.value[note.id]
 	return { id: note.id, note, x: point.x, y: point.y }
 }))
 const bounds = computed(() => treeBounds(nodes.value))
+const customLinkStyle = computed(() => {
+	if (!mapData.value.edges.length) return {}
+	const box = bounds.value, svg = knowledgeEdgeSvg(nodes.value, mapData.value.edges, box, currentAccent(isDark.value))
+	return { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px', backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` }
+})
 const worldStyle = computed(() => ({ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})` }))
 const linkStyle = computed(() => {
 	const box = bounds.value
@@ -238,6 +251,7 @@ function detachDragListeners() {
 function selectNode(id) { if (Date.now() >= suppressClickUntil) selectedId.value = id }
 function openNote(note) {
 	if (Date.now() < suppressClickUntil || pointer.active) return
+	if (note.mapNode) { selectedId.value = note.id; mapToolsRef.value?.inspectNode(note.id); return }
 	uni.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(note.id) })
 }
 function goToNotes() { uni.switchTab({ url: '/pages/notes/notes' }) }
@@ -375,14 +389,15 @@ onShow(async () => {
 })
 onHide(disconnectViewport)
 onUnmounted(disconnectViewport)
-watch(() => notes.map(note => note.id).join('\u0000'), () => {
-	if (pointer.active?.data.kind === 'node' && !notes.some(note => note.id === pointer.active.data.id)) pointer.cancel()
-	if (selectedId.value && !notes.some(note => note.id === selectedId.value)) selectedId.value = ''
+watch(() => allEntries.value.map(note => note.id).join('\u0000'), () => {
+	if (pointer.active?.data.kind === 'node' && !allEntries.value.some(note => note.id === pointer.active.data.id)) pointer.cancel()
+	if (selectedId.value && !allEntries.value.some(note => note.id === selectedId.value)) selectedId.value = ''
 	if (!Object.keys(positions.value).length && !pointer.active) fitTree()
 })
 </script>
 
 <style scoped>
+.tree-custom-links { position: absolute; pointer-events: none; background-repeat: no-repeat; background-size: 100% 100%; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-top: 48px; }
 .page-title { display: block; margin-top: 10px; font-family: var(--font-display); font-size: clamp(30px, 6vw, 44px); font-weight: 600; letter-spacing: -0.03em; }
 .page-desc { display: block; margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.8; }
