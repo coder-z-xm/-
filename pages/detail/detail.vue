@@ -16,6 +16,7 @@
 					</view>
 
 					<text class="article-title">{{ note.title }}</text>
+					<note-metrics ref="metricPanel" :note="note" record-view explain />
 
 					<view class="article-byline">
 						<view class="byline-avatar">{{ note.author.slice(0, 1) }}</view>
@@ -184,6 +185,7 @@ import {
 } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import NoteDocument from '../../components/note-document/note-document.vue'
+import NoteMetrics from '../../components/note-metrics/note-metrics.vue'
 import NoteDiscussion from '../../components/note-discussion/note-discussion.vue'
 import NoteAttachments from '../../components/note-attachments/note-attachments.vue'
 import { linkCloudAttachment, unlinkCloudAttachment } from '../../src/core/attachmentLinks.js'
@@ -192,6 +194,7 @@ import { normalizeFormulaCards } from '../../src/core/formulaCards.js'
 import { listNoteVersions, recordNoteVersion } from '../../src/core/noteHistory.js'
 
 const id = ref('')
+const metricPanel = ref(null)
 const remoteNote = ref(null)
 const remoteError = ref('')
 const loadingRemote = ref(false)
@@ -384,6 +387,7 @@ function exportMarkdown() {
 
 	const result = exportNoteMarkdown(note.value)
 	if (result.ok) {
+		metricPanel.value?.recordDownload()
 		uni.showToast({ title: '已开始下载 Markdown', icon: 'none' })
 		return
 	}

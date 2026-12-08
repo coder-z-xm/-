@@ -73,6 +73,7 @@ import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import { noteMetrics } from '../../src/core/noteMetricsStore.js'
 
 onShow(() => {
 	ensureNotesLoaded()
@@ -100,7 +101,10 @@ function copyFallback(content, label) {
 
 function exportAll() {
 	const result = exportAllMarkdown(exportable.value, '知序笔记导出')
-	if (result.ok) toast('已开始下载 Markdown')
+	if (result.ok) {
+		exportable.value.forEach(note => { noteMetrics.record(note, 'download').catch(() => {}) })
+		toast('已开始下载 Markdown')
+	}
 
 	if (!result.ok && result.reason !== 'empty') {
 		copyFallback(notesToMarkdown(exportable.value, '知序笔记导出'), ' Markdown')
@@ -117,6 +121,7 @@ function printAll() {
 function exportOne(note) {
 	const result = exportNoteMarkdown(note)
 	if (result.ok) {
+		noteMetrics.record(note, 'download').catch(() => {})
 		toast('已开始下载')
 		return
 	}

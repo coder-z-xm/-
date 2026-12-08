@@ -121,6 +121,37 @@ test('filtered pagination advances by raw rows and cannot truncate a snapshot at
 	assert.equal(next.hasMore, false)
 })
 
+test('note metrics retry IDs are idempotent and do not mutate note versions', async () => {
+	const h = serverHarness(), before = structuredClone(h.db.tables.get('notes').get(PUB))
+	const event = { targetId: PUB, kind: 'view', eventId: 'browser_random_event_0001' }
+	await Promise.all(Array.from({ length: 8 }, () => h.api.recordMetric(event)))
+	assert.equal(h.db.tables.get('zhixu-note-metrics').size, 1)
+	assert.equal((await h.api.metricCounts({ targetId: PUB })).metrics.views, 1)
+	await h.api.recordMetric({ ...event, kind: 'download' })
+	await h.api.recordMetric({ ...event, kind: 'download', eventId: 'browser_random_event_0002' })
+	assert.equal((await h.api.metricCounts({ targetId: PUB })).metrics.downloads, 2)
+	assert.deepEqual(h.db.tables.get('notes').get(PUB), before)
+})
+
+test('private metrics require the author token and do not reveal existence to strangers', async () => {
+	const h = serverHarness(), event = { targetId: PRIVATE, kind: 'view', eventId: 'browser_random_event_0001' }
+	assert.equal((await h.api.recordMetric(event)).code, 'NOT_AVAILABLE')
+	assert.equal((await h.api.recordMetric({ ...event, token: h.tokenB })).code, 'NOT_AVAILABLE')
+	assert.equal((await h.api.metricCounts({ targetId: PRIVATE })).code, (await h.api.metricCounts({ targetId: 'missing_note' })).code)
+	assert.equal((await h.api.recordMetric({ ...event, token: h.tokenA })).ok, true)
+	assert.equal((await h.api.metricCounts({ targetId: PRIVATE, token: h.tokenA })).metrics.views, 1)
+	assert.equal((await h.api.metricCounts({ targetId: PRIVATE, token: 'bad' })).ok, false)
+})
+
+test('metric inputs are strict and withdrawing public access hides previous totals', async () => {
+	const h = serverHarness(), event = { targetId: PUB, kind: 'view', eventId: 'browser_random_event_0001' }
+	for (const patch of [{ kind: 'like' }, { eventId: '../bad' }, { targetId: 'bad' }]) assert.equal((await h.api.recordMetric({ ...event, ...patch })).code, 'INVALID_PARAM')
+	await h.api.recordMetric(event)
+	h.db.tables.get('notes').get(PUB).shared = false
+	assert.equal((await h.api.metricCounts({ targetId: PUB })).code, 'NOT_AVAILABLE')
+	assert.equal((await h.api.metricCounts({ targetId: PUB, token: h.tokenA })).metrics.views, 1)
+})
+
 function clientHarness(request = async () => ({}), records = new Map()) {
 	let identity = { loggedIn: true, cloud: true, id: UID_A }
 	let saved = { token: 'token-a', user: { uid: UID_A } }

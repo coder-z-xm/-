@@ -90,6 +90,7 @@
 
 					<search-highlight class="card-title" :parts="row.title" />
 					<search-highlight class="card-desc" :parts="row.preview.parts" />
+					<note-metrics :note="row.note" />
 					<text v-if="searching && row.preview.source === 'content'" class="card-time">正文匹配</text>
 					<view v-if="row.author.some(part => part.match)" class="card-time">作者：<search-highlight :parts="row.author" /></view>
 
@@ -150,6 +151,7 @@ import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import SearchHighlight from '../../components/search-highlight/search-highlight.vue'
 import CodeSegmenter from '../../components/code-segmenter/code-segmenter.vue'
+import NoteMetrics from '../../components/note-metrics/note-metrics.vue'
 
 const current = ref('全部')
 const showCodeSplitter = ref(false)

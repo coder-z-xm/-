@@ -56,6 +56,7 @@
 
 					<text class="post-title">{{ note.title }}</text>
 					<text class="post-desc">{{ note.summary }}</text>
+					<note-metrics :note="note" />
 
 					<view class="chips">
 						<text class="chip" v-for="tag in note.tags" :key="tag">#{{ tag }}</text>
@@ -90,6 +91,7 @@
 </template>
 
 <script setup>
+import NoteMetrics from '../../components/note-metrics/note-metrics.vue'
 import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'

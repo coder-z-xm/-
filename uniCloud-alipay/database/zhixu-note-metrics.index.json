@@ -1,0 +1,3 @@
+[
+	{ "IndexName": "target_kind", "MgoKeySchema": { "MgoIndexKeys": [{ "Name": "target_id", "Direction": "1", "Type": "varchar" }, { "Name": "kind", "Direction": "1", "Type": "varchar" }], "MgoIsUnique": false, "MgoIsSparse": false } }
+]

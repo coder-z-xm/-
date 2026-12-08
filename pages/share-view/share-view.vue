@@ -13,6 +13,7 @@
 					</view>
 
 					<text class="article-title">{{ note.title }}</text>
+					<note-metrics v-if="note.id" :note="note" record-view />
 
 					<view class="article-byline">
 						<view class="byline-avatar">{{ note.author.slice(0, 1) }}</view>
@@ -64,6 +65,7 @@ import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import NoteDocument from '../../components/note-document/note-document.vue'
+import NoteMetrics from '../../components/note-metrics/note-metrics.vue'
 import NoteAttachments from '../../components/note-attachments/note-attachments.vue'
 import { cloudGetNote } from '../../src/core/cloud.js'
 import { CLOUD_NOTE_ID_PATTERN, fromCloudNote } from '../../src/core/cloudModel.js'

@@ -444,3 +444,9 @@ node scripts/verify.mjs --syntax-only
 - 授权与评论：`cloudfunctions/zhixu-collab/index.obj.js`、`src/core/collabCloud.js`
 - 同步与迁移：`src/core/sync.js`、`src/core/notesStore.js`、`src/core/cloudModel.js`、`src/core/permissions.js`
 - 数据库：`database/*.schema.json`、`database/*.index.json`
+# 2026-12-08 新增浏览与下载统计部署项
+
+- 新增集合 `zhixu-note-metrics`，上传其 `.schema.json` 和 `.index.json`，客户端读写权限全部关闭；再部署新版 `zhixu-social`，新增 `recordMetric` / `metricCounts`。
+- 匿名只统计公开笔记；私有笔记仅作者有效token可读写指标。重复事件ID不增加记录，不修改notes正文或版本。`target_id + kind` 索引用于聚合计数。
+- 浏览在同一浏览器/身份30分钟内去重；下载仅指成功发起Markdown导出，不证明文件落盘，打印和复制不计。离线事件按身份保留，本机数字不等于全球统计。
+- 本批仅本地mock/编译验证，尚未部署，需验证匿名/作者/其他账号、公开撤回、重复请求/掉线重试和两个浏览器的相同云总数。未做反作弊/服务端限流；部署前应按实际访问量评估配额与滥用风险。

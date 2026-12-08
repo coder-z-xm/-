@@ -7,6 +7,7 @@ const db = uniCloud.database()
 const social = db.collection('zhixu-social')
 const users = db.collection('zhixu-users')
 const notes = db.collection('notes')
+const metrics = db.collection('zhixu-note-metrics')
 const ID = /^[A-Za-z0-9_-]{6,64}$/
 const KINDS = ['like', 'favorite', 'follow']
 
@@ -30,8 +31,41 @@ async function likeCount(targetId) {
 	const result = await social.where({ kind: 'like', target_id: targetId, active: true }).count()
 	return Number(result.total) || 0
 }
+async function metricCounts(targetId) {
+	const [views, downloads] = await Promise.all(['view', 'download'].map(kind => metrics.where({ target_id: targetId, kind }).count()))
+	return { views: Number(views.total) || 0, downloads: Number(downloads.total) || 0 }
+}
+async function metricAccess(token, targetId) {
+	if (typeof targetId !== 'string' || !ID.test(targetId)) return { error: authCore.fail('INVALID_PARAM', '笔记ID不合法') }
+	let uid = ''
+	if (token !== undefined && token !== '') {
+		const auth = await requireUser(token)
+		if (auth.error) return auth
+		uid = auth.uid
+	}
+	return readable(await getDocument(notes, targetId), uid) ? { uid } : { error: unavailable() }
+}
 
 module.exports = {
+	async recordMetric({ token, targetId, kind, eventId } = {}) {
+		if (!['view', 'download'].includes(kind) || typeof eventId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(eventId)) return authCore.fail('INVALID_PARAM', '统计事件不合法')
+		const access = await metricAccess(token, targetId)
+		if (access.error) return access.error
+		const id = 'm_' + crypto.createHash('sha256').update(`${targetId}\0${kind}\0${eventId}`).digest('hex').slice(0, 48)
+		// One deterministic document per event: repeated requests never increment twice.
+		await metrics.doc(id).set({ target_id: targetId, kind, created_at: new Date() })
+		// Public status may have changed during the write; do not expose private totals.
+		const result = await metricCounts(targetId)
+		const recheck = await metricAccess(token, targetId)
+		return recheck.error || authCore.ok({ targetId, metrics: result })
+	},
+	async metricCounts({ token, targetId } = {}) {
+		const access = await metricAccess(token, targetId)
+		if (access.error) return access.error
+		const result = await metricCounts(targetId)
+		const recheck = await metricAccess(token, targetId)
+		return recheck.error || authCore.ok({ targetId, metrics: result })
+	},
 	async set({ token, kind, targetId, active } = {}) {
 		const auth = await requireUser(token)
 		if (auth.error) return auth.error
