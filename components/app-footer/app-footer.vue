@@ -4,5 +4,5 @@
 	</view>
 </template>
 <style scoped>
-.app-footer { width: 100%; max-width: 1120px; margin: 32px auto 0; padding: 16px 24px calc(24px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; text-align: center; color: var(--faint); font-size: 11px; line-height: 1.9; }
+.app-footer { width: 100%; max-width: 1120px; margin: 32px auto 0; padding: 16px 24px calc(24px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; text-align: left; color: var(--faint); font-size: 11px; line-height: 1.9; }
 </style>

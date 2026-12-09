@@ -73,8 +73,9 @@ test('back-face culling keeps a sensible share of closed surfaces', () => {
 		assert.ok(graph.quads / graph.sampledQuads > 0.15, `${id}: too much culled`)
 		assert.ok(graph.quads / graph.sampledQuads < 0.95, `${id}: culling did not remove back faces`)
 	}
-	// Multi-nappe surfaces legitimately keep far lower sheets visible; single shells must keep the near side.
-	for (const id of ['q3d-ellipsoid', 'q3d-hyperboloid-one', 'solid-sphere', 'solid-cylinder', 'solid-cone', 'solid-torus']) {
+	// Mean visible depth is meaningful for finite shells. An extended open
+	// hyperboloid can expose the lower sheet's outward normals from this camera.
+	for (const id of ['q3d-ellipsoid', 'solid-sphere', 'solid-cylinder', 'solid-cone', 'solid-torus']) {
 		const template = byId[id]
 		const graph = buildFormulaGraph(template, initial(template))
 		assert.ok(graph.depth.visible > graph.depth.sampled, `${id}: culling kept the far side`)

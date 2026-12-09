@@ -71,7 +71,7 @@
 				</view>
 
 				<view class="calendar-foot">
-				<text class="calendar-hint">过去 53 周 · 每天每篇笔记计一次，仅统计我的笔记</text>
+				<view class="calendar-hints"><text class="calendar-hint">过去 53 周 · 每天每篇笔记计一次，仅统计我的笔记</text><text class="calendar-demo-hint">近期空白日期含演示活动 · 点击方格查看</text></view>
 
 					<view class="calendar-legend">
 						<text class="calendar-legend-text">少</text>
@@ -126,7 +126,10 @@
 								<view class="heat-water is-mid"><view class="heat-wave"></view></view>
 								<view class="heat-water is-front"><view class="heat-wave"></view></view>
 							</view>
-							<text class="heat-label">{{ node.label }}</text>
+							<view class="heat-caption">
+								<text class="heat-label">{{ node.label }}</text>
+								<text class="heat-count">{{ node.count }} 篇笔记</text>
+							</view>
 						</view>
 					</view>
 				</view>
@@ -200,7 +203,10 @@
 								<view class="heat-water is-mid"><view class="heat-wave"></view></view>
 								<view class="heat-water is-front"><view class="heat-wave"></view></view>
 							</view>
-							<text class="heat-label">{{ node.label }}</text>
+							<view class="heat-caption">
+								<text class="heat-label">{{ node.label }}</text>
+								<text class="heat-count">{{ node.count }} 篇笔记</text>
+							</view>
 						</view>
 					</view>
 				</view>
@@ -218,12 +224,13 @@
 		<!-- 日历格子详情：当天创建的笔记、编辑、点赞等网页活动 -->
 		<view v-if="dayOpen" class="zoom-layer" :class="{ 'is-closing': dayClosing }">
 			<view class="zoom-backdrop" @click="closeDay"></view>
-			<view class="zoom-dialog day-dialog" role="dialog" aria-modal="true" @click.stop>
-				<view class="zoom-head">
-					<text class="zoom-title">{{ dayDate }} · {{ dayCount }} 条笔记记录</text>
-					<view class="zoom-close" aria-label="关闭" @click="closeDay">×</view>
+			<view class="zoom-dialog day-dialog" role="dialog" aria-modal="true" aria-label="当天活动详情" @click.stop>
+				<view class="zoom-head day-head">
+					<view class="day-heading"><text class="day-date">{{ dayDate }}</text><text class="day-summary">{{ dayDetail.total }} 项活动{{ dayDetail.isDemo ? ' · 演示数据' : '' }}</text></view>
+					<button class="zoom-close" aria-label="关闭活动详情" @click="closeDay">×</button>
 				</view>
-				<scroll-view scroll-y class="day-scroll">
+				<view class="day-scroll" role="region" aria-label="活动列表" tabindex="0">
+					<view v-if="dayDetail.isDemo" class="day-demo-notice"><text class="day-demo-badge">演示数据</text><text>以下活动用于预览日历详情。</text></view>
 					<view v-for="group in dayDetail.groups" :key="group.key" class="day-group">
 						<text class="day-group-title">{{ group.title }} · {{ group.items.length }}</text>
 						<view
@@ -237,8 +244,8 @@
 							<text class="day-item-meta">{{ item.meta }}</text>
 						</view>
 					</view>
-					<text v-if="!dayDetail.groups.length" class="day-empty">这一天没有可展示的网页活动。</text>
-				</scroll-view>
+					<view v-if="!dayDetail.groups.length" class="day-empty"><text class="day-empty-title">当天暂无活动</text><text>选择日历中有颜色的日期查看活动明细。</text></view>
+				</view>
 			</view>
 		</view>
 
@@ -278,6 +285,7 @@ import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import { buildKnowledgeGraph, knowledgePositions, selectOwnNotes } from '../../src/core/knowledge.js'
 import { getActivityNoteIdsForDay, getActivitySnapshot, subscribeActivity } from '../../src/core/activity.js'
 import { getWebActivityForDay, subscribeWebActivity } from '../../src/core/webActivity.js'
+import { buildHeatmapDemoDays } from '../../src/core/heatmapDemo.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
@@ -335,7 +343,6 @@ let activePage = false
 const dayOpen = ref(false)
 const dayClosing = ref(false)
 const dayDate = ref('')
-const dayCount = ref(0)
 let dayTimer = null
 const relatedMenuOpen = ref(false)
 
@@ -514,21 +521,8 @@ function goRelated(target) {
 
 const activityByDay = computed(() => activitySnapshot.value.counts)
 
-// 临时测试数据：最近 30 天固定活动计数，仅用于发布前测试热力图显示。
-// 用户已说明发布后会通知删除；届时移除本段以及 calendar 中的 calendarCounts 引用即可。
-const TEST_DAY_COUNT = 30
-const TEST_ACTIVITY_30D = [3, 2, 1, 0, 2, 4, 1, 0, 3, 2, 1, 0, 2, 3, 0, 1, 4, 2, 0, 1, 3, 0, 2, 1, 0, 3, 2, 1, 0, 2]
-
-const testDays = computed(() => {
-	const today = startOfDay(Date.now())
-	const days = []
-	for (let index = 0; index < TEST_DAY_COUNT; index += 1) {
-		const date = new Date(today)
-		date.setDate(today.getDate() - index)
-		days.push({ key: dayKey(date), count: TEST_ACTIVITY_30D[index] || 0 })
-	}
-	return days
-})
+// 发布前保留最近 30 天演示；计数与详情同源，发布时一并移除。
+const testDays = computed(() => buildHeatmapDemoDays())
 
 // 测试数据只补空白天，不覆盖真实活动；不写入活动日志。
 const calendarCounts = computed(() => {
@@ -650,7 +644,7 @@ function dayTime(value) {
 
 const dayDetail = computed(() => {
 	const date = dayDate.value
-	if (!date) return { date: '', groups: [] }
+	if (!date) return { date: '', groups: [], isDemo: false, total: 0 }
 
 	activityRevision.value
 	webActivityRevision.value
@@ -673,21 +667,21 @@ const dayDetail = computed(() => {
 	getActivityNoteIdsForDay(date, ownNotes.value, user)
 		.filter(id => !createdIds.has(String(id)))
 		.forEach(id => {
-			const note = notes.value.find(item => String(item.id) === String(id))
-			if (!note) return
+			const note = notes.find(item => String(item.id) === String(id))
 			push('updated', {
-				key: 'updated:' + note.id,
-				title: note.title || '未命名笔记',
-				meta: Number(note.updatedAt) && dayKey(note.updatedAt) === date
+				key: 'updated:' + id,
+				title: note?.title || (note ? '未命名笔记' : '历史笔记记录'),
+				meta: !note ? '原笔记已删除或当前不可见'
+					: Number(note.updatedAt) && dayKey(note.updatedAt) === date
 					? `编辑于 ${dayTime(note.updatedAt)}`
 					: note.category || '未分类',
-				noteId: note.id
+				noteId: note?.id || ''
 			})
 		})
 
 	for (const event of getWebActivityForDay(date, user)) {
 		if (!event || ['unlike', 'unfavorite', 'unfollow', 'edit'].includes(event.kind)) continue
-		const note = notes.value.find(item => String(item.id) === String(event.targetId))
+		const note = notes.find(item => String(item.id) === String(event.targetId))
 		push(event.kind, {
 			key: event.id,
 			title: event.title || note?.title || (event.kind === 'follow' ? '关注的作者' : '笔记'),
@@ -696,14 +690,18 @@ const dayDetail = computed(() => {
 		})
 	}
 
-	return { date, groups: [...groups.values()].filter(group => group.items.length) }
+	// 只补没有真实计数和真实明细的日期，避免把已删除笔记的真实记录替换成演示。
+	const realItems = [...groups.values()].reduce((total, group) => total + group.items.length, 0)
+	const demo = realItems === 0 && !activityByDay.value[date] ? testDays.value.find(day => day.key === date) : null
+	for (const item of demo?.items || []) push(item.kind, item)
+	const visible = [...groups.values()].filter(group => group.items.length)
+	return { date, groups: visible, isDemo: !!demo?.items.length, total: visible.reduce((total, group) => total + group.items.length, 0) }
 })
 
 function openDay(day) {
 	if (!day?.inRange) return
 	hideTip()
 	dayDate.value = day.date
-	dayCount.value = day.count
 	dayClosing.value = false
 	clearTimeout(dayTimer)
 	dayOpen.value = true
@@ -1278,9 +1276,10 @@ function selectNodeWithTip(node, scope) {
 function nodeStyle(node, index) {
 	const position = layout.value[node.id] || node
 
-	// 低热度贴底留一层水；前层水体约 8%–68%，后两层波峰会更高
+	// 水位表达热度；色相由知识点 ID 固定，排序变化时不跳色。
 	const normalized = Math.min(1, Math.max(0, node.heatRatio))
 	const fill = Math.round(8 + normalized * 60)
+	const hue = 218 + [...node.id].reduce((sum, char) => sum + char.codePointAt(0), 0) % 28
 
 	return {
 		left: position.x + '%',
@@ -1294,9 +1293,10 @@ function nodeStyle(node, index) {
 		'--w': node.weight,
 		'--density': Math.min(1, Math.sqrt(24 / Math.max(1, nodes.value.length))),
 		'--waterline': `${100 - fill}%`,
-		// 层间距随水量增大，并保留较大的最小值，确保三层色带始终可见
-		'--back-offset': `${-Math.max(6, fill * 0.3).toFixed(2)}%`,
-		'--mid-offset': `${-Math.max(3, fill * 0.15).toFixed(2)}%`,
+		'--liquid-hue': hue,
+		// 水层靠近一些，让透明叠色形成深浅，而不是三条厚重的实色色带。
+		'--back-offset': `${-Math.max(4, fill * 0.14).toFixed(2)}%`,
+		'--mid-offset': `${-Math.max(2, fill * 0.07).toFixed(2)}%`,
 		'--slosh-x': `${slosh.value.id === node.id ? slosh.value.x : 0}px`,
 		'--slosh-y': `${slosh.value.id === node.id ? slosh.value.y : 0}px`,
 		'--slosh-rot': `${slosh.value.id === node.id ? slosh.value.rot : 0}deg`
@@ -1329,7 +1329,8 @@ function nodeStyle(node, index) {
 	--hm-level-2: #4b3f9e;
 	--hm-level-3: #6b57ff;
 	--hm-level-4: #b3a8ff;
-	--heat-wave-mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2080%2024'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0%2012%20C%2020%200,%2020%2024,%2040%2012%20C%2060%200,%2060%2024,%2080%2012%20L80%2024%20L0%2024%20Z'%20fill='%23fff'/%3E%3C/svg%3E");
+	/* 一张遮罩覆盖波面和水体，透明渐变不再在拼接处叠出一道实色接缝。 */
+	--heat-wave-mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2080%20160'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0%208%20C20%200%2020%2016%2040%208%20C60%200%2060%2016%2080%208%20V160%20H0%20Z'%20fill='%23fff'/%3E%3C/svg%3E");
 	padding-bottom: 88px;
 }
 
@@ -1518,6 +1519,11 @@ function nodeStyle(node, index) {
 	line-height: 1.4;
 	letter-spacing: 0.06em;
 }
+
+.calendar-hints { display: grid; gap: 5px; }
+.calendar-demo-hint { color: var(--hm-ink-faint); font-size: 10px; line-height: 1.5; }
+.day-demo-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; color: var(--hm-ink-muted); font-size: 11px; line-height: 1.6; }
+.day-demo-badge { padding: 3px 8px; border: 1px solid var(--hm-line); border-radius: 6px; color: var(--hm-accent-bright); background: rgba(129, 151, 224, 0.08); }
 
 .calendar-legend {
 	display: flex;
@@ -1720,15 +1726,27 @@ function nodeStyle(node, index) {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
-	border-radius: 6px;
-	color: var(--hm-ink-strong);
-	font-size: 20px;
+	flex: 0 0 32px;
+	width: 32px;
+	height: 32px;
+	margin: 0;
+	padding: 0;
+	box-sizing: border-box;
+	border: 1px solid var(--hm-line);
+	border-radius: 9px;
+	background: rgba(179, 168, 255, 0.04);
+	color: var(--hm-ink-soft);
+	box-shadow: none;
+	font-family: var(--font-sans);
+	font-size: 22px;
+	font-weight: 400;
 	line-height: 1;
 	cursor: pointer;
-	transition: background-color 0.15s ease;
+	transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
+
+.zoom-close::after { border: 0; }
+.zoom-close:focus-visible { outline: 2px solid var(--hm-accent-bright); outline-offset: 3px; }
 
 .zoom-stage {
 	position: relative;
@@ -1748,17 +1766,28 @@ function nodeStyle(node, index) {
 }
 
 .zoom-map .heat-label {
-	font-size: clamp(9px, 1.1vw, 13px);
+	font-size: clamp(11px, calc(var(--size) * 0.11), 16px);
 }
 
 .day-dialog {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr);
 	width: min(640px, calc(100vw - 32px));
 	height: min(600px, 84vh);
 }
 
+.day-head { width: 100%; box-sizing: border-box; justify-content: space-between; align-items: flex-start; padding: 20px; border-bottom: 1px solid var(--hm-line); }
+.day-heading { display: grid; flex: 1; min-width: 0; gap: 7px; }
+.day-head .zoom-close { margin-left: auto; }
+.day-date { color: var(--hm-ink); font-size: 18px; font-weight: 600; line-height: 1.4; }
+.day-summary { color: var(--hm-ink-muted); font-size: 12px; line-height: 1.5; }
+
 .day-scroll {
-	flex: 1;
+	width: 100%;
 	min-height: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 	padding: 6px 20px 20px;
 	box-sizing: border-box;
 }
@@ -1813,13 +1842,18 @@ function nodeStyle(node, index) {
 }
 
 .day-empty {
-	display: block;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 9px;
 	padding: 40px 10px;
 	color: var(--hm-ink-muted);
 	font-size: 12px;
 	line-height: 1.8;
 	text-align: center;
 }
+
+.day-empty-title { color: var(--hm-ink-soft); font-size: 15px; }
 
 @keyframes zoom-fade-in {
 	from {
@@ -1948,7 +1982,9 @@ function nodeStyle(node, index) {
 	position: relative;
 	height: clamp(440px, 64vh, 680px);
 	overflow: hidden;
-	background: var(--hm-surface-deep);
+	background:
+		radial-gradient(ellipse at 50% 42%, rgba(90, 109, 177, 0.08), transparent 68%),
+		var(--hm-surface-deep);
 	border: 1px solid var(--hm-line-soft);
 	border-radius: 18px;
 }
@@ -1983,62 +2019,76 @@ function nodeStyle(node, index) {
 }
 
 .heat-node.is-dragging .heat-blob {
-	box-shadow: 0 24px 48px -22px rgba(0, 0, 0, 0.9);
+	box-shadow: inset 0 1px 0 rgba(225, 234, 255, 0.2), 0 18px 32px -18px rgba(0, 0, 0, 0.5);
 }
 
 .heat-blob {
+	--front-alpha: 0.30;
+	--mid-alpha: 0.20;
+	--back-alpha: 0.13;
+	--rim-alpha: 0.18;
 	position: absolute;
-	inset: 0;
+	inset: calc(var(--size) * 0.02);
 	overflow: hidden;
 	border-radius: 50%;
-	background: var(--hm-line);
+	background: radial-gradient(ellipse at 28% 12%, rgba(209, 223, 255, 0.075), rgba(112, 135, 195, 0.025) 62%, rgba(21, 30, 57, 0.035));
+	box-shadow: inset 0 1px 0 rgba(225, 234, 255, 0.12), inset 0 -12px 28px rgba(6, 12, 30, 0.10);
 	isolation: isolate;
-	--wave-1: #3b2aa8;
-	--wave-2: #7a68ff;
-	--wave-3: #e4e0ff;
+	transition: box-shadow 180ms ease;
 }
 
-/* 三层不同颜色的纯色水体：每层用 SVG 遮罩切成平滑波峰，像参考图一样叠加 */
+.heat-blob::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 4;
+	border: 1px solid hsla(var(--liquid-hue, 230), 65%, 83%, var(--rim-alpha));
+	border-radius: inherit;
+	background: linear-gradient(135deg, rgba(226, 236, 255, 0.035), transparent 42%, rgba(165, 184, 237, 0.025));
+	pointer-events: none;
+}
+
+/* 三层水体分别使用带 alpha 的渐变；不降低整个气泡或文字的透明度。 */
 .heat-water {
 	--layer-offset: 0%;
+	--wave-top: hsla(var(--liquid-hue, 230), 80%, 76%, var(--front-alpha));
+	--wave-bottom: hsla(var(--liquid-hue, 230), 62%, 60%, 0.10);
 	position: absolute;
 	left: -25%;
-	top: calc(var(--waterline, 62%) + 13% + var(--layer-offset));
+	top: calc(var(--waterline, 62%) - 8% + var(--layer-offset));
 	width: 150%;
 	height: 160%;
-	background-color: var(--wave-3);
 	transform: translate3d(var(--slosh-x, 0px), var(--slosh-y, 0px), 0) rotate(var(--slosh-rot, 0deg));
 	transform-origin: 50% 35%;
 	transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-	will-change: transform;
 	pointer-events: none;
 }
 
 .heat-water.is-mid {
-	--layer-offset: var(--mid-offset, -6%);
-	background-color: var(--wave-2);
+	--layer-offset: var(--mid-offset, -3%);
+	--wave-top: hsla(var(--liquid-hue, 230), 68%, 66%, var(--mid-alpha));
+	--wave-bottom: hsla(var(--liquid-hue, 230), 56%, 50%, 0.06);
 	transform: translate3d(calc(var(--slosh-x, 0px) * 1.15), calc(var(--slosh-y, 0px) * 1.15), 0) rotate(calc(var(--slosh-rot, 0deg) * 1.15));
 }
 
 .heat-water.is-back {
-	--layer-offset: var(--back-offset, -12%);
-	background-color: var(--wave-1);
+	--layer-offset: var(--back-offset, -6%);
+	--wave-top: hsla(calc(var(--liquid-hue, 230) + 10), 60%, 70%, var(--back-alpha));
+	--wave-bottom: hsla(var(--liquid-hue, 230), 50%, 48%, 0.035);
 	transform: translate3d(calc(var(--slosh-x, 0px) * 1.3), calc(var(--slosh-y, 0px) * 1.3), 0) rotate(calc(var(--slosh-rot, 0deg) * 1.3));
 }
 
 .heat-node.is-dragging .heat-water {
 	transition-duration: 0.12s;
+	will-change: transform;
 }
 
-/* 顶面波带：遮罩横向滑动，波峰/波谷连续滚动；下方实色与水体无缝衔接 */
+/* 水面与下方渐变是一整块；完整遮罩只在拖动时平移。 */
 .heat-wave {
-	--wave-width: calc(var(--size, 100px) * 1);
+	--wave-width: calc(var(--size, 100px) * 1.35);
 	position: absolute;
-	left: 0;
-	right: 0;
-	top: calc(var(--size, 100px) * -0.26);
-	height: calc(var(--size, 100px) * 0.26);
-	background-color: inherit;
+	inset: 0;
+	background: linear-gradient(180deg, var(--wave-top), var(--wave-bottom) 72%);
 	-webkit-mask-image: var(--heat-wave-mask);
 	-webkit-mask-repeat: repeat-x;
 	-webkit-mask-size: var(--wave-width) 100%;
@@ -2047,7 +2097,7 @@ function nodeStyle(node, index) {
 	mask-repeat: repeat-x;
 	mask-size: var(--wave-width) 100%;
 	mask-position: 0 0;
-	animation: heat-wave-slide 2.6s linear infinite;
+	animation: heat-wave-slide 5.6s linear infinite;
 	animation-play-state: paused;
 	pointer-events: none;
 }
@@ -2057,15 +2107,15 @@ function nodeStyle(node, index) {
 }
 
 .heat-water.is-mid .heat-wave {
-	--wave-width: calc(var(--size, 100px) * 0.95);
-	animation-duration: 3.2s;
+	--wave-width: calc(var(--size, 100px) * 1.5);
+	animation-duration: 6.8s;
 	animation-direction: reverse;
 	animation-delay: -1.2s;
 }
 
 .heat-water.is-back .heat-wave {
-	--wave-width: calc(var(--size, 100px) * 1.1);
-	animation-duration: 4s;
+	--wave-width: calc(var(--size, 100px) * 1.75);
+	animation-duration: 8s;
 	animation-delay: -2.4s;
 }
 
@@ -2090,42 +2140,68 @@ function nodeStyle(node, index) {
 	}
 }
 
-.heat-label {
+.heat-caption {
 	position: relative;
 	z-index: 2;
-	padding: 3px 8px;
-	background: rgba(16, 12, 28, 0.78);
-	border-radius: 999px;
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
-	color: var(--hm-ink);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 5px;
+	width: 82%;
+	pointer-events: none;
+}
+
+.heat-label {
+	display: block;
+	max-width: 100%;
+	color: #e6eaf6;
 	font-family: var(--font-sans);
-	font-size: clamp(9px, 1.1vw, 13px);
-	font-weight: 600;
-	line-height: 1.3;
+	font-size: clamp(10px, calc(var(--size) * 0.11), 15px);
+	font-weight: 500;
+	line-height: 1.4;
+	letter-spacing: 0.035em;
 	text-align: center;
+	text-shadow: 0 1px 8px rgba(5, 10, 25, 0.6);
 	white-space: nowrap;
-	max-width: 88%;
 	box-sizing: border-box;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	pointer-events: none;
 }
 
+.heat-count {
+	color: rgba(205, 215, 240, 0.56);
+	font-family: var(--font-mono);
+	font-size: clamp(8px, calc(var(--size) * 0.07), 10px);
+	line-height: 1.3;
+	letter-spacing: 0.03em;
+	white-space: nowrap;
+}
+
+.heat-node.is-minor .heat-count { display: none; }
+
 .heat-node.is-active {
 	z-index: 99;
 }
 
 .heat-node.is-active .heat-blob {
-	--wave-1: #1f1670;
-	--wave-2: #4b3cc6;
-	--wave-3: #6b57ff;
-	box-shadow: inset 0 0 0 2px var(--hm-accent-bright);
+	--front-alpha: 0.38;
+	--mid-alpha: 0.24;
+	--back-alpha: 0.16;
+	--rim-alpha: 0.55;
+	box-shadow: inset 0 1px 0 rgba(225, 234, 255, 0.24), 0 0 24px -10px hsla(var(--liquid-hue, 230), 75%, 70%, 0.26);
 }
 
 .heat-node.is-active .heat-label {
-	background: rgba(12, 8, 24, 0.82);
-	color: var(--hm-ink);
-	font-weight: 700;
+	color: #f4f6ff;
+	font-weight: 600;
+}
+
+.heat-node.is-active .heat-count { color: rgba(215, 225, 249, 0.76); }
+
+@media (hover: hover) {
+	.heat-node:hover .heat-blob { --rim-alpha: 0.4; }
+	.heat-node.is-active:hover .heat-blob { --rim-alpha: 0.65; }
 }
 
 .heatmap-footer {
@@ -2307,7 +2383,9 @@ function nodeStyle(node, index) {
 	}
 
 	.zoom-close:hover {
-		background: var(--hm-line);
+		background: rgba(179, 168, 255, 0.12);
+		border-color: var(--hm-line-strong);
+		color: var(--hm-ink);
 	}
 }
 
@@ -2347,10 +2425,6 @@ function nodeStyle(node, index) {
 
 	.heat-node {
 		--size: calc(clamp(38px, 11vw, 82px) * var(--w) * var(--density, 1));
-	}
-
-	.heat-label {
-		font-size: 8px;
 	}
 
 	.heatmap-footer {

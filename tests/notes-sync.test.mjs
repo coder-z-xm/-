@@ -674,3 +674,14 @@ test('history copied to the copy keeps checkpoints added during migration', asyn
 	assert.ok(merged.some(item => item.id === 'existing-target'))
 	assert.ok(merged.some(item => item.id === 'v1'))
 })
+
+test('reactive attachments are deep-cloned before the IDB put', async () => {
+	const h = harness([])
+	await h.ensureNotesLoaded()
+	// 模拟 attachments.value 里的 Vue 响应式 Proxy：顶层和嵌套 upload 都不能进 IDB。
+	const upload = new Proxy({ status: 'local', provider: null, objectKey: null, remoteId: null, uploadedAt: null }, {})
+	const attachment = new Proxy({ id: 'att_1', name: 'x.pdf', type: 'application/pdf', size: 10, kind: 'pdf', dataUrl: 'data:application/pdf;base64,JVBERi0=', upload }, {})
+	const saved = await h.saveNote({ id: 'new_note_att', title: '带附件', content: '', attachments: [attachment], published: false })
+	assert.equal(saved.attachments.length, 1)
+	assert.deepEqual(saved.attachments[0].upload, { status: 'local', provider: null, objectKey: null, remoteId: null, uploadedAt: null })
+})

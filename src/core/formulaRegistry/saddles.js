@@ -9,7 +9,7 @@ const fmt = value => Number(value.toFixed(3)).toString()
 export default [
 	{
 		id: 'saddle-hyperbolic-cylinder', name: '双曲柱面', category: '鞍面系列', kicker: 'SAD · 01',
-		expression: 'x²/a² − y²/b² = 1', mode: 'surface3d', surface: 'parametric',
+		expression: 'x²/a² − y²/b² = 1', mode: 'surface3d', surface: 'parametric', extend: { u: 'linear', v: 'hyperbolic' },
 		surfaces: [
 			{ fx: 'a*cosh(v)', fy: 'b*sinh(v)', fz: 'h*u' },
 			{ fx: '-a*cosh(v)', fy: 'b*sinh(v)', fz: 'h*u' }
@@ -42,7 +42,7 @@ export default [
 	},
 	{
 		id: 'saddle-catenoid', name: '悬链面', category: '鞍面系列', kicker: 'SAD · 04',
-		expression: 'x² + y² = a² cosh²(z/a)', mode: 'surface3d', surface: 'parametric',
+		expression: 'x² + y² = a² cosh²(z/a)', mode: 'surface3d', surface: 'parametric', extend: { v: 'hyperbolic' },
 		fx: 'a*cosh(v)*cos(u)', fy: 'a*cosh(v)*sin(u)', fz: 'a*v',
 		domain: { u: [0, 2 * pi], v: [-1.6, 1.6] }, samples: { u: 32, v: 18 }, cull: false,
 		params: [p('a', '腰部半径 a', 0.5, 2, 0.1, 1)],
@@ -52,13 +52,13 @@ export default [
 	},
 	{
 		id: 'saddle-helicoid', name: '螺旋面', category: '鞍面系列', kicker: 'SAD · 05',
-		expression: 'x = u cos v，y = u sin v，z = c v', mode: 'surface3d', surface: 'parametric',
+		expression: 'x = u cos v，y = u sin v，z = c v', mode: 'surface3d', surface: 'parametric', extend: { u: 'symmetric', v: 'linear' },
 		fx: 'u*cos(v)', fy: 'u*sin(v)', fz: 'c*v',
 		domain: { u: [0, 1.8], v: [-3 * pi, 3 * pi] }, samples: { u: 12, v: 48 }, cull: false,
 		params: [p('c', '螺距系数 c', 0.2, 1, 0.1, 0.5)],
 		window: { x: [-2.2, 2.2], y: [-2.2, 2.2], z: [-5, 5] },
 		note: '直线沿螺旋线扫出的极小曲面，也是直纹面；与悬链面可以通过连续形变互相转换。',
-		meta: v => [`螺距 ${fmt(2 * pi * v.c)}`, '径向范围 ±1.8', `高度 ±${fmt(3 * pi * v.c)}`]
+		meta: v => [`螺距 ${fmt(2 * pi * v.c)}`, '径向与高度随视野延伸', `每周上升 ${fmt(2 * pi * v.c)}`]
 	},
 	{
 		id: 'saddle-xy', name: '旋转马鞍面', category: '鞍面系列', kicker: 'SAD · 07',
@@ -72,12 +72,12 @@ export default [
 	},
 	{
 		id: 'saddle-enneper', name: '恩尼佩尔曲面', category: '鞍面系列', kicker: 'SAD · 06',
-		expression: 'x = u − u³/3 + u v²，y = v − v³/3 + v u²，z = u² − v²', mode: 'surface3d', surface: 'parametric',
+		expression: 'x = u − u³/3 + u v²，y = v − v³/3 + v u²，z = u² − v²', mode: 'surface3d', surface: 'parametric', extend: { u: 'cubic', v: 'cubic' },
 		fx: 'a*(u - u^3/3 + u*v^2)', fy: 'a*(v - v^3/3 + v*u^2)', fz: 'a*(u^2 - v^2)',
 		domain: { u: [-1.6, 1.6], v: [-1.6, 1.6] }, samples: { u: 24, v: 24 }, cull: false,
 		params: [p('a', '整体尺度 a', 0.3, 1.5, 0.1, 1)],
 		window: { x: [-4.5, 4.5], y: [-4.5, 4.5], z: [-3, 3] },
-		note: '经典极小曲面之一，鞍形自交；参数域越界时会出现更大的自交片，这里限制在中心区域。',
+		note: '经典极小曲面之一，鞍形自交；缩放和平移视野，可以继续观察外围更大的自交片。',
 		meta: v => [`尺度 a = ${fmt(v.a)}`, '极小曲面：平均曲率为 0', '中心附近负曲率，边缘出现自交']
 	}
 ]

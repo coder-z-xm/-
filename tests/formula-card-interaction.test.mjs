@@ -5,13 +5,14 @@ import vm from 'node:vm'
 import * as cards from '../src/core/formulaCards.js'
 import * as graph from '../src/core/formulaGraph.js'
 import * as section from '../src/core/surfaceSection.js'
+import * as shading from '../src/core/formulaShading.js'
 
 const setup = fs.readFileSync(new URL('../components/formula-card/formula-card.vue', import.meta.url), 'utf8').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/import[\s\S]*?from\s+['"][^'"]+['"]/g, '')
 
-function harness(readonly = false, type = 'quad', params = {}, imageToggle = false) {
+function harness(readonly = false, type = 'quad', params = {}, imageToggle = false, workspace = false) {
 	let sequence = 0
 	const frames = new Map(), mounted = [], destroyed = [], hidden = [], emitted = [], listeners = new Map(), documentListeners = new Map()
-	const props = { modelValue: cards.createFormulaCard(type, params), readonly, card: null, imageToggle }
+	const props = { modelValue: cards.createFormulaCard(type, params), readonly, card: null, imageToggle, workspace }
 	const win = {
 		requestAnimationFrame(fn) { const id = ++sequence; frames.set(id, fn); return id },
 		cancelAnimationFrame(id) { frames.delete(id) },
@@ -19,14 +20,14 @@ function harness(readonly = false, type = 'quad', params = {}, imageToggle = fal
 	}
 	const doc = { hidden: false, addEventListener(name, fn) { documentListeners.set(name, fn) }, removeEventListener(name) { documentListeners.delete(name) } }
 	const context = {
-		...cards, ...graph, ...section, window: win, document: doc, performance: { now: () => 0 },
+		...cards, ...graph, ...section, ...shading, window: win, document: doc, performance: { now: () => 0 },
 		ref: value => ({ value }), computed: fn => ({ get value() { return fn() } }),
 		watch(source, callback, options) { if (options?.immediate) callback(typeof source === 'function' ? source() : source.value) },
 		onMounted: callback => mounted.push(callback), onBeforeUnmount: callback => destroyed.push(callback), onHide: callback => hidden.push(callback),
 		defineProps: () => props, defineEmits: () => (name, payload) => emitted.push({ name, payload }),
 		isDark: { value: false }, currentAccent: () => '#4a72ca', uni: { showToast() {}, setClipboardData() {} }
 	}
-	const api = vm.runInNewContext(`${setup}\n;({localCard,parameters,animationKey,viewWindow,viewAngles,selectedAxis,axisScale,graph,graphColor,setGraphColor,panEnabled,showGraph,toggleGraph,toggleAnimation,changeParameter,zoomView,resetView,startGraphPan,moveGraphPan,endGraphPan,cancelGraphPan,wheelZoom,inspectPoint,handleGraphKey,sectionEnabled,sectionData,sectionGraph,sectionAxis,sectionOffset,changeSection});`, context)
+	const api = vm.runInNewContext(`${setup}\n;({plotViewport,complexViews,localCard,parameters,animationKey,viewWindow,viewAngles,selectedAxis,axisScale,graph,graphColor,setGraphColor,panEnabled,showGraph,toggleGraph,toggleAnimation,changeParameter,zoomView,resetView,startGraphPan,moveGraphPan,endGraphPan,cancelGraphPan,wheelZoom,inspectPoint,handleGraphKey,sectionEnabled,sectionData,sectionGraph,sectionAxis,sectionOffset,changeSection,toggleSection,sectionPlaying,toggleSectionAnimation,setSectionAxis,showArea,areaUpper,changeAreaUpper});`, context)
 	mounted.forEach(callback => callback())
 	return {
 		api, emitted, frames, listeners, documentListeners,
@@ -47,6 +48,35 @@ test('surface section controls change the independent curve and overlay without 
 	assert.notEqual(h.api.sectionGraph.value.svg, initial)
 	assert.equal(JSON.stringify(h.api.localCard.value), before)
 	assert.equal(h.emitted.length, 0)
+	h.destroy()
+})
+
+test('section playback moves the filled plane and fixed-scale curve, and stops on manual control and hide', () => {
+	const h = harness(false, 'solid-sphere'), before = JSON.stringify(h.api.localCard.value)
+	h.api.toggleSection()
+	assert.match(h.api.graph.value.svg, /surface-cut-plane/)
+	assert.match(h.api.graph.value.svg, /surface-section-fill/)
+	const main = h.api.graph.value.svg, auxiliary = h.api.sectionGraph.value.svg, bounds = JSON.stringify(h.api.sectionGraph.value.bounds)
+	h.api.toggleSectionAnimation(); assert.equal(h.frames.size, 1)
+	h.frame(1400)
+	assert.notEqual(h.api.sectionOffset.value, 0)
+	assert.notEqual(h.api.graph.value.svg, main); assert.notEqual(h.api.sectionGraph.value.svg, auxiliary)
+	assert.equal(JSON.stringify(h.api.sectionGraph.value.bounds), bounds)
+	assert.equal(JSON.stringify(h.api.localCard.value), before); assert.equal(h.emitted.length, 0)
+	h.api.setSectionAxis('x'); assert.equal(h.frames.size, 0); assert.equal(h.api.sectionPlaying.value, false)
+	h.api.toggleSectionAnimation(); h.api.changeSection({ detail: { value: 0.4 } }); assert.equal(h.frames.size, 0)
+	h.api.toggleSectionAnimation(); h.hide(); assert.equal(h.frames.size, 0)
+	h.api.toggleSectionAnimation(); h.api.toggleSection(); assert.equal(h.frames.size, 0)
+	h.destroy()
+})
+
+test('area visibility and integral upper limit are viewing controls and never change saved parameters', () => {
+	const h = harness(false, 'calc_variable_integral'), before = JSON.stringify(h.api.localCard.value)
+	const initial = h.api.graph.value.svg
+	h.api.changeAreaUpper({ detail: { value: 1.7 } })
+	assert.notEqual(h.api.graph.value.svg, initial)
+	h.api.showArea.value = false; assert.doesNotMatch(h.api.graph.value.svg, /formula-shading/)
+	assert.equal(JSON.stringify(h.api.localCard.value), before); assert.equal(h.emitted.length, 0)
 	h.destroy()
 })
 
@@ -125,6 +155,9 @@ test('graph controls are rendered only inside the expandable graph stage', () =>
 	const source = fs.readFileSync(new URL('../components/formula-card/formula-card.vue', import.meta.url), 'utf8')
 	assert.match(source, /class="formula-zone"[\s\S]*?查看图像/)
 	assert.match(source, /收起图像/)
+	assert.match(source, /class="graph-locate-icon"[\s\S]*?<svg/)
+	assert.match(source, /<circle[^>]*stroke="currentColor"/)
+	assert.match(source, /class="graph"[\s\S]*?class="graph-locate-row"/)
 	assert.match(source, /v-if="imageToggle" class="graph-toggle"/)
 	assert.match(source, /v-if="showGraph" class="graph-stage"/)
 	const stage = source.slice(source.indexOf('class="graph-stage"'), source.indexOf('class="formula-note"'))
@@ -137,6 +170,28 @@ test('graph controls are rendered only inside the expandable graph stage', () =>
 function pointer(pointerId, x, y, element, button = 0) {
 	return { pointerId, clientX: x, clientY: y, button, isPrimary: true, currentTarget: element, preventDefault() {} }
 }
+
+test('workspace resized plots keep pan aligned and expose synchronized sections and complex views', () => {
+	const h = harness(false, 'solid-torus', {}, false, true)
+	h.api.plotViewport.value = { width: 560, height: 640 }
+	assert.equal(h.api.graph.value.viewport.height, 640)
+	assert.ok(h.api.sectionGraph.value.svg.includes('0 0 560 640'))
+	const element = { getBoundingClientRect: () => ({ width: 560, height: 640 }), setPointerCapture() {}, releasePointerCapture() {} }
+	h.api.startGraphPan(pointer(1, 100, 100, element))
+	h.api.moveGraphPan(pointer(1, 160, 140, element))
+	assert.ok(Math.abs(h.api.graph.value.offset.x - 60) < 1e-6)
+	assert.ok(Math.abs(h.api.graph.value.offset.y - 40) < 1e-6)
+	h.api.endGraphPan(pointer(1, 160, 140, element)); h.destroy()
+	const complex = harness(false, 'complex-exp', {}, false, true)
+	complex.api.plotViewport.value = { width: 560, height: 640 }
+	const before = complex.api.graph.value.paths[0].path
+	complex.api.startGraphPan(pointer(2, 100, 100, element, 2))
+	complex.api.moveGraphPan(pointer(2, 160, 140, element, 2))
+	assert.notEqual(complex.api.graph.value.paths[0].path, before)
+	assert.match(complex.api.complexViews.value.time.svg, /<path/)
+	assert.equal(complex.api.complexViews.value.analysis.numericalSpectrum, true)
+	complex.destroy()
+})
 
 test('zoom and pointer pan only change the viewing window, with cancellation and reset restoring it', () => {
 	const h = harness()

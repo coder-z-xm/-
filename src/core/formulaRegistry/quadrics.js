@@ -27,7 +27,7 @@ export default [
 	},
 	{
 		id: 'q3d-hyperboloid-one', name: '单叶双曲面', category: '二次曲面', kicker: 'Q3D · 02',
-		expression: 'x²/a² + y²/b² − z²/c² = 1', mode: 'surface3d', surface: 'parametric',
+		expression: 'x²/a² + y²/b² − z²/c² = 1', mode: 'surface3d', surface: 'parametric', extend: { v: 'hyperbolic' },
 		fx: 'a*cosh(v)*cos(u)', fy: 'b*cosh(v)*sin(u)', fz: 'c*sinh(v)',
 		domain: { u: [0, 2 * pi], v: [-1.2, 1.2] }, samples: { u: 36, v: 16 }, flipNormal: false,
 		params: [p('a', '腰部半轴 a', 0.5, 3, 0.1, 1.5), p('b', '腰部半轴 b', 0.5, 3, 0.1, 1.5), p('c', '高度尺度 c', 0.5, 3, 0.1, 1.2)],
@@ -37,7 +37,7 @@ export default [
 	},
 	{
 		id: 'q3d-hyperboloid-two', name: '双叶双曲面', category: '二次曲面', kicker: 'Q3D · 03',
-		expression: 'z²/c² − x²/a² − y²/b² = 1', mode: 'surface3d', surface: 'parametric',
+		expression: 'z²/c² − x²/a² − y²/b² = 1', mode: 'surface3d', surface: 'parametric', extend: { v: 'hyperbolic' },
 		surfaces: [
 			{ fx: 'a*sinh(v)*cos(u)', fy: 'b*sinh(v)*sin(u)', fz: 'c*cosh(v)', flipNormal: true },
 			{ fx: 'a*sinh(v)*cos(u)', fy: 'b*sinh(v)*sin(u)', fz: '-c*cosh(v)', flipNormal: false }
@@ -70,7 +70,7 @@ export default [
 	},
 	{
 		id: 'q3d-elliptic-cone', name: '椭圆锥面', category: '二次曲面', kicker: 'Q3D · 06',
-		expression: 'x²/a² + y²/b² = z²/c²', mode: 'surface3d', surface: 'parametric',
+		expression: 'x²/a² + y²/b² = z²/c²', mode: 'surface3d', surface: 'parametric', extend: { v: 'linear' },
 		surfaces: [
 			{ fx: 'a*v*cos(u)', fy: 'b*v*sin(u)', fz: 'c*v', domain: { u: [0, 2 * pi], v: [0.001, 1.2] } },
 			{ fx: 'a*v*cos(u)', fy: 'b*v*sin(u)', fz: 'c*v', domain: { u: [0, 2 * pi], v: [-1.2, -0.001] } }

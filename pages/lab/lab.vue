@@ -8,29 +8,32 @@
 				<text class="page-desc">选一个公式，改参数、看曲线、验证结论，再把当前卡片加入笔记。</text>
 			</view>
 			<view class="lab-toolbar">
-				<button class="tool-button" @click="toggleCatalog">{{ showCatalog ? '返回当前卡片' : '公式目录 · ' + templates.length }}</button>
+				<button class="tool-button" :aria-expanded="showCatalog" aria-controls="formula-catalog" @click="toggleCatalog">{{ showCatalog ? '返回当前卡片' : '公式目录 · ' + templates.length }}</button>
 				<button class="tool-button" @click="selectFormula('custom')">自由绘图</button>
 				<button v-if="activeCard.type !== 'custom'" class="tool-button" @click="toggleFavorite(activeCard.type)">{{ favoriteIds.includes(activeCard.type) ? '★ 已收藏公式' : '☆ 收藏公式' }}</button>
 				<text class="toolbar-note">{{ activeTemplate.name }} · 参数在当前页面保留</text>
 			</view>
-			<view v-if="showCatalog" class="catalog">
-				<input v-model="query" class="catalog-search" placeholder="搜索公式、分类或表达式" maxlength="80" />
-				<scroll-view scroll-x class="category-scroll">
-					<view class="categories">
-						<button v-for="item in categories" :key="item" class="category-button" :class="{ active: category === item }" @click="category = item">{{ item }}</button>
-						<button class="category-button" :class="{ active: onlyFavorites }" @click="onlyFavorites = !onlyFavorites">★ 收藏 {{ favoriteIds.length }}</button>
+			<view v-if="showCatalog" id="formula-catalog" class="catalog">
+				<view class="catalog-head"><input v-model="query" class="catalog-search" placeholder="搜索公式、分类或表达式" maxlength="80" /><text class="catalog-count">{{ filteredTemplates.length }} 个公式</text></view>
+				<view class="catalog-layout">
+					<view class="categories" role="group" aria-label="公式分类">
+						<text class="category-caption">公式分类</text>
+						<button v-for="item in categories" :key="item" class="category-button" :class="{ active: category === item }" :aria-pressed="category === item" @click="category = item"><text>{{ item }}</text><text class="category-count">{{ item === '全部' ? templates.length : templates.filter(template => template.category === item).length }}</text></button>
+						<button class="category-button favorite-filter" :class="{ active: onlyFavorites }" :aria-pressed="onlyFavorites" @click="onlyFavorites = !onlyFavorites"><text>★ 收藏</text><text class="category-count">{{ favoriteIds.length }}</text></button>
 					</view>
-				</scroll-view>
+					<view class="catalog-results">
 				<view class="catalog-grid">
 					<view v-for="item in filteredTemplates" :key="item.id" class="catalog-item" role="button" tabindex="0" @click="selectFormula(item.id)" @keydown.enter="selectFormula(item.id)">
 						<view class="catalog-item-top"><text class="catalog-category">{{ item.category }}</text><button class="favorite-button" :aria-label="(favoriteIds.includes(item.id) ? '取消收藏' : '收藏') + item.name" @click.stop="toggleFavorite(item.id)">{{ favoriteIds.includes(item.id) ? '★' : '☆' }}</button></view>
 						<text class="catalog-title">{{ item.name }}</text>
-						<text class="catalog-formula">{{ item.expression }}</text>
+						<math-display class="catalog-formula" :latex="formulaToLatex(item)" :text="item.expression" />
 					</view>
 				</view>
 				<text v-if="!filteredTemplates.length" class="empty-state">没有匹配的公式，试试其他关键词。</text>
+					</view>
+				</view>
 			</view>
-			<formula-card v-else :key="activeCard.type" v-model="activeCard" :show-actions="true" @add-to-note="addToNote" @change="rememberCard" />
+			<formula-card v-else :key="activeCard.type" v-model="activeCard" :show-actions="true" workspace @add-to-note="addToNote" @change="rememberCard" />
 			<view class="lab-foot">
 				<text class="lab-foot-title">把实验留在笔记里</text>
 				<text class="lab-foot-desc">卡片保存公式类型和参数，重新打开可继续调整。图形按数值采样绘制；定义域外与无穷值会断开，不进行通用符号求解。</text>
@@ -50,6 +53,8 @@ import { createFormulaCard, decodeFormulaCard, encodeFormulaCard, formulaFavorit
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import FormulaCard from '../../components/formula-card/formula-card.vue'
+import MathDisplay from '../../components/math-display/math-display.vue'
+import { formulaToLatex } from '../../src/core/formulaLatex.js'
 
 const templates = formulaTemplates()
 const activeCard = ref(createFormulaCard('shm'))
@@ -143,29 +148,37 @@ function toggleFavorite(id) {
 .page-head { padding: 48px 0 28px; }
 .page-title { display: block; margin-top: 10px; font-family: var(--font-display); font-size: clamp(30px,6vw,44px); font-weight: 600; line-height: 1.2; letter-spacing: -.03em; }
 .page-desc { display: block; max-width: 620px; margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.8; }
-.lab-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; }
-.tool-button,.category-button { margin: 0; padding: 9px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: 12px; line-height: 1.5; cursor: pointer; }
+.lab-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.tool-button,.category-button { margin: 0; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: 12px; line-height: 1.5; cursor: pointer; }
 .tool-button::after,.category-button::after,.catalog-item::after { border: 0; }
 .toolbar-note { color: var(--muted); font-size: 11px; }
-.catalog-search { height: 42px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-top); color: var(--ink); font-size: 13px; }
-.category-scroll { margin: 16px 0 20px; white-space: nowrap; }
-.categories { display: flex; gap: 8px; padding-bottom: 6px; }
-.category-button { flex-shrink: 0; padding: 7px 12px; }
+.catalog-head { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+.catalog-search { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-top); color: var(--ink); font-size: 13px; }
+.catalog-count { flex-shrink: 0; color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+.catalog-layout { display: grid; grid-template-columns: 164px minmax(0, 1fr); gap: 18px; align-items: start; }
+.categories { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-top); }
+.category-caption { padding: 4px 9px 10px; color: var(--faint); font-size: 10px; letter-spacing: .1em; }
+.category-button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 7px 8px; border-color: transparent; background: transparent; text-align: left; white-space: normal; }
+.category-count { opacity: .6; font-family: var(--font-mono); font-size: 10px; }
+.favorite-filter { margin-top: 8px; border-top-color: var(--line); }
+.catalog-results { min-width: 0; }
 .category-button.active { background: var(--fill); color: var(--onfill); }
-.catalog-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
-.catalog-item { margin: 0; padding: 20px; border: 1px solid var(--surface-border); border-radius: var(--r-md); background: var(--surface-top); color: var(--ink); text-align: left; white-space: normal; line-height: 1.5; cursor: pointer; }
+.catalog-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.catalog-item { margin: 0; padding: 15px; border: 1px solid var(--surface-border); border-radius: var(--r-md); background: var(--surface-top); color: var(--ink); text-align: left; white-space: normal; line-height: 1.5; cursor: pointer; }
 .catalog-category,.catalog-title,.catalog-formula { display: block; }
 .catalog-category { color: var(--muted); font-size: 10px; }
 .catalog-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .favorite-button { margin: 0; padding: 0 4px; background: transparent; color: var(--ink); font-size: 18px; line-height: 1.3; cursor: pointer; }
 .favorite-button::after { border: 0; }
-.catalog-title { margin-top: 10px; font-size: 17px; font-weight: 600; }
-.catalog-formula { margin-top: 8px; color: var(--muted); font-family: "Times New Roman",serif; font-size: 16px; overflow-wrap: anywhere; }
+.catalog-title { margin-top: 8px; font-size: 15px; font-weight: 600; }
+.catalog-formula { margin-top: 10px; padding: 5px 0; color: var(--ink-2); font-size: 13px; }
 .empty-state { display: block; padding: 36px 0; color: var(--muted); text-align: center; }
 .lab-foot { max-width: 680px; margin: 28px auto 0; text-align: center; }
 .lab-foot-title { display: block; color: var(--ink-2); font-size: 13px; font-weight: 600; }
 .lab-foot-desc { display: block; margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.8; }
-@media (min-width:900px) { .page-head { padding-top: 64px; } .shell { max-width: 980px; } }
+.page-lab .shell { max-width: 1040px; }
+@media (min-width:1300px) { .catalog-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width:760px) { .catalog-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; } .categories { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; } .category-caption { width: 100%; padding: 2px 4px 4px; } .category-button { gap: 6px; padding: 7px 9px; border-color: var(--line); font-size: 11px; } .favorite-filter { margin-top: 0; } }
 @media (max-width:600px) { .catalog-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; } .catalog-item { padding: 14px; } .catalog-title { font-size: 15px; } }
 @media (max-width:360px) { .catalog-grid { grid-template-columns: 1fr; } }
 </style>

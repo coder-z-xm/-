@@ -23,7 +23,7 @@ export default [
 	plane('complex-fourier-exp', '傅里叶变换 · 单边指数', 'F(ω) = ∫₀∞ e⁻ᵃᵗ e⁻ⁱωᵗ dt = 1/(a+iω)',
 		'a/(a^2+t^2)', '-t/(a^2+t^2)', [decay(), omega()],
 		{ fx: 'a/(a^2+omega^2)', fy: '-omega/(a^2+omega^2)' },
-		'横轴为实部，纵轴为虚部。曲线是 F(ω) 的像；播放角频率可观察取值点沿轨迹移动。采用角频率与 e⁻ⁱωᵗ 约定，a > 0。',
+		'三轴依次显示扫描角频率、实部和虚部。播放角频率，观察轨迹与幅频标记联动；时域为原单边指数信号。采用 e⁻ⁱωᵗ 约定，a > 0。',
 		q => [...focusMeta(q.a / (q.a ** 2 + q.omega ** 2), -q.omega / (q.a ** 2 + q.omega ** 2)), '原信号：t≥0时 e⁻ᵃᵗ，否则0']),
 	plane('complex-laplace-exp', '拉普拉斯变换 · 扫描竖线', 'L{e⁻ᵃᵗ}(s) = 1/(s+a)，s = σ+iω',
 		laplaceReal, laplaceImag, [decay(), p('sigma', '实部 σ', 0, 3, 0.05, 0.5), omega()],

@@ -25,9 +25,19 @@ import { notes as demoNotes } from '../data/demo.js'
 const INSTALL_MARKER_KEY = 'zhixu:installed:v1'
 const DEFAULT_COLORS = ['#e9efff', '#fff1df', '#e5f5ed', '#f3e8ff', '#ffe7e7']
 
-/** IDB 不能克隆 Vue 响应式 Proxy；附件入参统一转普通对象 */
+/**
+ * IDB 不能克隆 Vue 响应式 Proxy；附件及其嵌套的 upload 描述都要转普通对象。
+ * 只浅拷贝顶层会让 upload 仍是 Proxy，put() 会抛 DataCloneError。
+ */
 function cloneAttachments(list) {
-	return Array.isArray(list) ? list.map(item => ({ ...item })) : []
+	return Array.isArray(list)
+		? list.map(item => {
+			if (!item || typeof item !== 'object') return item
+			const copy = { ...item }
+			if (item.upload && typeof item.upload === 'object') copy.upload = { ...item.upload }
+			return copy
+		})
+		: []
 }
 
 /** 原始响应式数组；数据层内部使用，页面展示请用 visibleNotes */

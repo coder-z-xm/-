@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import calculus from '../src/core/formulaRegistry/calculus.js'
 import waves from '../src/core/formulaRegistry/waves.js'
 import { compileExpression } from '../src/core/formulaEngine.js'
-import { buildFormulaGraph, sampleFormula, formulaWindow, numericalFormulaDerivative, zoomFormulaWindow, panFormulaWindow } from '../src/core/formulaGraph.js'
+import { buildFormulaGraph, sampleFormula, formulaWindow, limitFormulaWindow, numericalFormulaDerivative, zoomFormulaWindow, panFormulaWindow } from '../src/core/formulaGraph.js'
 import { formulaTemplates, createFormulaCard, buildFormulaCardView } from '../src/core/formulaCards.js'
 
 const all = [...calculus, ...waves]
@@ -134,4 +134,21 @@ test('zoom keeps the pointer anchor fixed and pan offsets can be reversed', () =
 	assert.ok(bounded.x[1] - bounded.x[0] >= 0.001 - 1e-10)
 	for (let index = 0; index < 200; index += 1) bounded = zoomFormulaWindow(bounded, 4)
 	assert.ok(bounded.x[1] - bounded.x[0] <= 10000 + 1e-8)
+})
+
+test('2D view windows stay in a large but bounded area and reset to the base view', () => {
+	const template = formulaTemplates().find(item => item.id === 'param-circle')
+	const base = formulaWindow(template)
+	let zoomed = base
+	for (let index = 0; index < 200; index += 1) zoomed = zoomFormulaWindow(zoomed, 4)
+	const limited = limitFormulaWindow(zoomed, base)
+	assert.ok(limited.x[1] - limited.x[0] <= (base.x[1] - base.x[0]) * 5 + 1e-8)
+	assert.ok(limited.y[1] - limited.y[0] <= (base.y[1] - base.y[0]) * 5 + 1e-8)
+	near((limited.x[1] - limited.x[0]) / (limited.y[1] - limited.y[0]), (base.x[1] - base.x[0]) / (base.y[1] - base.y[0]), 1e-6)
+
+	const panned = limitFormulaWindow(panFormulaWindow(base, { x: 100, y: -100 }), base)
+	const baseCenterX = (base.x[0] + base.x[1]) / 2
+	const baseCenterY = (base.y[0] + base.y[1]) / 2
+	assert.ok(Math.abs((panned.x[0] + panned.x[1]) / 2 - baseCenterX) <= (base.x[1] - base.x[0]) * 1.5 + 1e-8)
+	assert.ok(Math.abs((panned.y[0] + panned.y[1]) / 2 - baseCenterY) <= (base.y[1] - base.y[0]) * 1.5 + 1e-8)
 })
