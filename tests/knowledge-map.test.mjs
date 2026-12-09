@@ -69,7 +69,8 @@ test('routing detours around a long wall of cards without crossing any', () => {
 	for (let index = -6; index <= 6; index++) nodes.push({ id: 'wall' + index, x: 450, y: index * 90 })
 	const route = model.knowledgeEdgeRoute(nodes, { from: 'a', to: 'b' })
 	assert.ok(route)
-	assert.match(route.d, /\bQ\b/, '长墙应触发折线圆角路由')
+	assert.match(route.d, /\bC\b/, '长墙应使用平滑曲线绕行')
+	assert.doesNotMatch(route.d, /\bQ\b/, '不应退化为折线圆角')
 	for (const node of nodes.slice(2)) {
 		for (const point of route.samples) {
 			assert.ok(
@@ -86,6 +87,7 @@ test('an unobstructed edge is still drawn as a curve and the SVG keeps its style
 	const route = model.knowledgeEdgeRoute(nodes, { from: 'a', to: 'b' })
 	assert.ok(route)
 	assert.match(route.d, /\bC\b/)
+	assert.ok(route.samples.every(point => point.x >= -80 && point.x <= 680 && Math.abs(point.y) <= 80), '无障碍连线不应绕卡片一圈')
 	const svg = model.knowledgeEdgeSvg(nodes, [{ ...edge, from: 'a', to: 'b' }], { left: -200, top: -200, width: 1200, height: 600 })
 	assert.match(svg, /marker-end/)
 	assert.match(svg, /stroke-width="4"/)
@@ -104,15 +106,16 @@ test('writes check the exact previous snapshot and refuse stale or silently fail
 function harness(records = new Map()) {
 	const require = createRequire(path.join(findToolchain(), 'package.json')), vue = require('vue')
 	const user = vue.reactive({ loggedIn: true, cloud: true, id: 'alice' }), modals = [], emitted = []
+	const props = vue.reactive({ notes: [{ id: 'note_1', title: '已有笔记' }], selectedId: '' })
 	const source = fs.readFileSync(new URL('../components/knowledge-map-tools/knowledge-map-tools.vue', import.meta.url), 'utf8')
 	const setup = source.match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/import[\s\S]*?from\s+['"][^'"]+['"]/g, '')
 	let fail = false
 	const context = { ...model, ...vue, console, user, ensureUserLoaded() {}, openNewNote() {},
-		defineProps: () => ({ notes: [{ id: 'note_1', title: '已有笔记' }], selectedId: '' }), defineEmits: () => (name, value) => emitted.push([name, plain(value)]), defineExpose() {},
+		defineProps: () => props, defineEmits: () => (name, value) => emitted.push([name, plain(value)]), defineExpose() {},
 		uni: { getStorageSync: key => records.get(key), setStorageSync(key, value) { if (fail) throw new Error('quota'); records.set(key, value) }, showModal(options) { modals.push(options) } }
 	}
-	const api = vm.runInNewContext(setup + '\n;({state,draft,startNode,saveNode,message,key,deleteNode,deleteNodeById,editNodeById,inspectNode,load,openLinks,undoGraph,redoGraph,createEdge,saveDefaults,defaultWidth,defaultColor,editing,showLinks,inspected});', context)
-	return { api, user, records, modals, emitted, fail(value = true) { fail = value } }
+	const api = vm.runInNewContext(setup + '\n;({state,draft,startNode,saveNode,message,key,deleteNode,deleteNodeById,editNodeById,inspectNode,load,openLinks,undoGraph,redoGraph,createEdge,saveDefaults,defaultWidth,defaultColor,editing,showLinks,inspected,panelOpen,closePanels,resetEdgeDraft,saveEdge,editEdge,deleteEdge,editingEdge,fromId,toId,lineWidth,lineColor,lineStyle,arrow,edgeValidation,swapEndpoints});', context)
+	return { api, user, props, records, modals, emitted, tick: vue.nextTick, fail(value = true) { fail = value } }
 }
 
 test('actual toolbar stores nodes, undoes/redoes and reloads independently for each account', () => {
@@ -208,4 +211,57 @@ test('openLinks opens the link panel and load closes it again', () => {
 	assert.equal(h.api.showLinks.value, false)
 	h.api.openLinks(); assert.equal(h.api.showLinks.value, true)
 	h.api.load(); assert.equal(h.api.showLinks.value, false)
+})
+
+test('opening node, inspector and link tools never stacks multiple panels', () => {
+	const h = harness(), a = h.api
+	a.startNode(); a.draft.value.title = '节点'; a.saveNode()
+	const id = a.state.value.nodes[0].id
+	assert.ok(a.inspected.value)
+	a.editNodeById(id)
+	assert.equal(a.editing.value, true); assert.equal(a.inspected.value, undefined)
+	a.openLinks()
+	assert.equal(a.editing.value, false); assert.equal(a.inspected.value, undefined); assert.equal(a.showLinks.value, true)
+	a.inspectNode(id)
+	assert.equal(a.showLinks.value, false); assert.ok(a.inspected.value)
+	a.startNode()
+	assert.equal(a.inspected.value, undefined); assert.equal(a.showLinks.value, false)
+	a.closePanels()
+	assert.equal(a.panelOpen.value, false)
+	assert.equal(h.emitted.filter(([name]) => name === 'panel').at(-1)[1], false)
+})
+
+test('link form selects, swaps and saves endpoints and styles, rejecting invalid and duplicate links', () => {
+	const h = harness(), a = h.api
+	a.startNode(); a.draft.value.title = '目标'; a.saveNode()
+	const id = a.state.value.nodes[0].id
+	h.props.selectedId = 'note_1'; a.defaultWidth.value = 4; a.defaultColor.value = '#00824e'; a.openLinks()
+	assert.equal(a.fromId.value, 'note_1'); assert.equal(a.lineWidth.value, 4); assert.equal(a.lineColor.value, '#00824e')
+	assert.match(a.edgeValidation.value, /终点/); assert.equal(a.saveEdge(), false)
+	a.toId.value = 'note_1'; assert.match(a.edgeValidation.value, /不能相同/)
+	a.toId.value = id; a.lineColor.value = 'oops'; assert.match(a.edgeValidation.value, /颜色/)
+	a.lineColor.value = '#dd0064'; a.lineStyle.value = 'dashed'; a.lineWidth.value = 6; a.arrow.value = false
+	a.swapEndpoints(); assert.equal(a.fromId.value, id); assert.equal(a.toId.value, 'note_1')
+	assert.equal(a.saveEdge(), true)
+	const edge = a.state.value.edges[0]
+	assert.deepEqual(plain({ from: edge.from, to: edge.to, width: edge.width, color: edge.color, style: edge.style, arrow: edge.arrow }),
+		{ from: id, to: 'note_1', width: 6, color: '#dd0064', style: 'dashed', arrow: false })
+	a.fromId.value = id; a.toId.value = 'note_1'
+	assert.match(a.edgeValidation.value, /已.*存在/); assert.equal(a.saveEdge(), false)
+	a.editEdge(edge); assert.equal(a.edgeValidation.value, '')
+	a.lineWidth.value = 1; assert.equal(a.saveEdge(), true)
+	assert.equal(a.state.value.edges.length, 1); assert.equal(a.state.value.edges[0].width, 1)
+})
+
+test('background selection cannot overwrite an open link edit and failed deletes keep it editable', async () => {
+	const h = harness(), a = h.api
+	a.startNode(); a.draft.value.title = '目标'; a.saveNode()
+	const id = a.state.value.nodes[0].id
+	a.createEdge('note_1', id); a.openLinks(); a.editEdge(a.state.value.edges[0])
+	h.props.selectedId = id; await h.tick()
+	assert.equal(a.fromId.value, 'note_1')
+	h.fail(); assert.equal(a.deleteEdge(a.editingEdge.value), false)
+	assert.ok(a.editingEdge.value); assert.equal(a.state.value.edges.length, 1)
+	h.fail(false); assert.equal(a.deleteEdge(a.editingEdge.value), true)
+	assert.equal(a.editingEdge.value, ''); assert.equal(a.state.value.edges.length, 0)
 })

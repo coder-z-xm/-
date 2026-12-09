@@ -15,6 +15,7 @@ import { CLOUD_NOTE_ID_PATTERN, fromCloudNote, shouldAcceptRemote } from './clou
 import { recordNoteVersion, reassignNoteHistory, copyNoteHistory } from './noteHistory.js'
 import { trashNote } from './recycleBin.js'
 import { recordNoteActivity } from './activity.js'
+import { recordWebActivity } from './webActivity.js'
 import { normalizeFormulaCards } from './formulaCards.js'
 import { ensureUserLoaded, user } from './userStore.js'
 import { canEditNote, canReadNote } from './permissions.js'
@@ -499,6 +500,7 @@ async function commitNote(snapshot, identity, epoch = 0) {
 	localDeleted.delete(saved.id)
 	upsertMemory(saved)
 	recordNoteActivity(saved, user)
+	if (existing) recordWebActivity('edit', { targetId: saved.id, title: saved.title, at: Date.now() })
 
 	// 只有草稿和刚提交的内容完全一致时才清；否则可能是提交期间又写入了更新的草稿。
 	const draft = readDraft()

@@ -61,7 +61,7 @@
 									]"
 									:data-day="day.date"
 									@mouseenter="showDayTip(day)"
-									@click.stop="showDayTip(day)"
+									@click.stop="openDay(day)"
 								>
 									<view v-if="day.isToday" class="calendar-today-ring"></view>
 								</view>
@@ -122,11 +122,9 @@
 							@click.stop="selectNodeWithTip(node, 'inline')"
 						>
 							<view class="heat-blob" aria-hidden="true">
-								<view class="heat-layer is-back"><view class="heat-surface"></view></view>
-								<view class="heat-layer is-mid"><view class="heat-surface"></view></view>
-								<view class="heat-layer is-front"><view class="heat-surface"></view></view>
-								<view class="heat-ripple"></view>
-								<view class="heat-ripple is-late"></view>
+								<view class="heat-water is-back"><view class="heat-wave"></view></view>
+								<view class="heat-water is-mid"><view class="heat-wave"></view></view>
+								<view class="heat-water is-front"><view class="heat-wave"></view></view>
 							</view>
 							<text class="heat-label">{{ node.label }}</text>
 						</view>
@@ -198,20 +196,49 @@
 							@click.stop="selectNodeWithTip(node, 'modal')"
 						>
 							<view class="heat-blob" aria-hidden="true">
-								<view class="heat-layer is-back"><view class="heat-surface"></view></view>
-								<view class="heat-layer is-mid"><view class="heat-surface"></view></view>
-								<view class="heat-layer is-front"><view class="heat-surface"></view></view>
-								<view class="heat-ripple"></view>
-								<view class="heat-ripple is-late"></view>
+								<view class="heat-water is-back"><view class="heat-wave"></view></view>
+								<view class="heat-water is-mid"><view class="heat-wave"></view></view>
+								<view class="heat-water is-front"><view class="heat-wave"></view></view>
 							</view>
 							<text class="heat-label">{{ node.label }}</text>
 						</view>
 					</view>
 				</view>
-				<view v-if="selectedNode" class="zoom-selection" @click="showRelatedNotes">
+				<view v-if="selectedNode" class="zoom-selection" @click.stop="openRelatedMenu">
 					<text>{{ selectedNode.label }} · {{ selectedNode.count }} 篇笔记</text>
-					<text>查看关联 →</text>
+					<text>{{ relatedMenuOpen ? '收起选项 ↑' : '查看关联 →' }}</text>
 				</view>
+				<view v-if="relatedMenuOpen" class="related-menu" @click.stop>
+					<view class="related-menu-item" @click.stop="goRelated('notes')">查看笔记仓库</view>
+					<view class="related-menu-item" @click.stop="goRelated('tree')">查看知识树</view>
+				</view>
+			</view>
+		</view>
+
+		<!-- 日历格子详情：当天创建的笔记、编辑、点赞等网页活动 -->
+		<view v-if="dayOpen" class="zoom-layer" :class="{ 'is-closing': dayClosing }">
+			<view class="zoom-backdrop" @click="closeDay"></view>
+			<view class="zoom-dialog day-dialog" role="dialog" aria-modal="true" @click.stop>
+				<view class="zoom-head">
+					<text class="zoom-title">{{ dayDate }} · {{ dayCount }} 条笔记记录</text>
+					<view class="zoom-close" aria-label="关闭" @click="closeDay">×</view>
+				</view>
+				<scroll-view scroll-y class="day-scroll">
+					<view v-for="group in dayDetail.groups" :key="group.key" class="day-group">
+						<text class="day-group-title">{{ group.title }} · {{ group.items.length }}</text>
+						<view
+							v-for="item in group.items"
+							:key="item.key"
+							class="day-item"
+							:class="{ 'is-link': item.noteId }"
+							@click="openDayNote(item)"
+						>
+							<text class="day-item-title">{{ item.title }}</text>
+							<text class="day-item-meta">{{ item.meta }}</text>
+						</view>
+					</view>
+					<text v-if="!dayDetail.groups.length" class="day-empty">这一天没有可展示的网页活动。</text>
+				</scroll-view>
 			</view>
 		</view>
 
@@ -249,13 +276,24 @@ import { onHide, onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, openNewNote, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import { buildKnowledgeGraph, knowledgePositions, selectOwnNotes } from '../../src/core/knowledge.js'
-import { getActivitySnapshot, subscribeActivity } from '../../src/core/activity.js'
+import { getActivityNoteIdsForDay, getActivitySnapshot, subscribeActivity } from '../../src/core/activity.js'
+import { getWebActivityForDay, subscribeWebActivity } from '../../src/core/webActivity.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import NoteActions from '../../components/note-actions/note-actions.vue'
 
 const WEEK_COUNT = 53
+const DAY_GROUPS = [
+	{ key: 'created', title: '创建的笔记' },
+	{ key: 'updated', title: '编辑 / 更新' },
+	{ key: 'like', title: '点赞' },
+	{ key: 'favorite', title: '收藏' },
+	{ key: 'follow', title: '关注' },
+	{ key: 'share', title: '分享' },
+	{ key: 'view', title: '浏览' },
+	{ key: 'download', title: '下载' }
+]
 
 function startOfDay(value) {
 	const date = new Date(value)
@@ -289,8 +327,17 @@ const activitySnapshot = computed(() => {
 	return getActivitySnapshot(ownNotes.value, user)
 })
 const stopActivitySubscription = subscribeActivity(() => { activityRevision.value += 1 })
+const webActivityRevision = ref(0)
+const stopWebActivitySubscription = subscribeWebActivity(() => { webActivityRevision.value += 1 })
 let clusterTimer = null
 let activePage = false
+
+const dayOpen = ref(false)
+const dayClosing = ref(false)
+const dayDate = ref('')
+const dayCount = ref(0)
+let dayTimer = null
+const relatedMenuOpen = ref(false)
 
 const dragId = ref('')
 // 拖动方向驱动的液体晃动：只作用于当前拖动气泡的水层
@@ -388,10 +435,12 @@ onMounted(() => {
 onBeforeUnmount(() => {
 	activePage = false
 	stopActivitySubscription()
+	stopWebActivitySubscription()
 	clearTimeout(clusterTimer)
 	clearTimeout(tipOpenTimer)
 	clearTimeout(tipHideTimer)
 	clearTimeout(zoomTimer)
+	clearTimeout(dayTimer)
 
 	// #ifdef H5
 	if (typeof window !== 'undefined') {
@@ -410,6 +459,11 @@ onBeforeUnmount(() => {
 	clearTimeout(suppressClickTimer)
 	stopPhysics()
 
+	if (dayOpen.value) {
+		dayOpen.value = false
+		dayClosing.value = false
+		restorePageScroll()
+	}
 	if (zoomOpen.value) restorePageScroll()
 })
 
@@ -427,6 +481,12 @@ onHide(() => {
 	clearTimeout(clusterTimer)
 	stopPhysics()
 	hideTip()
+	if (dayOpen.value) {
+		clearTimeout(dayTimer)
+		dayOpen.value = false
+		dayClosing.value = false
+		restorePageScroll()
+	}
 	if (zoomOpen.value) {
 		clearTimeout(zoomTimer)
 		zoomOpen.value = false
@@ -438,12 +498,17 @@ onHide(() => {
 function refreshActivity() { activityRevision.value += 1 }
 function createNote() { openNewNote() }
 function openNote(id) { uni.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) }) }
-function showRelatedNotes() {
+function openRelatedMenu() {
+	relatedMenuOpen.value = !relatedMenuOpen.value
+}
+
+function goRelated(target) {
+	relatedMenuOpen.value = false
 	closeZoom()
 	setTimeout(() => {
-		if (activePage && typeof document !== 'undefined') {
-			document.querySelector('.related-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-		}
+		if (!activePage) return
+		if (target === 'tree') uni.navigateTo({ url: '/pages/tree/tree' })
+		else uni.switchTab({ url: '/pages/notes/notes' })
 	}, 170)
 }
 
@@ -574,6 +639,93 @@ const calendar = computed(() => {
 		longestStreak
 	}
 })
+
+/* ---------- 日历格子详情：当天创建的笔记、编辑、点赞等网页活动 ---------- */
+
+function dayTime(value) {
+	const date = new Date(Number(value))
+	if (!Number.isFinite(date.getTime())) return ''
+	return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+const dayDetail = computed(() => {
+	const date = dayDate.value
+	if (!date) return { date: '', groups: [] }
+
+	activityRevision.value
+	webActivityRevision.value
+
+	const groups = new Map(DAY_GROUPS.map(group => [group.key, { ...group, items: [] }]))
+	const push = (key, item) => {
+		const group = groups.get(key)
+		if (group) group.items.push(item)
+	}
+
+	const created = ownNotes.value.filter(note => Number(note.createdAt) && dayKey(note.createdAt) === date)
+	const createdIds = new Set(created.map(note => String(note.id)))
+	created.forEach(note => push('created', {
+		key: 'created:' + note.id,
+		title: note.title || '未命名笔记',
+		meta: note.category || '未分类',
+		noteId: note.id
+	}))
+
+	getActivityNoteIdsForDay(date, ownNotes.value, user)
+		.filter(id => !createdIds.has(String(id)))
+		.forEach(id => {
+			const note = notes.value.find(item => String(item.id) === String(id))
+			if (!note) return
+			push('updated', {
+				key: 'updated:' + note.id,
+				title: note.title || '未命名笔记',
+				meta: Number(note.updatedAt) && dayKey(note.updatedAt) === date
+					? `编辑于 ${dayTime(note.updatedAt)}`
+					: note.category || '未分类',
+				noteId: note.id
+			})
+		})
+
+	for (const event of getWebActivityForDay(date, user)) {
+		if (!event || ['unlike', 'unfavorite', 'unfollow', 'edit'].includes(event.kind)) continue
+		const note = notes.value.find(item => String(item.id) === String(event.targetId))
+		push(event.kind, {
+			key: event.id,
+			title: event.title || note?.title || (event.kind === 'follow' ? '关注的作者' : '笔记'),
+			meta: dayTime(event.at) || '当天',
+			noteId: event.kind === 'follow' || !note ? '' : event.targetId
+		})
+	}
+
+	return { date, groups: [...groups.values()].filter(group => group.items.length) }
+})
+
+function openDay(day) {
+	if (!day?.inRange) return
+	hideTip()
+	dayDate.value = day.date
+	dayCount.value = day.count
+	dayClosing.value = false
+	clearTimeout(dayTimer)
+	dayOpen.value = true
+	lockPageScroll()
+}
+
+function closeDay() {
+	if (!dayOpen.value || dayClosing.value) return
+	dayClosing.value = true
+	clearTimeout(dayTimer)
+	dayTimer = setTimeout(() => {
+		dayOpen.value = false
+		dayClosing.value = false
+		restorePageScroll()
+	}, 150)
+}
+
+function openDayNote(item) {
+	if (!item?.noteId) return
+	closeDay()
+	openNote(item.noteId)
+}
 
 /* ---------- 浮层提示：尺寸与动效对齐力扣 Radix Tooltip ---------- */
 
@@ -710,6 +862,7 @@ function openZoom() {
 	clearTimeout(zoomTimer)
 	stopPhysics()
 	hideTip()
+	relatedMenuOpen.value = false
 	zoomClosing.value = false
 	zoomOpen.value = true
 	lockPageScroll()
@@ -720,6 +873,7 @@ function closeZoom() {
 
 	stopPhysics()
 	hideTip()
+	relatedMenuOpen.value = false
 	zoomClosing.value = true
 	clearTimeout(zoomTimer)
 	zoomTimer = setTimeout(() => {
@@ -734,7 +888,9 @@ function handleKeydown(event) {
 	if (event.key !== 'Escape') return
 	if (dragState.active) stopPhysics()
 
-	if (zoomOpen.value) closeZoom()
+	if (relatedMenuOpen.value) relatedMenuOpen.value = false
+	else if (dayOpen.value) closeDay()
+	else if (zoomOpen.value) closeZoom()
 	else hideTip()
 }
 
@@ -1122,9 +1278,9 @@ function selectNodeWithTip(node, scope) {
 function nodeStyle(node, index) {
 	const position = layout.value[node.id] || node
 
-	// 低热度贴底留一层水，高热度也预留顶部空间：约 8%–82%
+	// 低热度贴底留一层水；前层水体约 8%–68%，后两层波峰会更高
 	const normalized = Math.min(1, Math.max(0, node.heatRatio))
-	const fill = Math.round(8 + normalized * 74)
+	const fill = Math.round(8 + normalized * 60)
 
 	return {
 		left: position.x + '%',
@@ -1138,6 +1294,9 @@ function nodeStyle(node, index) {
 		'--w': node.weight,
 		'--density': Math.min(1, Math.sqrt(24 / Math.max(1, nodes.value.length))),
 		'--waterline': `${100 - fill}%`,
+		// 层间距随水量增大，并保留较大的最小值，确保三层色带始终可见
+		'--back-offset': `${-Math.max(6, fill * 0.3).toFixed(2)}%`,
+		'--mid-offset': `${-Math.max(3, fill * 0.15).toFixed(2)}%`,
 		'--slosh-x': `${slosh.value.id === node.id ? slosh.value.x : 0}px`,
 		'--slosh-y': `${slosh.value.id === node.id ? slosh.value.y : 0}px`,
 		'--slosh-rot': `${slosh.value.id === node.id ? slosh.value.rot : 0}deg`
@@ -1161,15 +1320,16 @@ function nodeStyle(node, index) {
 	--hm-accent-bright: #b3a8ff;
 	--hm-water: #b3a8ff;
 	--hm-water-ink: #241c4a;
-	--hm-wash: rgba(107, 87, 255, 0.16);
-	--hm-line: rgba(179, 168, 255, 0.10);
-	--hm-line-strong: rgba(179, 168, 255, 0.18);
-	--hm-line-soft: rgba(179, 168, 255, 0.06);
-	--hm-cell-empty: rgba(179, 168, 255, 0.08);
+	--hm-wash: rgba(107, 87, 255, 0.24);
+	--hm-line: rgba(179, 168, 255, 0.16);
+	--hm-line-strong: rgba(179, 168, 255, 0.26);
+	--hm-line-soft: rgba(179, 168, 255, 0.10);
+	--hm-cell-empty: rgba(179, 168, 255, 0.14);
 	--hm-level-1: #2a2448;
 	--hm-level-2: #4b3f9e;
 	--hm-level-3: #6b57ff;
 	--hm-level-4: #b3a8ff;
+	--heat-wave-mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2080%2024'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0%2012%20C%2020%200,%2020%2024,%2040%2012%20C%2060%200,%2060%2024,%2080%2012%20L80%2024%20L0%2024%20Z'%20fill='%23fff'/%3E%3C/svg%3E");
 	padding-bottom: 88px;
 }
 
@@ -1591,6 +1751,76 @@ function nodeStyle(node, index) {
 	font-size: clamp(9px, 1.1vw, 13px);
 }
 
+.day-dialog {
+	width: min(640px, calc(100vw - 32px));
+	height: min(600px, 84vh);
+}
+
+.day-scroll {
+	flex: 1;
+	min-height: 0;
+	padding: 6px 20px 20px;
+	box-sizing: border-box;
+}
+
+.day-group {
+	padding: 12px 0;
+	border-bottom: 1px solid var(--hm-line);
+}
+
+.day-group:last-child {
+	border-bottom: 0;
+}
+
+.day-group-title {
+	display: block;
+	margin-bottom: 6px;
+	color: var(--hm-accent-bright);
+	font-family: var(--font-mono);
+	font-size: 10px;
+	letter-spacing: 0.08em;
+	line-height: 1.5;
+}
+
+.day-item {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	padding: 8px 10px;
+	border-radius: 8px;
+}
+
+.day-item.is-link {
+	cursor: pointer;
+}
+
+.day-item.is-link:hover {
+	background: var(--hm-wash);
+}
+
+.day-item-title {
+	color: var(--hm-ink);
+	font-size: 13px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.day-item-meta {
+	color: var(--hm-ink-muted);
+	font-family: var(--font-mono);
+	font-size: 10px;
+	line-height: 1.5;
+}
+
+.day-empty {
+	display: block;
+	padding: 40px 10px;
+	color: var(--hm-ink-muted);
+	font-size: 12px;
+	line-height: 1.8;
+	text-align: center;
+}
+
 @keyframes zoom-fade-in {
 	from {
 		opacity: 0;
@@ -1763,139 +1993,118 @@ function nodeStyle(node, index) {
 	border-radius: 50%;
 	background: var(--hm-line);
 	isolation: isolate;
-	--wave-1: #5b49d6;
-	--wave-2: #8a7bf5;
-	--wave-3: #d6d0ff;
+	--wave-1: #3b2aa8;
+	--wave-2: #7a68ff;
+	--wave-3: #e4e0ff;
 }
 
-/* 三层不同颜色的纯色水层：每层有自己的水面和摆动节奏 */
-.heat-layer {
+/* 三层不同颜色的纯色水体：每层用 SVG 遮罩切成平滑波峰，像参考图一样叠加 */
+.heat-water {
+	--layer-offset: 0%;
 	position: absolute;
-	inset: 0;
-	pointer-events: none;
+	left: -25%;
+	top: calc(var(--waterline, 62%) + 13% + var(--layer-offset));
+	width: 150%;
+	height: 160%;
+	background-color: var(--wave-3);
 	transform: translate3d(var(--slosh-x, 0px), var(--slosh-y, 0px), 0) rotate(var(--slosh-rot, 0deg));
 	transform-origin: 50% 35%;
 	transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 	will-change: transform;
-}
-
-.heat-layer.is-mid {
-	transform: translate3d(calc(var(--slosh-x, 0px) * 1.15), calc(var(--slosh-y, 0px) * 1.15), 0) rotate(calc(var(--slosh-rot, 0deg) * 1.15));
-}
-
-.heat-layer.is-back {
-	transform: translate3d(calc(var(--slosh-x, 0px) * 1.3), calc(var(--slosh-y, 0px) * 1.3), 0) rotate(calc(var(--slosh-rot, 0deg) * 1.3));
-}
-
-.heat-node.is-dragging .heat-layer {
-	transition-duration: 0.12s;
-}
-
-.heat-surface {
-	position: absolute;
-	left: -25%;
-	top: calc(var(--waterline, 62%) - 0.5%);
-	width: 150%;
-	height: 160%;
-	border-radius: 50% 50% 0 0 / 8% 8% 0 0;
-	background: var(--wave-3);
-	--sway: 9deg;
-	transform-origin: 50% 18%;
-	animation: heat-water-sway 6.5s ease-in-out infinite alternate;
-	will-change: transform;
-}
-
-.heat-layer.is-mid .heat-surface {
-	top: calc(var(--waterline, 62%) - 3%);
-	border-radius: 46% 46% 0 0 / 7% 7% 0 0;
-	background: var(--wave-2);
-	--sway: 12deg;
-	animation-duration: 8.5s;
-	animation-direction: alternate-reverse;
-}
-
-.heat-layer.is-back .heat-surface {
-	top: calc(var(--waterline, 62%) - 6%);
-	border-radius: 42% 42% 0 0 / 6% 6% 0 0;
-	background: var(--wave-1);
-	--sway: 16deg;
-	animation-duration: 10.5s;
-	animation-direction: alternate-reverse;
-}
-
-/* 二维水面涟漪：从水位线中心向外扩散 */
-.heat-ripple {
-	position: absolute;
-	left: 50%;
-	top: var(--waterline, 62%);
-	width: 26%;
-	aspect-ratio: 1;
-	border: 1px solid rgba(255, 255, 255, 0.42);
-	border-radius: 50%;
-	transform: translate(-50%, -50%) scale(0.4);
-	opacity: 0;
-	animation: heat-water-ripple 4.6s ease-out infinite;
 	pointer-events: none;
 }
 
-.heat-ripple.is-late {
-	animation-delay: 2.3s;
+.heat-water.is-mid {
+	--layer-offset: var(--mid-offset, -6%);
+	background-color: var(--wave-2);
+	transform: translate3d(calc(var(--slosh-x, 0px) * 1.15), calc(var(--slosh-y, 0px) * 1.15), 0) rotate(calc(var(--slosh-rot, 0deg) * 1.15));
 }
 
-.heat-node.is-dragging .heat-ripple {
-	animation-duration: 1.6s;
+.heat-water.is-back {
+	--layer-offset: var(--back-offset, -12%);
+	background-color: var(--wave-1);
+	transform: translate3d(calc(var(--slosh-x, 0px) * 1.3), calc(var(--slosh-y, 0px) * 1.3), 0) rotate(calc(var(--slosh-rot, 0deg) * 1.3));
 }
 
-@keyframes heat-water-sway {
-	0% {
-		transform: rotate(calc(var(--sway, 9deg) * -1));
-	}
-	100% {
-		transform: rotate(var(--sway, 9deg));
-	}
+.heat-node.is-dragging .heat-water {
+	transition-duration: 0.12s;
 }
 
-@keyframes heat-water-ripple {
-	0% {
-		transform: translate(-50%, -50%) scale(0.35);
-		opacity: 0.55;
+/* 顶面波带：遮罩横向滑动，波峰/波谷连续滚动；下方实色与水体无缝衔接 */
+.heat-wave {
+	--wave-width: calc(var(--size, 100px) * 1);
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: calc(var(--size, 100px) * -0.26);
+	height: calc(var(--size, 100px) * 0.26);
+	background-color: inherit;
+	-webkit-mask-image: var(--heat-wave-mask);
+	-webkit-mask-repeat: repeat-x;
+	-webkit-mask-size: var(--wave-width) 100%;
+	-webkit-mask-position: 0 0;
+	mask-image: var(--heat-wave-mask);
+	mask-repeat: repeat-x;
+	mask-size: var(--wave-width) 100%;
+	mask-position: 0 0;
+	animation: heat-wave-slide 2.6s linear infinite;
+	animation-play-state: paused;
+	pointer-events: none;
+}
+
+.heat-node.is-dragging .heat-wave {
+	animation-play-state: running;
+}
+
+.heat-water.is-mid .heat-wave {
+	--wave-width: calc(var(--size, 100px) * 0.95);
+	animation-duration: 3.2s;
+	animation-direction: reverse;
+	animation-delay: -1.2s;
+}
+
+.heat-water.is-back .heat-wave {
+	--wave-width: calc(var(--size, 100px) * 1.1);
+	animation-duration: 4s;
+	animation-delay: -2.4s;
+}
+
+@keyframes heat-wave-slide {
+	from {
+		-webkit-mask-position: 0 0;
+		mask-position: 0 0;
 	}
-	70% {
-		opacity: 0.10;
-	}
-	100% {
-		transform: translate(-50%, -50%) scale(2.2);
-		opacity: 0;
+	to {
+		-webkit-mask-position: calc(var(--wave-width) * -1) 0;
+		mask-position: calc(var(--wave-width) * -1) 0;
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.heat-layer {
+	.heat-water {
 		transition: none;
 	}
 
-	.heat-surface,
-	.heat-ripple {
+	.heat-wave {
 		animation: none;
-	}
-
-	.heat-ripple {
-		opacity: 0.18;
 	}
 }
 
 .heat-label {
 	position: relative;
 	z-index: 2;
-	padding: 0 12%;
-	color: var(--hm-water-ink);
+	padding: 3px 8px;
+	background: rgba(16, 12, 28, 0.78);
+	border-radius: 999px;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+	color: var(--hm-ink);
 	font-family: var(--font-sans);
-	font-size: clamp(8px, 1.05vw, 12px);
-	font-weight: 500;
-	line-height: 1.25;
+	font-size: clamp(9px, 1.1vw, 13px);
+	font-weight: 600;
+	line-height: 1.3;
 	text-align: center;
 	white-space: nowrap;
-	max-width: 100%;
+	max-width: 88%;
 	box-sizing: border-box;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -1907,15 +2116,16 @@ function nodeStyle(node, index) {
 }
 
 .heat-node.is-active .heat-blob {
-	--wave-1: #2f218f;
+	--wave-1: #1f1670;
 	--wave-2: #4b3cc6;
 	--wave-3: #6b57ff;
 	box-shadow: inset 0 0 0 2px var(--hm-accent-bright);
 }
 
 .heat-node.is-active .heat-label {
+	background: rgba(12, 8, 24, 0.82);
 	color: var(--hm-ink);
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .heatmap-footer {
@@ -2060,6 +2270,34 @@ function nodeStyle(node, index) {
 	color: var(--hm-accent-bright);
 	font-size: 12px;
 	cursor: pointer;
+}
+
+.related-menu {
+	position: absolute;
+	right: 16px;
+	bottom: 64px;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	min-width: 160px;
+	padding: 6px;
+	background: var(--hm-surface-raised);
+	border: 1px solid var(--hm-line-strong);
+	border-radius: 10px;
+	box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+}
+
+.related-menu-item {
+	padding: 10px 12px;
+	border-radius: 6px;
+	color: var(--hm-ink);
+	font-size: 12px;
+	line-height: 1.4;
+	cursor: pointer;
+}
+
+.related-menu-item:hover {
+	background: var(--hm-wash);
 }
 
 @media (hover: hover) {

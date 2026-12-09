@@ -82,7 +82,7 @@
 
 				<view v-if="cards.length && !previewMarkdown" class="field note-card-list">
 					<view v-for="(card, index) in cards" :key="card.id" class="note-card-item">
-						<formula-card :model-value="card" @update:model-value="updateCard(index, $event)" />
+						<formula-card :model-value="card" :image-toggle="true" @update:model-value="updateCard(index, $event)" />
 						<button class="edit-tool" @click="placeCard(card)">放到正文光标处</button>
 						<button class="edit-tool card-remove" @click="removeCard(index)">移除这张卡片</button>
 					</view>

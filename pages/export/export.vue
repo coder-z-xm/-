@@ -77,6 +77,7 @@ import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import NoteActions from '../../components/note-actions/note-actions.vue'
 import { noteMetrics } from '../../src/core/noteMetricsStore.js'
+import { recordWebActivity } from '../../src/core/webActivity.js'
 
 onShow(() => {
 	ensureNotesLoaded()
@@ -105,7 +106,10 @@ function copyFallback(content, label) {
 function exportAll() {
 	const result = exportAllMarkdown(exportable.value, '知序笔记导出')
 	if (result.ok) {
-		exportable.value.forEach(note => { noteMetrics.record(note, 'download').catch(() => {}) })
+		exportable.value.forEach(note => {
+			noteMetrics.record(note, 'download').catch(() => {})
+			recordWebActivity('download', { targetId: note.id, title: note.title })
+		})
 		toast('已开始下载 Markdown')
 	}
 
@@ -125,6 +129,7 @@ function exportOne(note) {
 	const result = exportNoteMarkdown(note)
 	if (result.ok) {
 		noteMetrics.record(note, 'download').catch(() => {})
+		recordWebActivity('download', { targetId: note.id, title: note.title })
 		toast('已开始下载')
 		return
 	}

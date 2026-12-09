@@ -55,6 +55,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, saveNote, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { canEditNote } from '../../src/core/permissions.js'
 import { copyNoteLink } from '../../src/core/share.js'
+import { recordWebActivity } from '../../src/core/webActivity.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
@@ -77,6 +78,7 @@ function openNote(id) {
 
 function copyLink(note) {
 	copyNoteLink(note.id)
+	recordWebActivity('share', { targetId: note.id, title: note.title })
 }
 
 function unpublish(note) {

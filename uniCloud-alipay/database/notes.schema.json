@@ -5,7 +5,7 @@
   "properties":{
     "_id":{"description":"笔记 ID"},
     "title":{"bsonType":"string","label":"标题","maxLength":120},
-    "content":{"bsonType":"string","label":"正文","maxLength":20000},
+    "content":{"bsonType":"string","label":"正文","maxLength":100000},
     "summary":{"bsonType":"string","label":"摘要","maxLength":500},
     "category":{"bsonType":"string","label":"分类","maxLength":40},
     "tags":{"bsonType":"array","label":"标签","items":{"bsonType":"string"}},

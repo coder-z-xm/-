@@ -958,4 +958,89 @@ html.zhixu-motion-paused .geometry-afterword {
 		display: none !important;
 	}
 }
+
+/*
+ * uni-app H5 picker / 下拉选项：统一到知序的纸感底色、发丝线、靛蓝强调色，
+ * 覆盖 uni-app 默认的 #fff / #007aff / #555 样式。选择器弹层和滚轮弹层都覆盖。
+ */
+body .uni-picker-container .uni-picker-custom {
+	background: var(--card, #fdfdfc) !important;
+	border: 1px solid var(--line, rgba(25, 25, 28, 0.08));
+	border-radius: var(--r-md, 14px);
+	box-shadow: var(--shadow-lg, 0 18px 36px rgba(0, 0, 0, 0.16));
+	color: var(--ink, #19191c);
+}
+
+@media (hover: hover) {
+	body .uni-picker-container .uni-picker-custom {
+		width: min(320px, calc(100vw - 32px)) !important;
+	}
+}
+
+body .uni-picker-container .uni-picker-content {
+	background: var(--card, #fdfdfc) !important;
+	color: var(--ink, #19191c);
+}
+
+body .uni-picker-container .uni-picker-header:after {
+	border-bottom-color: var(--line, rgba(25, 25, 28, 0.08));
+}
+
+body .uni-picker-container .uni-picker-action {
+	font-family: inherit;
+	font-size: 14px;
+}
+
+body .uni-picker-container .uni-picker-action.uni-picker-action-cancel {
+	color: var(--muted, #6b6b73);
+}
+
+body .uni-picker-container .uni-picker-action.uni-picker-action-confirm {
+	color: var(--blue, #6b57ff);
+	font-weight: 600;
+}
+
+body .uni-picker-container .uni-picker-item {
+	color: var(--ink, #19191c);
+	font-family: inherit;
+}
+
+body .uni-selector-select .uni-picker-select {
+	background: var(--card, #fdfdfc) !important;
+	border: 1px solid var(--line, rgba(25, 25, 28, 0.08));
+	border-radius: var(--r-md, 14px);
+	box-shadow: var(--shadow-lg, 0 18px 36px rgba(0, 0, 0, 0.16));
+	padding: 6px;
+}
+
+body .uni-selector-select .uni-picker-item {
+	height: 36px;
+	line-height: 36px;
+	padding: 0 12px;
+	border-radius: var(--r-sm, 8px);
+	color: var(--ink-2, #3a3a40);
+	font-size: 13px;
+}
+
+body .uni-selector-select .uni-picker-item:hover {
+	background: var(--blue-wash, #efecff);
+	color: var(--blue, #6b57ff);
+}
+
+body .uni-selector-select .uni-picker-item.selected {
+	background: var(--blue-wash, #efecff);
+	color: var(--blue, #6b57ff);
+	font-weight: 600;
+}
+
+body .uni-picker-view-mask {
+	background-image:
+		linear-gradient(180deg, var(--card, #fdfdfc) 0%, transparent 100%),
+		linear-gradient(0deg, var(--card, #fdfdfc) 0%, transparent 100%);
+}
+
+body .uni-picker-view-indicator:before,
+body .uni-picker-view-indicator:after {
+	border-color: var(--line, rgba(25, 25, 28, 0.08));
+}
 </style>

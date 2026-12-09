@@ -99,6 +99,7 @@ import {
 	systemShare
 } from '../../src/core/qrshare.js'
 import { downloadDataUrl, downloadTextFile, safeFileName } from '../../src/core/export.js'
+import { recordWebActivity } from '../../src/core/webActivity.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
@@ -169,6 +170,7 @@ function copyLink() {
 	uni.setClipboardData({
 		data: qr.value.link,
 		success() {
+			if (note.value) recordWebActivity('share', { targetId: note.value.id, title: note.value.title })
 			toast('分享链接已复制')
 		}
 	})
@@ -180,6 +182,7 @@ function copyText() {
 	uni.setClipboardData({
 		data: noteShareText(note.value),
 		success() {
+			recordWebActivity('share', { targetId: note.value.id, title: note.value.title })
 			toast('已复制全文，可粘贴到微信 / QQ')
 		}
 	})

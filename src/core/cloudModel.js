@@ -12,7 +12,7 @@ export const CLOUD_NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{6,64}$/
 // 与 notes.schema.json / zhixu-notes 云对象保持一致
 export const CLOUD_LIMITS = {
 	title: 120,
-	content: 20000,
+	content: 100000,
 	summary: 500,
 	category: 40,
 	tags: 10,

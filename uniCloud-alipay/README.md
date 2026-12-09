@@ -191,7 +191,7 @@ HBuilderX 中右键 `database` 目录 → 初始化云数据库。当前 HBuilde
 | 字段 | 说明 |
 | --- | --- |
 | `_id` | 客户端生成的笔记 ID（UUID / `n_xxx`，必须满足 6–64 位 `[A-Za-z0-9_-]`） |
-| `title` / `content` / `summary` / `category` / `tags` | 笔记内容；上限分别为 120 / 20000 / 500 / 40 字符，标签最多 10 个、单个 20 字符 |
+| `title` / `content` / `summary` / `category` / `tags` | 笔记内容；上限分别为 120 / 100000 / 500 / 40 字符，标签最多 10 个、单个 20 字符 |
 | `cards` | 交互知识卡片，最多 20 张；服务端按白名单校验 |
 | `owner_id` | 作者 UID |
 | `author_name` | 作者昵称快照 |

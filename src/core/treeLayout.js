@@ -179,7 +179,18 @@ export function endPointOf(node) {
 	return { x: x + (x < 0 ? -1 : 1) * TOPIC_WIDTH / 2, y: y + 27 }
 }
 
-// 拖动中的挂钩点靠近哪张卡片的外侧末端；排除自己和自己的后代。
+// 拖动中的挂钩点靠近哪张卡片的外侧末端或卡片本体；排除自己和自己的后代。
+// 除了“挂钩对准末端”，也允许把卡片直接拖到另一张卡片附近/上面，降低连接难度。
+const CARD_DROP_RADIUS = 28
+
+function pointToNodeRectDistance(point, node) {
+	const halfWidth = TOPIC_WIDTH / 2
+	const halfHeight = TOPIC_HEIGHT / 2
+	const dx = Math.max(node.x - halfWidth - point.x, 0, point.x - (node.x + halfWidth))
+	const dy = Math.max(node.y - halfHeight - point.y, 0, point.y - (node.y + halfHeight))
+	return Math.hypot(dx, dy)
+}
+
 export function findHookTarget(id, point, nodes, parents = {}) {
 	try {
 		const hook = hookPointOf(point)
@@ -190,10 +201,16 @@ export function findHookTarget(id, point, nodes, parents = {}) {
 			if (!node || node.id === id || excluded.has(node.id)) continue
 			if (!Number.isFinite(node.x) || !Number.isFinite(node.y)) continue
 			const end = endPointOf(node)
-			const distance = Math.hypot(hook.x - end.x, hook.y - end.y)
-			if (distance <= HOOK_RADIUS && distance < bestDistance) {
+			const endpointDistance = Math.hypot(hook.x - end.x, hook.y - end.y)
+			const cardDistance = pointToNodeRectDistance(hook, node)
+			const endpointHit = endpointDistance <= HOOK_RADIUS
+			const cardHit = cardDistance <= CARD_DROP_RADIUS
+			if (!endpointHit && !cardHit) continue
+			// 末端命中优先；卡片本体命中只在没有更近的末端目标时兜底。
+			const score = endpointHit ? endpointDistance : 1000 + cardDistance
+			if (score < bestDistance) {
 				best = node.id
-				bestDistance = distance
+				bestDistance = score
 			}
 		}
 		return best

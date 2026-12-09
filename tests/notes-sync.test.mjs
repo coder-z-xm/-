@@ -81,6 +81,7 @@ function harness(initial = [], overrides = {}) {
 		recordNoteVersion: async (note, reason = 'edit') => history.push({ note: structuredClone(note), reason }),
 		reassignNoteHistory: async (noteId, ownerId) => { historyMoves.push({ id: noteId, ownerId }); return 0 },
 		recordNoteActivity: note => activity.push(note.id),
+		recordWebActivity: () => {},
 		listNoteVersions: async () => [],
 		copyNoteHistory: async (source, target) => {
 			const sourceId = String(source?.id || source || '')

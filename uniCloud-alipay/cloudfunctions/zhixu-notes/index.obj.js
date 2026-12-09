@@ -23,7 +23,7 @@ const users = db.collection('zhixu-users')
 
 const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{6,64}$/
 const MAX_TITLE = 120
-const MAX_CONTENT = 20000
+const MAX_CONTENT = 100000
 const MAX_SUMMARY = 500
 const MAX_CATEGORY = 40
 const MAX_TAGS = 10

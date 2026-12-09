@@ -5,6 +5,7 @@ import { ensureUserLoaded, user } from './userStore.js'
 import { authorIdentity, createSocialController, emptySocial, socialScope } from './socialModel.js'
 import { readCloudSession } from './cloud.js'
 import { createSocialSynchronizer, emptySocialSyncState } from './socialCloud.js'
+import { recordWebActivity } from './webActivity.js'
 
 export const social = reactive(emptySocial())
 export const socialSyncState = reactive(emptySocialSyncState())
@@ -55,15 +56,17 @@ function invoke(method, args) {
 
 export function likeCount(noteId) { return invoke('likeCount', [noteId]) }
 export function isLiked(noteId) { return invoke('isLiked', [noteId]) }
-export function toggleLike(noteId) {
+export function toggleLike(noteId, title = '') {
 	const active = invoke('toggleLike', [noteId])
 	synchronizer.enqueue('like', noteId, active)
+	recordWebActivity(active ? 'like' : 'unlike', { targetId: noteId, title })
 	return active
 }
 export function isFavorite(noteId) { return invoke('isFavorite', [noteId]) }
-export function toggleFavorite(noteId) {
+export function toggleFavorite(noteId, title = '') {
 	const active = invoke('toggleFavorite', [noteId])
 	synchronizer.enqueue('favorite', noteId, active)
+	recordWebActivity(active ? 'favorite' : 'unfavorite', { targetId: noteId, title })
 	return active
 }
 export function favoriteCount() { return invoke('favoriteCount', []) }
@@ -77,6 +80,7 @@ export function toggleFollow(author, ownerId) {
 	const active = invoke('toggleFollow', [author, ownerId])
 	const entry = authorIdentity(author, ownerId)
 	if (entry.ownerId) synchronizer.enqueue('follow', entry.ownerId, active)
+	recordWebActivity(active ? 'follow' : 'unfollow', { targetId: entry.ownerId || entry.name, title: entry.name })
 	return active
 }
 export function followedAuthors(notes) { return invoke('followedAuthors', [notes]) }

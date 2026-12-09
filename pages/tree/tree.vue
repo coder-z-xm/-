@@ -9,7 +9,7 @@
 					<text class="page-desc">连接笔记、词语、公式和资料。拖动节点，靠近上一级末端的挂钩即可挂为子级；右键节点打开菜单。</text>
 				</view>
 			</view>
-			<knowledge-map-tools ref="mapToolsRef" v-model="mapData" :notes="notes" :selected-id="selectedId" @select="selectNode" @saved="onNodeSaved" @removed="onNodeRemoved" />
+			<knowledge-map-tools ref="mapToolsRef" v-model="mapData" :notes="notes" :selected-id="selectedId" @select="selectNode" @saved="onNodeSaved" @removed="onNodeRemoved" @panel="onToolsPanel" />
 			<view
 				ref="viewportRef" class="tree-viewport" :class="{ 'is-panning': panning, 'is-moving': !!draggingId }"
 				tabindex="0" role="region" aria-label="知识树画布，可拖动节点或空白处，右键打开菜单，使用底部工具缩放"
@@ -39,9 +39,6 @@
 						<view class="topic-copy">
 							<text class="topic-category">{{ node.note.category || '未分类' }}</text>
 							<text class="topic-title">{{ node.note.title || '无题笔记' }}</text>
-						</view>
-						<view v-if="!node.note.mapNode" class="tree-note-actions">
-							<note-actions :note="node.note" compact />
 						</view>
 						<view class="topic-hook" aria-hidden="true"></view>
 						<view class="topic-line"><view class="topic-dot"></view></view>
@@ -76,10 +73,24 @@
 			@contextmenu.prevent.stop
 		>
 			<text class="tree-menu-title">{{ menu.nodeId ? menu.title : '画布' }}</text>
-			<view v-for="item in menuItems" :key="item.key" class="tree-menu-row">
-				<text v-if="item.hint" class="tree-menu-note">{{ item.label }}</text>
-				<button v-else class="tree-menu-item" role="menuitem" :disabled="item.disabled" @click="runMenu(item.key)">{{ item.label }}</button>
-			</view>
+			<template v-if="menu.pickParent">
+				<text v-if="!parentOptions.length" class="tree-menu-note">没有可选的父节点</text>
+				<view v-for="option in parentOptions" :key="option.id" class="tree-menu-row">
+					<button class="tree-menu-item" role="menuitem" @click="attachToParent(option.id)">{{ option.title }}</button>
+				</view>
+				<view class="tree-menu-row">
+					<button class="tree-menu-item" role="menuitem" @click="attachToParent('')">设为一级节点（无父节点）</button>
+				</view>
+				<view class="tree-menu-row">
+					<button class="tree-menu-item" role="menuitem" @click="runMenu('cancel-parent')">返回</button>
+				</view>
+			</template>
+			<template v-else>
+				<view v-for="item in menuItems" :key="item.key" class="tree-menu-row">
+					<text v-if="item.hint" class="tree-menu-note">{{ item.label }}</text>
+					<button v-else class="tree-menu-item" role="menuitem" :disabled="item.disabled" @click="runMenu(item.key)">{{ item.label }}</button>
+				</view>
+			</template>
 		</view>
 		<app-footer />
 	</view>
@@ -94,13 +105,12 @@ import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import {
-	childTreePosition, createTreePointer, defaultTreePositions, endPointOf, findHookTarget,
+	childTreePosition, createTreePointer, defaultTreePositions, descendantsOf, endPointOf, findHookTarget,
 	hookPointOf, MAX_SCALE, MIN_SCALE, readTreeParents, readTreePositions, sanitizeTreeParents,
 	settleChildTreeNode, settleTreeNode, treeBounds, zoomTreeAt
 } from '../../src/core/treeLayout.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import KnowledgeMapTools from '../../components/knowledge-map-tools/knowledge-map-tools.vue'
-import NoteActions from '../../components/note-actions/note-actions.vue'
 import { EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeSvg } from '../../src/core/knowledgeMap.js'
 import { currentAccent } from '../../src/core/palette.js'
 
@@ -108,6 +118,7 @@ const LAYOUT_KEY = 'zhixu-tree-layout:v2'
 const PARENTS_KEY = 'zhixu-tree-parents:v1'
 const mapData = ref({ nodes: [], edges: [] })
 const mapToolsRef = ref(null)
+const toolsOpen = ref(false)
 const allEntries = computed(() => [...notes, ...mapData.value.nodes.map(node => ({ id: node.id, title: node.title, category: MAP_KINDS[node.kind], mapNode: node }))])
 const positions = ref(loadPositions())
 const parents = ref(loadParents())
@@ -116,6 +127,7 @@ const viewportSize = reactive({ width: 900, height: 600 })
 const view = reactive({ x: 450, y: 300, scale: 1 })
 const preview = ref(null)
 const draggingId = ref('')
+const dragAlt = ref(false)
 const settlingId = ref('')
 const selectedId = ref('')
 const hookTargetId = ref('')
@@ -123,7 +135,7 @@ const panning = ref(false)
 const storageWarning = ref('')
 const undoStack = ref([])
 const redoStack = ref([])
-const menu = reactive({ open: false, x: 0, y: 0, nodeId: '', title: '', custom: false, canvas: false, worldPoint: null })
+const menu = reactive({ open: false, x: 0, y: 0, nodeId: '', title: '', custom: false, canvas: false, worldPoint: null, pickParent: false })
 let pendingInsert = null
 let viewport = null
 let resizeObserver = null
@@ -199,6 +211,17 @@ const linkStyle = computed(() => {
 	}
 })
 const canvasHint = computed(() => {
+	const draggedParent = draggingId.value ? parentMap.value[draggingId.value] : ''
+	if (draggingId.value && draggedParent) {
+		if (dragAlt.value) {
+			if (hookTargetId.value) {
+				const target = nodes.value.find(node => node.id === hookTargetId.value)
+				return `松开改挂到「${target?.note?.title || '该节点'}」下`
+			}
+			return '松开解绑当前父级 · Esc 取消'
+		}
+		return '松手保持父子关系 · 按住 Alt 解绑/改挂'
+	}
 	if (hookTargetId.value) {
 		const target = nodes.value.find(node => node.id === hookTargetId.value)
 		return `松开挂到「${target?.note?.title || '该节点'}」下`
@@ -226,6 +249,8 @@ const menuItems = computed(() => {
 		items.push({ key: 'insert', label: '插入节点' })
 		items.push({ key: 'delete-note', label: '删除笔记' })
 	}
+	items.push({ key: 'set-parent', label: '设为子节点…' })
+	if (parentMap.value[menu.nodeId]) items.push({ key: 'detach-parent', label: '解除父子关系' })
 	items.push({ key: 'start-edge', label: '设为连线起点' })
 	items.push({ key: 'links', label: '连线管理与默认样式' })
 	items.push({ key: 'undo-layout', label: '撤销布局', disabled: !undoStack.value.length })
@@ -235,6 +260,13 @@ const menuItems = computed(() => {
 	items.push({ key: 'reset', label: '重新舒展' })
 	items.push({ key: 'reload', label: '重新读取本机知识图' })
 	return items
+})
+const parentOptions = computed(() => {
+	if (!menu.open || !menu.pickParent || !menu.nodeId) return []
+	const blocked = descendantsOf(menu.nodeId, parentMap.value)
+	return nodes.value
+		.filter(node => node.id !== menu.nodeId && !blocked.has(node.id))
+		.map(node => ({ id: node.id, title: node.note?.title || '无题笔记' }))
 })
 function pad(value) { return String(value).padStart(2, '0') }
 function topicStyle(node) { return { transform: `translate3d(${node.x}px, ${node.y}px, 0) translate(-50%, -50%)` } }
@@ -316,28 +348,41 @@ const pointer = createTreePointer({
 		panning.value = false
 		if (data.kind === 'edge') {
 			hookTargetId.value = ''
+			dragAlt.value = false
 			if (!moved) finishEdge(data)
 			return
 		}
 		if (!moved) {
 			hookTargetId.value = ''
+			dragAlt.value = false
 			if (data.kind === 'node' && preview.value) animateReturn(data.id, preview.value, data.restore)
 			return
 		}
 		suppressClickUntil = Date.now() + 350
-		if (data.kind !== 'node') { hookTargetId.value = ''; return }
+		if (data.kind !== 'node') { hookTargetId.value = ''; dragAlt.value = false; return }
 		const from = preview.value || data.origin
 		const target = hookTargetId.value
-		const parent = target ? nodes.value.find(node => node.id === target) : null
-		// 命中挂钩后吸附到父节点外侧的标准位置，保证挂钩与末端之间留出可见短线；
-		// 避让时不要把父节点本身当作重叠卡片，否则子卡片会被推开。
+		const hadParent = parentMap.value[data.id] || ''
+		const alt = dragAlt.value
+		let nextParent = hadParent
+		let snapTo = ''
+		if (target) {
+			// 未绑定：拖到末端即挂上；已绑定：只有按住 Alt 才允许改挂。
+			if (!hadParent || alt) { nextParent = target; snapTo = target }
+		} else if (hadParent && alt) {
+			nextParent = ''
+		}
+		const parent = nextParent ? nodes.value.find(node => node.id === nextParent) : null
+		const base = parent && snapTo ? childTreePosition(parent) : from
+		// 有父节点的卡片在未按 Alt 时保持关系，只在落点附近避让，不轻易断联。
 		const to = parent
-			? settleChildTreeNode(data.id, childTreePosition(parent), nodes.value.filter(node => node.id !== data.id && node.id !== target))
+			? settleChildTreeNode(data.id, base, nodes.value.filter(node => node.id !== data.id && node.id !== nextParent))
 			: settleTreeNode(data.id, from, nodes.value)
 		const nextParents = { ...parents.value }
-		if (target) nextParents[data.id] = target
+		if (nextParent) nextParents[data.id] = nextParent
 		else delete nextParents[data.id]
 		hookTargetId.value = ''
+		dragAlt.value = false
 		rememberLayout()
 		parents.value = nextParents
 		positions.value = { ...positions.value, [data.id]: to }
@@ -349,13 +394,14 @@ const pointer = createTreePointer({
 		draggingId.value = ''
 		panning.value = false
 		hookTargetId.value = ''
+		dragAlt.value = false
 		if (moved) suppressClickUntil = Date.now() + 350
 		if (data.kind === 'node') animateReturn(data.id, preview.value || data.origin, data.restore)
 		else if (data.kind === 'pan') { view.x = data.view.x; view.y = data.view.y }
 	}
 })
 function onPointerDown(event) {
-	if (suspended || event.target.closest?.('[data-tree-controls], .tree-empty')) return
+	if (suspended || toolsOpen.value || event.target.closest?.('[data-tree-controls], .tree-empty')) return
 	if (menu.open) { closeMenu(); return }
 	const element = event.target.closest?.('[data-tree-node]')
 	const node = element && nodes.value.find(item => item.id === element.getAttribute('data-tree-node'))
@@ -371,6 +417,7 @@ function onPointerDown(event) {
 			: { kind: 'pan', view: { ...view } }
 	if (!pointer.start(data, event)) return
 	stopMotion()
+	dragAlt.value = Boolean(event.altKey)
 	hookTargetId.value = ''
 	if (interrupted) preview.value = { id: node.id, x: node.x, y: node.y }
 	if (edgeMode) suppressClickUntil = Date.now() + 400
@@ -382,6 +429,7 @@ function onPointerDown(event) {
 	window.addEventListener('pointerup', onPointerUp)
 	window.addEventListener('pointercancel', onPointerCancel)
 	window.addEventListener('keydown', onDragKey)
+	window.addEventListener('keyup', onDragKeyUp)
 	try {
 		const target = element || viewport
 		target.setPointerCapture(event.pointerId)
@@ -389,10 +437,25 @@ function onPointerDown(event) {
 	} catch { /* 老浏览器仍用 window 监听 */ }
 	// #endif
 }
-function onPointerMove(event) { if (pointer.move(event)) event.preventDefault() }
-function onPointerUp(event) { pointer.end(event) }
-function onPointerCancel(event) { pointer.cancel(event) }
-function onDragKey(event) { if (event.key === 'Escape') { event.preventDefault(); pointer.cancel() } }
+function onPointerMove(event) {
+	dragAlt.value = Boolean(event.altKey)
+	if (pointer.move(event)) event.preventDefault()
+}
+function onPointerUp(event) {
+	dragAlt.value = Boolean(event.altKey)
+	pointer.end(event)
+}
+function onPointerCancel(event) {
+	dragAlt.value = false
+	pointer.cancel(event)
+}
+function onDragKey(event) {
+	if (event.key === 'Escape') { event.preventDefault(); pointer.cancel() }
+	else if (event.key === 'Alt') dragAlt.value = true
+}
+function onDragKeyUp(event) {
+	if (event.key === 'Alt') dragAlt.value = false
+}
 function onBlur() { pointer.cancel() }
 function detachDragListeners() {
 	// #ifdef H5
@@ -400,6 +463,7 @@ function detachDragListeners() {
 	window.removeEventListener('pointerup', onPointerUp)
 	window.removeEventListener('pointercancel', onPointerCancel)
 	window.removeEventListener('keydown', onDragKey)
+	window.removeEventListener('keyup', onDragKeyUp)
 	if (capturedPointer) {
 		const { target, id } = capturedPointer
 		capturedPointer = null
@@ -468,6 +532,7 @@ function closeMenu() {
 	menu.custom = false
 	menu.canvas = false
 	menu.worldPoint = null
+	menu.pickParent = false
 	// #ifdef H5
 	if (typeof window !== 'undefined') {
 		window.removeEventListener('pointerdown', onMenuOutside, true)
@@ -487,6 +552,7 @@ function openNodeMenu(node, event) {
 	menu.custom = !!node.note?.mapNode
 	menu.canvas = false
 	menu.worldPoint = null
+	menu.pickParent = false
 	attachMenuListeners()
 }
 function openCanvasMenu(event) {
@@ -501,6 +567,7 @@ function openCanvasMenu(event) {
 	menu.custom = false
 	menu.canvas = true
 	menu.worldPoint = screenToWorld(event)
+	menu.pickParent = false
 	attachMenuListeners()
 }
 function menuInsert() {
@@ -517,11 +584,55 @@ function menuInsert() {
 	closeMenu()
 	mapToolsRef.value?.startNode?.(parentId)
 }
+function attachToParent(parentId) {
+	const childId = menu.nodeId
+	if (!childId) { closeMenu(); return }
+	const parent = parentId ? nodes.value.find(node => node.id === parentId) : null
+	if (parentId && !parent) { closeMenu(); return }
+	// 不能让节点挂到自己的后代下，否则父子关系成环。
+	if (parentId && descendantsOf(childId, parentMap.value).has(parentId)) { closeMenu(); return }
+	const child = nodes.value.find(node => node.id === childId)
+	const nextParents = { ...parents.value }
+	let placed = null
+	if (parent) {
+		nextParents[childId] = parent.id
+		placed = settleChildTreeNode(childId, childTreePosition(parent), nodes.value.filter(node => node.id !== childId && node.id !== parent.id))
+	} else {
+		delete nextParents[childId]
+		if (child) placed = settleTreeNode(childId, { x: child.x, y: child.y }, nodes.value)
+	}
+	rememberLayout()
+	parents.value = nextParents
+	if (placed) positions.value = { ...positions.value, [childId]: placed }
+	persistLayout()
+	selectedId.value = childId
+	closeMenu()
+}
+function detachParent(id) {
+	const child = nodes.value.find(node => node.id === id)
+	if (!child || !parents.value[id]) return
+	const nextParents = { ...parents.value }
+	delete nextParents[id]
+	const placed = settleTreeNode(id, { x: child.x, y: child.y }, nodes.value)
+	rememberLayout()
+	parents.value = nextParents
+	positions.value = { ...positions.value, [id]: placed }
+	persistLayout()
+	selectedId.value = id
+}
 function runMenu(key) {
 	const id = menu.nodeId
 	const node = id ? nodes.value.find(item => item.id === id) : null
 	switch (key) {
 		case 'insert': return menuInsert()
+		case 'set-parent': {
+			if (!node) { closeMenu(); return }
+			menu.pickParent = true
+			menu.title = `选择「${node.note?.title || '无题笔记'}」的父节点`
+			return
+		}
+		case 'detach-parent': closeMenu(); if (id) detachParent(id); return
+		case 'cancel-parent': menu.pickParent = false; menu.title = node?.note?.title || '无题笔记'; return
 		case 'delete-note': closeMenu(); if (node) requestNoteDelete(node.note); return
 		case 'edit-note': closeMenu(); if (node) uni.navigateTo({ url: '/pages/editor/editor?id=' + encodeURIComponent(node.id) }); return
 		case 'inspect': closeMenu(); mapToolsRef.value?.inspectNode?.(id); return
@@ -577,6 +688,10 @@ function onNodeRemoved(payload) {
 	persistLayout()
 }
 function selectNode(id) { if (Date.now() >= suppressClickUntil) selectedId.value = id }
+function onToolsPanel(open) {
+	toolsOpen.value = Boolean(open)
+	if (open) { pointer.cancel(); closeMenu() }
+}
 function openNote(note) {
 	if (Date.now() < suppressClickUntil || pointer.active) return
 	if (note.mapNode) { selectedId.value = note.id; mapToolsRef.value?.inspectNode(note.id); return }
@@ -603,7 +718,7 @@ function fitTree() {
 	Object.assign(view, { x: viewportSize.width / 2 - (box.left + box.width / 2) * scale, y: viewportSize.height / 2 - (box.top + box.height / 2) * scale, scale })
 }
 function onWheel(event) {
-	if (pointer.active) return
+	if (toolsOpen.value || pointer.active) return
 	event.preventDefault()
 	const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewportSize.height : 1
 	if (event.ctrlKey || event.metaKey) {
@@ -641,6 +756,7 @@ function redoLayout() {
 	persistLayout()
 }
 function onCanvasKey(event) {
+	if (toolsOpen.value) return
 	if (event.key === 'Escape') {
 		event.preventDefault()
 		if (menu.open) { closeMenu(); return }
@@ -792,13 +908,6 @@ watch(() => allEntries.value.map(note => note.id).join('\u0000'), () => {
 .root-seal { font-family: var(--font-display); font-size: 32px; font-weight: 600; line-height: 1.2; }
 .root-name { font-size: 10px; letter-spacing: 0.24em; padding-left: 0.24em; color: var(--muted); }
 .tree-topic { position: absolute; left: 0; top: 0; width: 204px; height: 76px; cursor: grab; outline: none; }
-.tree-note-actions {
-	position: absolute; right: 6px; bottom: 4px; z-index: 2;
-	opacity: 0; pointer-events: none; transition: opacity 160ms ease;
-}
-.tree-topic:hover .tree-note-actions,
-.tree-topic.is-selected .tree-note-actions,
-.tree-topic:focus-visible .tree-note-actions { opacity: 1; pointer-events: auto; }
 .topic-copy { display: flex; flex-direction: column; justify-content: center; gap: 7px; height: 59px; margin: 0 6px; padding: 0 12px; border-radius: 9px; background: var(--paper); transition: background 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
 .topic-category { color: var(--faint); font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.05em; }
 .topic-title { display: block; max-width: 100%; overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 500; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }

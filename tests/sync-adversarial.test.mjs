@@ -97,6 +97,7 @@ function notesHarness(initial = [], overrides = {}) {
 		normalizeFormulaCards: value => (Array.isArray(value) ? structuredClone(value) : []),
 		recordNoteVersion: async (note, reason = 'edit') => { history.push({ note: structuredClone(note), reason }) },
 		recordNoteActivity: note => activity.push(note.id),
+		recordWebActivity: () => {},
 		copyNoteHistory: async () => 0,
 		cloudListMine: async () => ({ notes: [], hasMore: false }),
 		cloudListPublic: async () => ({ notes: [], hasMore: false }),

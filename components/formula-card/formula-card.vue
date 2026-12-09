@@ -18,7 +18,7 @@
 		</view>
 		<view class="formula-zone">
 			<text class="formula-display">{{ formula }}</text>
-			<button class="graph-toggle" :class="{ 'is-open': showGraph }" :aria-expanded="showGraph ? 'true' : 'false'" @click="toggleGraph()">{{ showGraph ? '收起图像' : '查看图像' }}</button>
+			<button v-if="imageToggle" class="graph-toggle" :class="{ 'is-open': showGraph }" :aria-expanded="showGraph ? 'true' : 'false'" @click="toggleGraph()">{{ showGraph ? '收起图像' : '查看图像' }}</button>
 		</view>
 		<view v-if="showGraph" class="graph-stage">
 			<view class="graph-toolbar">
@@ -96,7 +96,10 @@ import {
 const props = defineProps({
 	modelValue: { type: Object, default: null }, card: { type: Object, default: null },
 	readonly: { type: Boolean, default: false }, showActions: { type: Boolean, default: false },
-	saveable: { type: Boolean, default: false }
+	saveable: { type: Boolean, default: false },
+	// 只有写笔记的编辑器会传入 true：图像默认收起并显示“查看图像”按钮；
+	// 交互卡片页、详情/分享阅读态都直接展示图像。
+	imageToggle: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update:modelValue', 'change', 'save', 'add-to-note', 'copy'])
 const localCard = ref(normalizeFormulaCard(props.modelValue || props.card) || createFormulaCard('shm'))
@@ -110,7 +113,7 @@ const animationKey = ref('')
 const viewWindow = ref(null)
 const viewAngles = ref({ ...SURFACE_DEFAULT_VIEW })
 const showDerivative = ref(false)
-const showGraph = ref(false)
+const showGraph = ref(!props.imageToggle)
 const sectionEnabled = ref(false), sectionAxis = ref('z'), sectionOffset = ref(0)
 // Dragging is the primary way to move the drawing; the toolbar button can lock it.
 const panEnabled = ref(true)
@@ -471,16 +474,28 @@ onBeforeUnmount(() => {
 .entry-error { margin-top: 6px; color: var(--coral,#c25858); }
 .formula-zone { display: flex; flex-direction: column; align-items: center; margin-top: 16px; }
 .formula-display { display: block; align-self: stretch; margin-top: 0; color: var(--ink); font-family: "Times New Roman",serif; font-size: clamp(20px,4vw,30px); line-height: 1.3; text-align: center; overflow-wrap: anywhere; }
-.graph-toggle { display: inline-flex; align-items: center; gap: 3px; margin: 6px 0 0; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-top); color: var(--muted); font-size: 10px; line-height: 1.6; cursor: pointer; transition: opacity .16s ease, transform .16s ease, color .16s ease, border-color .16s ease; }
+.graph-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 32px;
+	margin: 8px 0 0;
+	padding: 6px 16px;
+	border: 1px solid var(--line-strong);
+	border-radius: 999px;
+	background: var(--surface-top);
+	color: var(--ink);
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.5;
+	cursor: pointer;
+	box-shadow: var(--shadow-xs);
+	transition: transform .16s ease, color .16s ease, border-color .16s ease, background .16s ease;
+}
 .graph-toggle::after { border: 0; }
-.graph-toggle:hover,.graph-toggle:focus-visible,.graph-toggle.is-open { color: var(--ink); border-color: var(--line-strong); }
-@media (hover:hover) {
-	.graph-toggle:not(.is-open) { opacity: 0; transform: translateY(-2px); }
-	.formula-zone:hover .graph-toggle,.formula-zone:focus-within .graph-toggle { opacity: 1; transform: none; }
-}
-@media (pointer:coarse) {
-	.graph-toggle:not(.is-open) { opacity: 1; transform: none; }
-}
+.graph-toggle:hover,.graph-toggle:focus-visible,.graph-toggle.is-open { color: var(--blue); border-color: var(--blue-line); background: var(--blue-wash); }
+.graph-toggle:hover { transform: translateY(-1px); }
 .graph-stage { margin-top: 10px; }
 .graph-toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .graph-button { margin: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: 9.5px; line-height: 1.5; cursor: pointer; }

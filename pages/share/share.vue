@@ -67,7 +67,7 @@
 							<text
 								class="post-action"
 								:class="{ 'is-active': isLiked(note.id) }"
-								@click.stop="toggleLike(note.id)"
+								@click.stop="toggleLike(note.id, note.title)"
 							>
 								{{ isLiked(note.id) ? '♥' : '♡' }} {{ likeCount(note.id) }}
 							</text>
@@ -75,7 +75,7 @@
 							<text
 								class="post-action"
 								:class="{ 'is-active': isFavorite(note.id) }"
-								@click.stop="toggleFavorite(note.id)"
+								@click.stop="toggleFavorite(note.id, note.title)"
 							>
 								{{ isFavorite(note.id) ? '★ 已收藏' : '＋ 收藏' }}
 							</text>
@@ -113,6 +113,7 @@ import {
 	toggleLike
 } from '../../src/core/socialStore.js'
 import { copyNoteLink } from '../../src/core/share.js'
+import { recordWebActivity } from '../../src/core/webActivity.js'
 import { sortPublicNotes } from '../../src/core/socialModel.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
@@ -146,6 +147,7 @@ function create() {
 
 function shareNote(note) {
 	copyNoteLink(note.id)
+	recordWebActivity('share', { targetId: note.id, title: note.title })
 }
 
 function manageShares() {

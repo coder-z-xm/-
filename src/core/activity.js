@@ -125,6 +125,19 @@ export function getActivityCounts(notes, identity = {}) {
 	return getActivitySnapshot(notes, identity).counts
 }
 
+/** 某一天有记录的笔记 ID（活动日志 + 创建/更新时间回填），供日历详情展开。 */
+export function getActivityNoteIdsForDay(day, notes, identity = {}) {
+	if (!validDay(day)) return []
+	const log = readLog(activityIdentityKey(identity))
+	const ids = new Set(log.days[day] || [])
+	for (const note of selectOwnNotes(notes, identity)) {
+		for (const timestamp of [note.createdAt, note.updatedAt]) {
+			if (Number(timestamp) && activityDayKey(Number(timestamp)) === day) ids.add(String(note.id))
+		}
+	}
+	return [...ids]
+}
+
 export function subscribeActivity(listener) {
 	listeners.add(listener)
 	return () => listeners.delete(listener)

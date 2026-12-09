@@ -149,6 +149,7 @@ test('Vue adapter updates raw social consumers immediately when the identity cha
 		ensureUserLoaded() {}, user, readCloudSession: () => null,
 		authorIdentity, createSocialSynchronizer, emptySocialSyncState,
 		createSocialController, emptySocial, socialScope: identity => !identity.loggedIn || !identity.id ? 'guest' : `${identity.cloud ? 'cloud' : 'local'}:${identity.id}`,
+		recordWebActivity: () => {},
 		localStorage: { getItem: key => records.get(key), setItem: (key, value) => records.set(key, value) }, console
 	}
 	vm.createContext(context)

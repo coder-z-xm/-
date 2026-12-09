@@ -10,6 +10,7 @@
 import { ref, watch, onBeforeUnmount } from 'vue'
 import { user } from '../../src/core/userStore.js'
 import { noteMetrics } from '../../src/core/noteMetricsStore.js'
+import { recordWebActivity } from '../../src/core/webActivity.js'
 const props = defineProps({ note: { type: Object, required: true }, recordView: Boolean, explain: Boolean })
 const counts = ref({ views: 0, downloads: 0, source: 'local', durable: true, pending: 0 })
 let epoch = 0
@@ -18,12 +19,16 @@ watch(() => [props.note.id, user.cloud, user.loggedIn, user.id, props.recordView
 	const current = ++epoch, note = props.note
 	if (!note?.id) return
 	counts.value = noteMetrics.snapshot(note)
-	if (props.recordView) await noteMetrics.record(note, 'view')
+	if (props.recordView) {
+		await noteMetrics.record(note, 'view')
+		recordWebActivity('view', { targetId: note.id, title: note.title })
+	}
 	const result = await noteMetrics.refresh(note)
 	if (current === epoch && result) counts.value = result
 }, { immediate: true })
 async function recordDownload() {
 	const current = epoch, result = await noteMetrics.record(props.note, 'download')
+	recordWebActivity('download', { targetId: props.note.id, title: props.note.title })
 	if (current === epoch && result) counts.value = result
 }
 defineExpose({ recordDownload })

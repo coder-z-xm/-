@@ -114,6 +114,7 @@ function notesHarness(initial = [], overrides = {}) {
 		listNoteVersions: async () => [],
 		copyNoteHistory: async () => 0,
 		recordNoteActivity: note => activity.push(note.id),
+		recordWebActivity: () => {},
 		cloudListMine: async () => ({ notes: [], hasMore: false }),
 		cloudListPublic: async () => ({ notes: [], hasMore: false }),
 		cloudGetNote: async () => { throw Object.assign(new Error('已删除'), { code: 'NOT_FOUND' }) },

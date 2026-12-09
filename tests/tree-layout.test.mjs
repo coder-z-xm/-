@@ -20,6 +20,7 @@ const {
 	MIN_SCALE = 0.08,
 	readTreeParents = () => ({}),
 	sanitizeTreeParents = (nodes, parents) => ({ ...(parents || {}) }),
+	descendantsOf = () => new Set(),
 	findHookTarget = () => '',
 	hookPointOf = node => ({ x: node.x, y: node.y - 38 }),
 	endPointOf = node => ({ x: node.x + (node.x < 0 ? -1 : 1) * 102, y: node.y + 27 }),
@@ -148,7 +149,7 @@ function pageHarness({ layout = '', parents = '', storageFails = false } = {}) {
 		isDark: { value: false }, currentAccent: () => '#333333', paletteClass: { value: '' },
 		createTreePointer, defaultTreePositions, readTreePositions, settleTreeNode, treeBounds, zoomTreeAt,
 		MAX_SCALE, MIN_SCALE,
-		readTreeParents, sanitizeTreeParents, findHookTarget, hookPointOf, endPointOf, childTreePosition, settleChildTreeNode,
+		readTreeParents, sanitizeTreeParents, descendantsOf, findHookTarget, hookPointOf, endPointOf, childTreePosition, settleChildTreeNode,
 		EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeSvg,
 		window: {
 			innerWidth: 1024,
@@ -166,7 +167,7 @@ function pageHarness({ layout = '', parents = '', storageFails = false } = {}) {
 		}
 	}
 	vm.createContext(context)
-	const api = vm.runInContext(script + '\n;({nodes,positions,parents,parentMap,view,pointer,preview,storageWarning,undoStack,redoStack,onPointerDown,onPointerMove,onPointerUp,onPointerCancel,onBlur,onDragKey,onCanvasKey,undoLayout,redoLayout,resetLayout,fitTree,mapData,mapToolsRef,openNote,customLinkStyle,linkStyle,canvasHint,menu,menuItems,hookTargetId,selectedId,draggingId,openNodeMenu,openCanvasMenu,onNodeSaved,onNodeRemoved,persistLayout,menuInsert,runMenu});', context)
+	const api = vm.runInContext(script + '\n;({nodes,positions,parents,parentMap,view,pointer,preview,storageWarning,undoStack,redoStack,onPointerDown,onPointerMove,onPointerUp,onPointerCancel,onBlur,onDragKey,onCanvasKey,onToolsPanel,onWheel,toolsOpen,undoLayout,redoLayout,resetLayout,fitTree,mapData,mapToolsRef,openNote,customLinkStyle,linkStyle,canvasHint,menu,menuItems,parentOptions,hookTargetId,selectedId,draggingId,openNodeMenu,openCanvasMenu,onNodeSaved,onNodeRemoved,persistLayout,menuInsert,runMenu,attachToParent,detachParent});', context)
 	hooks.mounted()
 	const nodeTarget = id => {
 		const element = {
@@ -248,6 +249,22 @@ test('page cancel, Escape, blur and hide do not save or leave a preview/listener
 	}
 })
 
+test('opening a tool cancels any canvas gesture and blocks canvas input until closed', () => {
+	const h = pageHarness()
+	h.down(event(0, 0)); h.api.onPointerMove(event(50, 60))
+	h.api.onToolsPanel(true)
+	assert.equal(h.api.pointer.active, null); assert.equal(h.api.preview.value, null)
+	assert.equal(h.writes.length, 0)
+	const view = { ...h.api.view }
+	h.down(event(0, 0)); h.api.onPointerMove(event(100, 100)); h.api.onPointerUp(event(100, 100))
+	h.api.onWheel({ deltaX: 20, deltaY: 50, preventDefault() { throw new Error('tool scroll must not pan canvas') } })
+	h.api.onCanvasKey({ key: 'ArrowRight', target: h.nodeTarget('a'), preventDefault() {} })
+	assert.equal(h.writes.length, 0); assert.deepEqual({ ...h.api.view }, view)
+	h.api.onToolsPanel(false)
+	h.down(event(0, 0)); h.api.onPointerUp(event(100, 100))
+	assert.equal(layoutWrites(h.writes).length, 1)
+})
+
 test('storage failure is visible and does not prevent adjusting the current view', () => {
 	const h = pageHarness({ storageFails: true })
 	h.down(event(0, 0)); h.api.onPointerUp(event(80, 40))
@@ -309,16 +326,26 @@ test('dragging a card onto another node hook records a parent, persists it and d
 	assert.equal(h.api.undoStack.value.at(-1).parents.map_1, undefined)
 })
 
-test('dragging a child away from its parent returns it to the first level', () => {
+test('a bound child keeps its parent unless Alt is held on release', () => {
 	const h = pageHarness()
 	addMapNode(h)
 	h.api.parents.value = { map_1: 'a' }
 	h.api.positions.value = { map_1: { x: 600, y: -200 } }
 	assert.equal(h.api.parentMap.value.map_1, 'a')
+
+	// 普通拖离：保持父子关系，不轻易断联。
 	h.down(event(0, 0), 'map_1')
 	h.api.onPointerMove(event(-30, 420))
 	assert.equal(h.api.hookTargetId.value, '')
 	h.api.onPointerUp(event(-30, 420))
+	assert.equal(h.api.parents.value.map_1, 'a')
+	assert.equal(h.api.parentMap.value.map_1, 'a')
+	assert.equal(JSON.parse(parentWrites(h.writes).at(-1).value).map_1, 'a')
+
+	// 按住 Alt 拖离：解绑回一级。
+	h.down(event(0, 0, 1, { altKey: true }), 'map_1')
+	h.api.onPointerMove(event(-30, 420, 1, { altKey: true }))
+	h.api.onPointerUp(event(-30, 420, 1, { altKey: true }))
 	assert.equal('map_1' in h.api.parents.value, false)
 	assert.equal(h.api.parentMap.value.map_1, undefined)
 	assert.equal('map_1' in JSON.parse(parentWrites(h.writes).at(-1).value), false)
@@ -438,4 +465,44 @@ test('opening the tree fits all nodes into the canvas and may zoom in past 100%'
 	h.api.view.scale = 0.1
 	await h.hooks.show()
 	assert.ok(h.api.view.scale > 1, '重新进入页面应再次自适应，而不是沿用旧缩放')
+})
+
+test('any two nodes can be linked as parent and child from the context menu', () => {
+	const h = pageHarness()
+	addMapNode(h)
+	const noteNode = () => h.api.nodes.value.find(node => node.id === 'a')
+	const mapNode = () => h.api.nodes.value.find(node => node.id === 'map_1')
+
+	// 笔记作为子节点，自定义节点作为父节点。
+	h.api.openNodeMenu(noteNode(), event(100, 100))
+	assert.ok(h.api.menuItems.value.some(item => item.key === 'set-parent'))
+	h.api.runMenu('set-parent')
+	assert.equal(h.api.menu.pickParent, true)
+	assert.match(h.api.menu.title, /父节点/)
+	assert.ok(h.api.parentOptions.value.some(option => option.id === 'map_1'))
+	h.api.attachToParent('map_1')
+	assert.equal(h.api.parents.value.a, 'map_1')
+	assert.equal(h.api.parentMap.value.a, 'map_1')
+	assert.ok(Number.isFinite(h.api.positions.value.a.x))
+
+	// 不能把自己的后代设为父节点，避免成环。
+	h.api.openNodeMenu(mapNode(), event(100, 100))
+	h.api.runMenu('set-parent')
+	assert.equal(h.api.parentOptions.value.some(option => option.id === 'a'), false)
+	h.api.runMenu('cancel-parent')
+	assert.equal(h.api.menu.pickParent, false)
+
+	// 解除父子关系后，反方向也可以挂。
+	h.api.openNodeMenu(noteNode(), event(100, 100))
+	assert.ok(h.api.menuItems.value.some(item => item.key === 'detach-parent'))
+	h.api.runMenu('detach-parent')
+	assert.equal('a' in h.api.parents.value, false)
+
+	h.api.openNodeMenu(mapNode(), event(100, 100))
+	h.api.runMenu('set-parent')
+	assert.ok(h.api.parentOptions.value.some(option => option.id === 'a'))
+	h.api.attachToParent('a')
+	assert.equal(h.api.parents.value.map_1, 'a')
+	assert.equal(h.api.parentMap.value.map_1, 'a')
+	assert.ok(Number.isFinite(h.api.positions.value.map_1.y))
 })

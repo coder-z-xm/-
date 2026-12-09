@@ -258,7 +258,7 @@
 								<text
 								class="feature-heart"
 								:class="{ 'is-liked': isLiked(note.id) }"
-								@click.stop="toggleLike(note.id)"
+								@click.stop="toggleLike(note.id, note.title)"
 							>{{ isLiked(note.id) ? '♥' : '♡' }} {{ noteLikes(note) }}</text>
 								<note-actions :note="note" compact />
 							</view>

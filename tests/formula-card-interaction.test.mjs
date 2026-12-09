@@ -8,10 +8,10 @@ import * as section from '../src/core/surfaceSection.js'
 
 const setup = fs.readFileSync(new URL('../components/formula-card/formula-card.vue', import.meta.url), 'utf8').match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/import[\s\S]*?from\s+['"][^'"]+['"]/g, '')
 
-function harness(readonly = false, type = 'quad', params = {}) {
+function harness(readonly = false, type = 'quad', params = {}, imageToggle = false) {
 	let sequence = 0
 	const frames = new Map(), mounted = [], destroyed = [], hidden = [], emitted = [], listeners = new Map(), documentListeners = new Map()
-	const props = { modelValue: cards.createFormulaCard(type, params), readonly, card: null }
+	const props = { modelValue: cards.createFormulaCard(type, params), readonly, card: null, imageToggle }
 	const win = {
 		requestAnimationFrame(fn) { const id = ++sequence; frames.set(id, fn); return id },
 		cancelAnimationFrame(id) { frames.delete(id) },
@@ -85,8 +85,8 @@ test('read-only cards ignore slider and playback mutation attempts', () => {
 	h.destroy()
 })
 
-test('graph starts collapsed and toggling it never mutates card parameters', () => {
-	const h = harness()
+test('editor cards start collapsed and toggling the image never mutates parameters', () => {
+	const h = harness(false, 'quad', {}, true)
 	const before = JSON.stringify(h.api.localCard.value)
 	assert.equal(h.api.showGraph.value, false)
 	h.api.zoomView(0.8)
@@ -103,20 +103,29 @@ test('graph starts collapsed and toggling it never mutates card parameters', () 
 	h.destroy()
 })
 
-test('read-only cards keep the graph collapsed by default but can reveal it', () => {
-	const h = harness(true, 'solid-sphere')
-	assert.equal(h.api.showGraph.value, false)
-	assert.ok(h.api.graph.value.svg)
-	h.api.toggleGraph()
-	assert.equal(h.api.showGraph.value, true)
-	assert.equal(h.emitted.length, 0)
-	h.destroy()
+test('non-editor cards show the image directly; only editor mode starts collapsed', () => {
+	const reader = harness(true, 'solid-sphere')
+	assert.equal(reader.api.showGraph.value, true)
+	assert.ok(reader.api.graph.value.svg)
+	reader.destroy()
+
+	const lab = harness(false, 'quad')
+	assert.equal(lab.api.showGraph.value, true)
+	lab.destroy()
+
+	const editor = harness(false, 'quad', {}, true)
+	assert.equal(editor.api.showGraph.value, false)
+	editor.api.toggleGraph()
+	assert.equal(editor.api.showGraph.value, true)
+	assert.equal(editor.emitted.length, 0)
+	editor.destroy()
 })
 
 test('graph controls are rendered only inside the expandable graph stage', () => {
 	const source = fs.readFileSync(new URL('../components/formula-card/formula-card.vue', import.meta.url), 'utf8')
 	assert.match(source, /class="formula-zone"[\s\S]*?查看图像/)
 	assert.match(source, /收起图像/)
+	assert.match(source, /v-if="imageToggle" class="graph-toggle"/)
 	assert.match(source, /v-if="showGraph" class="graph-stage"/)
 	const stage = source.slice(source.indexOf('class="graph-stage"'), source.indexOf('class="formula-note"'))
 	assert.match(stage, /class="graph-toolbar"/)

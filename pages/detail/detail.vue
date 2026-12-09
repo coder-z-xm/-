@@ -124,14 +124,14 @@
 			<text
 				class="toolbar-item"
 				:class="{ 'is-active': isLiked(note.id) }"
-				@click="toggleLike(note.id)"
+				@click="toggleLike(note.id, note.title)"
 			>
 				{{ isLiked(note.id) ? '♥' : '♡' }} {{ likeCount(note.id) }}
 			</text>
 			<text
 				class="toolbar-item"
 				:class="{ 'is-active': isFavorite(note.id) }"
-				@click="toggleFavorite(note.id)"
+				@click="toggleFavorite(note.id, note.title)"
 			>
 				{{ isFavorite(note.id) ? '★ 已收藏' : '☆ 收藏' }}
 			</text>
@@ -175,6 +175,7 @@ import {
 } from '../../src/core/export.js'
 import { buildQrShare, systemShare } from '../../src/core/qrshare.js'
 import { copyNoteLink } from '../../src/core/share.js'
+import { recordWebActivity } from '../../src/core/webActivity.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { formatFileSize, openAttachment } from '../../src/core/fileImport.js'
 import { isDark } from '../../src/theme.js'
@@ -320,7 +321,10 @@ async function openHistory() {
 }
 
 function copyRestrictedLink() {
-	if (note.value) copyNoteLink(note.value.id)
+	if (note.value) {
+		copyNoteLink(note.value.id)
+		recordWebActivity('share', { targetId: note.value.id, title: note.value.title })
+	}
 }
 
 function restoreVersion(version) {
@@ -414,6 +418,7 @@ function exportPdf() {
 
 function openQrShare() {
 	if (!note.value) return
+	recordWebActivity('share', { targetId: note.value.id, title: note.value.title })
 	uni.navigateTo({ url: '/pages/qrcode/qrcode?id=' + encodeURIComponent(note.value.id) })
 }
 
@@ -422,6 +427,7 @@ async function shareLongNote() {
 
 	const result = await systemShare(note.value)
 	if (result.ok) {
+		recordWebActivity('share', { targetId: note.value.id, title: note.value.title })
 		uni.showToast({ title: '已打开系统分享', icon: 'none' })
 		return
 	}
@@ -431,6 +437,7 @@ async function shareLongNote() {
 	uni.setClipboardData({
 		data: result.text,
 		success() {
+			recordWebActivity('share', { targetId: note.value.id, title: note.value.title })
 			uni.showToast({ title: '当前环境不支持系统分享，已复制全文', icon: 'none' })
 		}
 	})

@@ -51,13 +51,13 @@ export function writeKnowledgeMap(storage, key, map, expectedRaw) {
 }
 
 /**
- * 连线路由：先尝试不穿过任何节点的贝塞尔曲线；被挡住时在边端点附近
- * 用网格 A* 绕行，再把折线圆角成曲线。返回的 samples 用于回归测试。
+ * 连线路由：卡片边界到边界使用同一条平滑路径；被挡住时用网格 A* 绕行。
+ * 端点沿卡片法线出入，samples 包含端点和所有接入段。
  */
 export const EDGE_ROUTE_PADDING = 900
-const EDGE_NODE_MARGIN = 12
-const EDGE_PORT_MARGIN = 16
-const EDGE_CURVE_STEPS = 20
+const EDGE_NODE_MARGIN = 32
+// 沿矩形法线外移才能保证端口位于膨胀矩形外；沿中心连线斜移不保证。
+const EDGE_PORT_MARGIN = EDGE_NODE_MARGIN + 12
 const EDGE_GRID_CELL = 24
 const EDGE_GRID_MAX = 110
 const EDGE_GRID_PAD = 220
@@ -70,34 +70,28 @@ const edgeNumber = value => {
 }
 const edgeText = (point, origin) => `${edgeNumber(point.x - origin.x)} ${edgeNumber(point.y - origin.y)}`
 
-function edgeNodeRect(node) {
-	const halfWidth = Number.isFinite(node.width) ? node.width / 2 : TOPIC_WIDTH / 2
-	const halfHeight = Number.isFinite(node.height) ? node.height / 2 : TOPIC_HEIGHT / 2
-	return { cx: node.x, cy: node.y, hw: halfWidth + EDGE_NODE_MARGIN, hh: halfHeight + EDGE_NODE_MARGIN }
+function edgeNodeRect(node, margin = EDGE_NODE_MARGIN) {
+	const halfWidth = Number.isFinite(node.width) && node.width > 0 ? node.width / 2 : TOPIC_WIDTH / 2
+	const halfHeight = Number.isFinite(node.height) && node.height > 0 ? node.height / 2 : TOPIC_HEIGHT / 2
+	return { cx: node.x, cy: node.y, hw: halfWidth + margin, hh: halfHeight + margin }
 }
 
-function edgeBoundaryPoint(node, toward) {
+function edgeAnchor(node, toward) {
+	const rect = edgeNodeRect(node, 0)
 	const dx = toward.x - node.x, dy = toward.y - node.y
 	const ax = Math.abs(dx), ay = Math.abs(dy)
-	if (!ax && !ay) return { x: node.x + TOPIC_WIDTH / 2, y: node.y }
-	const scale = Math.min(
-		ax ? (TOPIC_WIDTH / 2) / ax : Infinity,
-		ay ? (TOPIC_HEIGHT / 2) / ay : Infinity
-	)
-	return { x: node.x + dx * scale, y: node.y + dy * scale }
-}
-
-function edgePortPoint(node, toward) {
-	const boundary = edgeBoundaryPoint(node, toward)
-	const dx = toward.x - node.x, dy = toward.y - node.y
-	const length = Math.hypot(dx, dy) || 1
-	return { x: boundary.x + dx / length * EDGE_PORT_MARGIN, y: boundary.y + dy / length * EDGE_PORT_MARGIN }
+	const horizontal = ax / rect.hw >= ay / rect.hh
+	const scale = horizontal ? rect.hw / (ax || 1) : rect.hh / (ay || 1)
+	const boundary = { x: node.x + dx * scale, y: node.y + dy * scale }
+	const normal = horizontal ? { x: Math.sign(dx) || 1, y: 0 } : { x: 0, y: Math.sign(dy) || 1 }
+	return { boundary, normal, port: { x: boundary.x + normal.x * EDGE_PORT_MARGIN, y: boundary.y + normal.y * EDGE_PORT_MARGIN } }
 }
 
 const edgeInside = (point, rect) =>
 	Math.abs(point.x - rect.cx) < rect.hw - 0.001 && Math.abs(point.y - rect.cy) < rect.hh - 0.001
 
-const edgeSamplesClear = (points, rects) => points.every(point => rects.every(rect => !edgeInside(point, rect)))
+const edgeSamplesClear = (points, rects) => points.every((point, index) =>
+	rects.every(rect => !edgeInside(point, rect)) && (!index || edgeSegmentClear(points[index - 1], point, rects)))
 
 function edgeCubicPoint(start, c1, c2, end, t) {
 	const u = 1 - t
@@ -107,28 +101,10 @@ function edgeCubicPoint(start, c1, c2, end, t) {
 	}
 }
 
-function edgeCubic(start, end, offset) {
-	const dx = end.x - start.x, dy = end.y - start.y
-	const length = Math.hypot(dx, dy) || 1
-	const nx = -dy / length, ny = dx / length
-	return {
-		c1: { x: start.x + dx * 0.32 + nx * offset, y: start.y + dy * 0.32 + ny * offset },
-		c2: { x: start.x + dx * 0.68 + nx * offset, y: start.y + dy * 0.68 + ny * offset }
-	}
-}
-
-function edgeCurveCandidates(start, end) {
-	const length = Math.hypot(end.x - start.x, end.y - start.y)
-	const base = Math.max(18, Math.min(72, length * 0.12))
-	return [
-		base * 0.45, -base * 0.45, base, -base, base * 1.6, -base * 1.6,
-		base * 2.4, -base * 2.4, base * 3.6, -base * 3.6, base * 5, -base * 5, 0
-	]
-}
-
 function edgeCubicSamples(start, c1, c2, end) {
-	return Array.from({ length: EDGE_CURVE_STEPS + 1 }, (_, index) =>
-		edgeCubicPoint(start, c1, c2, end, index / EDGE_CURVE_STEPS))
+	const length = Math.hypot(c1.x - start.x, c1.y - start.y) + Math.hypot(c2.x - c1.x, c2.y - c1.y) + Math.hypot(end.x - c2.x, end.y - c2.y)
+	const steps = Math.max(16, Math.min(1024, Math.ceil(length / 6)))
+	return Array.from({ length: steps + 1 }, (_, index) => edgeCubicPoint(start, c1, c2, end, index / steps))
 }
 
 function edgeSegmentHitsRect(a, b, rect) {
@@ -307,98 +283,70 @@ function edgeSimplify(points, rects) {
 	return result
 }
 
-function edgeQuadraticPoint(a, control, b, t) {
-	const u = 1 - t
-	return {
-		x: u * u * a.x + 2 * u * t * control.x + t * t * b.x,
-		y: u * u * a.y + 2 * u * t * control.y + t * t * b.y
-	}
-}
-
-function edgeRoundedBody(points, radius, origin) {
+// 每个接点共用一个切向量，控制柄受相邻短边约束，避免均匀 Catmull-Rom
+// 在短接入段旁被远处折点拉出回环。整条路径一次生成，不再拼接 L 前后缀。
+function edgeSplineBody(points, tension, origin) {
+	const list = edgeDedupe(points)
+	const lengths = list.slice(1).map((p, i) => Math.hypot(p.x - list[i].x, p.y - list[i].y))
+	const tangents = list.map((p, i) => {
+		const previous = list[i - 1], next = list[i + 1]
+		const incoming = previous ? { x: (p.x - previous.x) / lengths[i - 1], y: (p.y - previous.y) / lengths[i - 1] } : null
+		const outgoing = next ? { x: (next.x - p.x) / lengths[i], y: (next.y - p.y) / lengths[i] } : null
+		const x = (incoming?.x || 0) + (outgoing?.x || 0), y = (incoming?.y || 0) + (outgoing?.y || 0)
+		const length = Math.hypot(x, y) || 1
+		const handle = Math.min(96, (previous && next ? Math.min(lengths[i - 1], lengths[i]) : lengths[previous ? i - 1 : i]) * tension / 3)
+		return { x: x / length * handle, y: y / length * handle }
+	})
 	let body = ''
-	const samples = [points[0]]
-	let last = points[0]
-	const midpoint = (from, to) => ({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 })
-	for (let index = 1; index < points.length; index++) {
-		const corner = points[index]
-		if (index === points.length - 1) {
-			body += ` L ${edgeText(corner, origin)}`
-			samples.push(midpoint(last, corner), corner)
-			break
-		}
-		const previous = points[index - 1], next = points[index + 1]
-		const l1 = Math.hypot(corner.x - previous.x, corner.y - previous.y)
-		const l2 = Math.hypot(next.x - corner.x, next.y - corner.y)
-		if (!l1 || !l2) continue
-		const r = Math.min(radius, l1 / 2, l2 / 2)
-		if (r < 0.5) {
-			body += ` L ${edgeText(corner, origin)}`
-			samples.push(midpoint(last, corner), corner)
-			last = corner
-			continue
-		}
-		const a = { x: corner.x + (previous.x - corner.x) / l1 * r, y: corner.y + (previous.y - corner.y) / l1 * r }
-		const b = { x: corner.x + (next.x - corner.x) / l2 * r, y: corner.y + (next.y - corner.y) / l2 * r }
-		body += ` L ${edgeText(a, origin)} Q ${edgeText(corner, origin)} ${edgeText(b, origin)}`
-		samples.push(midpoint(last, a), a)
-		for (let step = 1; step <= 4; step++) samples.push(edgeQuadraticPoint(a, corner, b, step / 4))
-		last = b
+	const samples = [list[0]]
+	for (let i = 0; i < list.length - 1; i++) {
+		const a = list[i], b = list[i + 1]
+		const c1 = { x: a.x + tangents[i].x, y: a.y + tangents[i].y }
+		const c2 = { x: b.x - tangents[i + 1].x, y: b.y - tangents[i + 1].y }
+		body += ` C ${edgeText(c1, origin)} ${edgeText(c2, origin)} ${edgeText(b, origin)}`
+		samples.push(...edgeCubicSamples(a, c1, c2, b).slice(1))
 	}
 	return { body, samples }
 }
 
-function edgeRoundedRoute(points, rects, origin) {
-	for (const radius of [14, 8, 4, 0]) {
-		const result = edgeRoundedBody(points, radius, origin)
-		if (edgeSamplesClear(result.samples, rects)) return result
-	}
-	return edgeRoundedBody(points, 0, origin)
-}
-
-/** 返回一条避开所有卡片的路由；d 为相对 origin 的 SVG path，samples 为世界坐标采样点。 */
+/** 返回完整的边界到边界路径，samples 和 SVG 覆盖同一条连线。 */
 export function knowledgeEdgeRoute(nodes, edge, origin = { x: 0, y: 0 }) {
-	const list = Array.isArray(nodes) ? nodes : []
-	const byId = new Map()
-	for (const node of list) if (edgeFinite(node) && typeof node.id === 'string') byId.set(node.id, node)
+	const list = (Array.isArray(nodes) ? nodes : []).filter(edgeFinite)
+	const byId = new Map(list.map(node => [node.id, node]))
 	const from = byId.get(edge?.from), to = byId.get(edge?.to)
 	if (!from || !to || from === to) return null
-	if (!Number.isFinite(Math.hypot(to.x - from.x, to.y - from.y)) || Math.hypot(to.x - from.x, to.y - from.y) < 1) return null
-	const startBoundary = edgeBoundaryPoint(from, to)
-	const endBoundary = edgeBoundaryPoint(to, from)
-	const start = edgePortPoint(from, to)
-	const end = edgePortPoint(to, from)
-	const rects = list.filter(edgeFinite).map(edgeNodeRect)
-	const ox = Number.isFinite(origin?.x) ? origin.x : 0
-	const oy = Number.isFinite(origin?.y) ? origin.y : 0
-	const point = { x: ox, y: oy }
-	const prefix = `M ${edgeText(startBoundary, point)} L ${edgeText(start, point)}`
-	const suffix = ` L ${edgeText(endBoundary, point)}`
-	for (const offset of edgeCurveCandidates(start, end)) {
-		const { c1, c2 } = edgeCubic(start, end, offset)
-		const samples = edgeCubicSamples(start, c1, c2, end)
-		if (edgeSamplesClear(samples, rects)) {
-			return {
-				d: `${prefix} C ${edgeText(c1, point)} ${edgeText(c2, point)} ${edgeText(end, point)}${suffix}`,
-				samples, start: startBoundary, end: endBoundary
-			}
-		}
+	const distance = Math.hypot(to.x - from.x, to.y - from.y)
+	if (!Number.isFinite(distance) || distance < 1) return null
+	const a = edgeAnchor(from, to), b = edgeAnchor(to, from)
+	const start = a.boundary, end = b.boundary
+	const point = { x: Number.isFinite(origin?.x) ? origin.x : 0, y: Number.isFinite(origin?.y) ? origin.y : 0 }
+	// 端点允许接触自己的边界；其他节点保留安全边距。微小内缩用于容忍浮点误差。
+	const rects = list.map(node => edgeNodeRect(node, node === from || node === to ? -0.01 : EDGE_NODE_MARGIN))
+	const actualRects = list.map(node => edgeNodeRect(node, -0.01))
+	const pack = result => ({ d: `M ${edgeText(start, point)}${result.body}`, samples: result.samples, start, end })
+	// 直接在边界间绘制一条三次曲线，首尾控制柄沿卡片法线，箭头自然贴合卡片。
+	// 短距离时限制控制柄长度，避免端口相互越过后回折。
+	const gap = Math.hypot(end.x - start.x, end.y - start.y)
+	let fallback
+	for (const ratio of [0.4, 0.25, 0.12]) {
+		const handle = Math.min(120, gap * ratio)
+		const c1 = { x: start.x + a.normal.x * handle, y: start.y + a.normal.y * handle }
+		const c2 = { x: end.x + b.normal.x * handle, y: end.y + b.normal.y * handle }
+		const result = { body: ` C ${edgeText(c1, point)} ${edgeText(c2, point)} ${edgeText(end, point)}`, samples: edgeCubicSamples(start, c1, c2, end) }
+		fallback ||= result
+		if (edgeSamplesClear(result.samples, rects)) return pack(result)
 	}
-	const grid = edgeGridRoute(start, end, rects)
+	const padded = list.map(node => edgeNodeRect(node))
+	const grid = edgeGridRoute(a.port, b.port, padded)
 	if (grid) {
-		const simplified = edgeSimplify(grid, rects)
-		const rounded = edgeRoundedRoute(simplified, rects, point)
-		return {
-			d: `${prefix}${rounded.body}${suffix}`,
-			samples: rounded.samples, start: startBoundary, end: endBoundary
+		const points = [start, ...edgeSimplify(grid, padded), end]
+		for (const tension of [1, 0.6, 0.3, 0.1]) {
+			const result = edgeSplineBody(points, tension, point)
+			if (edgeSamplesClear(result.samples, actualRects)) return pack(result)
 		}
 	}
-	// 搜索上限或完全封死时仍返回平滑曲线，避免连线消失；此极端情形不保证避让。
-	const { c1, c2 } = edgeCubic(start, end, edgeCurveCandidates(start, end)[0])
-	return {
-		d: `${prefix} C ${edgeText(c1, point)} ${edgeText(c2, point)} ${edgeText(end, point)}${suffix}`,
-		samples: edgeCubicSamples(start, c1, c2, end), start: startBoundary, end: endBoundary
-	}
+	// 重叠或完全封死的布局可能没有可行路径；仍保留有限、平滑的连接。
+	return pack(fallback)
 }
 
 /** Colored arrows use a separate SVG; the existing root-branch mask is preserved. */

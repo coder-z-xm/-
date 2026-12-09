@@ -61,6 +61,15 @@ test('findHookTarget honors the radius but never hooks onto self or descendants'
 	assert.doesNotThrow(() => findHookTarget('drag', undefined, undefined, undefined))
 })
 
+test('findHookTarget also accepts dropping the hook onto a card body', () => {
+	const target = { id: 't1', x: 300, y: 100 }
+	// 右侧拖拽卡片的挂钩在左缘；中心 (402,100) 时挂钩落在目标卡片内部。
+	assert.equal(findHookTarget('drag', { x: 402, y: 100 }, [target]), 't1')
+	// 卡片上边缘附近 20px 也算，40px 以外不算。
+	assert.equal(findHookTarget('drag', { x: 402, y: 100 - TOPIC_HEIGHT / 2 - 20 }, [target]), 't1')
+	assert.equal(findHookTarget('drag', { x: 402, y: 100 - TOPIC_HEIGHT / 2 - 40 }, [target]), '')
+})
+
 test('childTreePosition puts the child hook beside the parent end on the outward side', () => {
 	const right = childTreePosition({ x: 300, y: 100 })
 	assert.deepEqual(right, { x: 300 + TOPIC_WIDTH, y: 167 })
