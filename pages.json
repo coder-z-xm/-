@@ -118,6 +118,25 @@
 			"style": { "navigationBarTitleText": "本机笔记迁移" }
 		}
 	],
+	"subPackages": [
+		{
+			"root": "segplus-app",
+			"pages": [
+				{
+					"path": "pages/index/index",
+					"style": { "navigationBarTitleText": "segplus" }
+				},
+				{
+					"path": "pages/login/login",
+					"style": { "navigationBarTitleText": "segplus 登录" }
+				},
+				{
+					"path": "pages/share/share",
+					"style": { "navigationBarTitleText": "segplus 分享" }
+				}
+			]
+		}
+	],
 	"globalStyle": {
 		"navigationStyle": "custom",
 		"navigationBarTextStyle": "black",

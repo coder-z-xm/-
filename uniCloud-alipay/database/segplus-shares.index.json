@@ -1,0 +1,34 @@
+[
+	{
+		"IndexName": "idx_owner_created",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [
+				{
+					"Name": "owner_id",
+					"Direction": "1",
+					"Type": "varchar"
+				},
+				{
+					"Name": "created_at",
+					"Direction": "-1"
+				}
+			],
+			"MgoIsUnique": false,
+			"MgoIsSparse": false
+		}
+	},
+	{
+		"IndexName": "idx_project",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [
+				{
+					"Name": "project_id",
+					"Direction": "1",
+					"Type": "varchar"
+				}
+			],
+			"MgoIsUnique": false,
+			"MgoIsSparse": false
+		}
+	}
+]

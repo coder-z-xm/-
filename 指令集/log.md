@@ -5,6 +5,110 @@
 
 ---
 
+## 2026-12-09 09:35 ｜ 热力图测试数据与气泡水波动效
+
+- **数据**：按用户要求回退自动演示、徽标与提示逻辑；最近 30 天固定测试数据保留在代码中，只补空白天、不覆盖真实活动、不写入活动日志，发布后按用户通知删除。
+- **动效**：知识气泡内部改为三层独立水面的**不同颜色纯色**水层：前层 `#d6d0ff`、中层 `#8a7bf5`、后层 `#5b49d6`，选中态切换为 `#6b57ff / #4b3cc6 / #2f218f`；三层水位依次抬高并各自缓慢摆动，叠加出高对比度的彩色水波，不使用渐变。低热度贴底保留约 8% 水体，高热度最多约 82% 并预留顶部空间；选中气泡不再整圈填满，改为强调色水体 + 内描边。拖动时三层水层按不同倍率反向滞后并倾斜，配合两道二维涟漪，松手通过 CSS 过渡回正。`prefers-reduced-motion` 下停用摆动与涟漪动画。
+- **验证**：37 Vue / 37 JSON(C) / 125 JS 语法检查 0 失败；42 个测试文件全量通过；H5 生产构建通过（93 文件，文本 gzip 441.5 KiB）。
+- **边界**：30 天测试数据不是发布数据，发布后待删除；未做真实浏览器视觉、触屏拖动与低配性能验收。
+- **文件**：`pages/heatmap/heatmap.vue`、本日志。
+
+---
+
+## 2026-12-09 09:28 ｜ 笔记右键删除与统一确认
+
+- **交互**：首页精选/最近更新、笔记仓库、共享广场、收藏、关注、分享管理、导出、热力图关联笔记、笔记详情正文、知识树笔记节点、回收站条目都支持右键删除；知识树原「请在笔记仓库删除」提示改为可执行的「删除笔记」菜单项。
+- **确认与权限**：新增 `src/core/noteActions.js`，右键先检查 `canEditNote`，别人的笔记只提示「只能删除自己的笔记」；自己的笔记弹确认框后才调用 `deleteNote`，沿用回收站 30 天快照、云端删除排队与原子删除保护。笔记详情正文内的输入框/可编辑区域保留浏览器右键，避免影响粘贴。
+- **复用**：笔记仓库原删除按钮改为复用同一入口；回收站右键走原有「彻底删除」确认。
+- **测试**：更新知识树菜单断言，笔记节点现在包含 `delete-note` 且不含旧提示。全量 41 个测试文件通过；36 Vue / 26 JSON(C) / 120 JS 语法检查 0 失败；H5 生产构建通过（92 文件，文本 gzip 439.4 KiB）。
+- **边界**：本轮只做桌面右键，未加触屏长按；本地迁移页和只读分享页未绑定删除；仅云端存在、本机没有缓存的笔记会返回「笔记不存在或已删除」。未做浏览器人工右键验收，未 commit / push。
+- **文件**：`src/core/noteActions.js`、`pages/index/index.vue`、`pages/notes/notes.vue`、`pages/share/share.vue`、`pages/favorites/favorites.vue`、`pages/follows/follows.vue`、`pages/manage/manage.vue`、`pages/export/export.vue`、`pages/heatmap/heatmap.vue`、`pages/detail/detail.vue`、`pages/tree/tree.vue`、`pages/trash/trash.vue`、`tests/tree-layout.test.mjs`、本日志。
+
+---
+
+## 2026-12-09 09:21 ｜ segplus 接入、交互卡片收起与免责声明扩写
+
+- **segplus**：把 `C:\Users\15704\Desktop\segplus` 的 pages / common / static 原样复制为 uni-app 子包 `segplus-app/`，注册主页、登录、分享 3 个路由；首页功能一览 07 号预留卡改为小写 `segplus`，点击直接 `navigateTo` 子包主页，08 号仍预留。主页面保留拖放文件/文件夹、文件选择、粘贴源码、资源管理器、自动分段、高亮、字号、复制和移动端两页式浏览；登录、云端项目与只读分享代码原样保留，只适配了路由。三页统一接入 `app-header` / `app-footer` 和知序主题变量，内部代码阅读区保留深色底。
+- **交互卡片**：`formula-card` 整体缩小 padding、字号与区块间距；图像、图形工具栏、颜色选择、剖线和提示默认不渲染；公式下方新增「查看图像 / 收起图像」，桌面悬停公式区或键盘聚焦时显示，触屏常显；展开/收起不改参数、动画、保存与拖拽缩放逻辑。
+- **免责声明**：页尾小字扩写至 292 个汉字，覆盖课程用途、版权与隐私、数值近似、数据备份、AI 核对与分享风险，样式仍为居中 11px。
+- **Go 批量导入**：本轮只给意见，未写代码。结论是不进入在线导入主链路；若课程需体现 Go，建议做可选离线 CLI（约 5%–10% 代码量），前端 JS 主链路、取消、切号隔离与回滚保持不变。
+- **验证**：36 Vue / 26 JSON(C) / 119 JS 语法检查 0 失败；41 个测试文件全量通过；H5 生产构建通过（91 文件，文本 gzip 438.2 KiB）。未做真实浏览器拖放、触屏、主题视觉与云服务验收，未部署。
+- **边界**：segplus 云对象与 schema 未复制、未部署，登录 / 云端 / 分享能否使用取决于服务空间已有部署；旧 `#/pages/share/share?shareId=...` 链接不会落到子包分享页。工作区同期另有知识树等改动，本条目只记录本批。
+- **文件**：`pages.json`、`pages/index/index.vue`、`segplus-app/**`、`components/formula-card/formula-card.vue`、`tests/formula-card-interaction.test.mjs`、`components/app-footer/app-footer.vue`、本日志。
+
+---
+
+## 2026-12-09 09:59 ｜ 知识树进入时自适应铺满画布
+
+- **改动**：`fitTree` 不再把缩放上限锁在 100%，改为按节点包围盒适配到 `MAX_SCALE`（2×）；只保留约 16px 世界留白（从 `treeBounds` 的 58px 外扩中扣除 42px）。少量节点会放大填满画布，多节点仍整体装下；每次 `onShow` 都重新适配，避免从首页进入时沿用旧的小缩放。
+- **验证**：新增 1 项页面回归（`fitTree` 放大超过 100%、重新 `onShow` 再适配）；全量 641 项、37 Vue / 37 JSON(C) / 125 JS、H5 构建 93 文件 / 1909.2 KiB / 文本 gzip 441.5 KiB 通过。
+- **边界/并行**：真实浏览器与不同窗口尺寸的观感未验收；从详情/编辑器返回知识树也会重置为自适应（按“每次进入”处理）；另一进程并发改动保留，未覆盖、未提交。
+- **文件**：`pages/tree/tree.vue`、`tests/tree-layout.test.mjs`、本日志、`problem.md`、`AI_details/AI_LOG.md`、`待办事项.md`。
+
+---
+
+## 2026-12-09 09:53 ｜ 笔记列表统一编辑 / 删除按钮
+
+- **改动**：新增 `components/note-actions`，在笔记列表行/卡片统一渲染「编辑」「删除」两个按钮；仅当前账号可编辑且本机存在完整记录时显示。编辑直接进编辑器；删除复用 `requestNoteDelete` 的确认弹层，确认后直接移入回收站，不进入详情。按钮阻止 pointerdown / click / contextmenu 冒泡，点击不会触发整行跳转或画布拖动。
+- **覆盖页面**：笔记仓库（替换原单独删除按钮）、首页精选与最近更新、收藏、关注列表、共享广场、导出、分享管理、热力图关联笔记、知识树笔记节点（悬停/选中显示，右键菜单同时有编辑/删除）；详情页原有编辑/删除保持不变。
+- **权限**：他人笔记、仅云端只读副本、云端登录下的本机 local 笔记不显示按钮；不提供绕过权限的入口。
+- **验证**：新增 3 项 note-actions 回归（仅可编辑本地笔记显示、编辑/删除调用、模板 stop 修饰）；全量 640 项通过；37 Vue / 37 JSON(C) / 125 JS 语法检查 0 失败；H5 构建 93 文件 / 1908.5 KiB / 文本 gzip 441.4 KiB。
+- **边界/并行**：真实浏览器点击、触屏与长列表布局未验收；另一进程同期仍在改热力图水波/测试数据等页面，本条目只新增按钮组件与接线，未覆盖其改动，未做 git 提交。
+- **09:56 调整**：按用户反馈放大按钮：默认字号 13px、内边距 7×15、最小高度 32px；紧凑字号 12px、内边距 6×12、最小高度 30px；笔记卡片底部允许换行，避免按钮变大后挤压。语法检查与 H5 构建复跑通过（93 文件 / 1908.6 KiB / gzip 441.4 KiB）。
+- **文件**：`components/note-actions/note-actions.vue`、`tests/note-actions.test.mjs`、notes/index/favorites/follows/share/export/manage/heatmap/tree 页面、本日志、`problem.md`、`AI_details/AI_LOG.md`、`待办事项.md`。
+
+---
+
+## 2026-12-09 09:33 ｜ Segplus 内置应用接入后端
+
+- **改动**：把用户 segplus 项目的后端源码并入 `uniCloud-alipay`：公共模块 `segplus-core`，云对象 `segplus-auth` / `segplus-lib` / `segplus-share`，以及 `segplus-users/projects/files/shares` 4 个集合 schema 和 3 个索引；前端 `segplus-app` 的 `common/cloud.js`、登录、云端代码库、只读分享与子包路由已存在，本次不再改页面。
+- **部署边界**：只复制源码，未上传任何云对象/schema/索引、未配置环境变量、未创建真实集合。Segplus 原项目记录这些资源已于 2026-12-07 上传到共享空间 `cnncck`；线上版本是否与本次源码一致、`SEGPLUS_TOKEN_SECRET` 是否已设置，以控制台为准。HBuilderX 运行需关联空间；CLI 静态包不注入服务空间，不能用于云验收。
+- **文档**：`uniCloud-alipay/README.md` 新增 Segplus 后端目录、部署顺序、共享空间注意事项、`SEGPLUS_TOKEN_SECRET` 与验收边界。
+- **验证**：637 项行为测试通过；36 Vue / 37 JSON(C) / 124 JS 语法检查 0 失败；H5 构建 92 文件 / 1902.3 KiB / 文本 gzip 439.4 KiB，产物含 segplus-app 三个页面。
+- **并行**：另一进程同期仍在改笔记删除等页面；本批只新增 `uniCloud-alipay` 下的 segplus 后端文件和 README，未覆盖其改动，未做 git 提交。
+- **文件**：`uniCloud-alipay/cloudfunctions/common/segplus-core/*`、`uniCloud-alipay/cloudfunctions/segplus-auth|segplus-lib|segplus-share/*`、`uniCloud-alipay/database/segplus-*`、`uniCloud-alipay/README.md`、本日志、`problem.md`、`AI_details/AI_LOG.md`、`待办事项.md`。
+
+---
+
+## 2026-12-09 09:28 ｜ 知识热力图改用靛蓝皮肤
+
+- **改动**：知识热力图保留深色力扣式仪表盘布局与全部交互，只把绿色系换成靛蓝蓝紫：日历五档热力格、累计/连续数字、气泡水位与选中态、空态按钮、缩放按钮/浮层及“绿色水位”说明文案。新增 `--hm-*` 局部颜色 token（卡片 `#171326`、主文字 `#f5f1ff`、强调 `#6b57ff/#b3a8ff`、热力层级 `#2a2448→#b3a8ff`），未改数据、布局、拖动、物理或弹层逻辑。
+- **验证**：637 项行为测试（41 文件）全通过；36 Vue / 26 JSON(C) / 120 JS 语法检查 0 失败；H5 生产构建 92 文件 / 1902.3 KiB / 文本 gzip 439.3 KiB，产物含 `--hm-surface:#171326` 等新 token。
+- **边界/并行**：未做真实浏览器观感与深色对比度验收；配色固定为靛蓝，不随苔绿/珊瑚/琥珀皮肤切换。另一进程同期在 heatmap 加入笔记右键删除（`requestNoteDelete` / `noteActions.js`），并改动 detail/export/favorites/follows/manage/share/trash 等页面；本条目只改颜色，未覆盖、未计入其改动，也未做 git 提交。首次构建检查与并发构建竞态导致 `index.html` 短暂缺失，重跑后通过。
+- **文件**：`pages/heatmap/heatmap.vue`、本日志、`problem.md`、`AI_details/AI_LOG.md`、`待办事项.md`。
+
+---
+
+## 2026-12-09 09:17 ｜ 知识树连线曲线自动绕开节点
+
+- **改动**：自定义连线由直线改为曲线；先尝试不同弯幅的贝塞尔曲线，全部被卡片挡住时，在两端附近用 24px 网格 A* 绕行，再把折线圆角成曲线。所有卡片按 12px 外扩矩形参与避让，根节点也作为 96×96 障碍；连线从卡片边界经 16px 短线接入，箭头仍落在目标边缘；自定义连线 SVG 画布外扩 900px，避免绕行曲线被裁切。
+- **可靠性**：A* 搜索区域按挡路节点逐步扩展（相对端点最多 ±1800px），格子随跨度自适应并至少挡住节点中心格；候选曲线与圆角曲线均做采样碰撞检查，直线段补中点采样；缺失/退化端点返回空，不生成 NaN 或脚本注入。
+- **验证**：知识图专项 15 项（新增中间卡片、长墙绕行、无遮挡曲线与样式 3 项）通过；知识树 30 项、层级 7 项通过；全量 637 项、36 Vue / 26 JSON(C) / 119 JS 语法检查与 H5 生产构建通过（91 文件 / 文本 gzip 438.2 KiB）。
+- **边界/并行**：真实浏览器观感与大量连线时的拖动性能未实测；极长节点墙或超大节点簇可能超出 900px SVG 外扩而被裁切；根枝与父子短线仍是原曲线，未接入绕行。另一进程同期改动了 `app-footer`、`formula-card`、`pages.json`、`index`、`notes`、`app-header` 并新增 `segplus-app/`，本条目未覆盖、未计入、未提交 git。
+- **文件**：`src/core/knowledgeMap.js`、`pages/tree/tree.vue`、`tests/knowledge-map.test.mjs`、`tests/tree-layout.test.mjs`、本日志、`problem.md`、`AI_details/AI_LOG.md`、`待办事项.md`。
+
+---
+
+## 2026-12-09 09:06 ｜ 知识树挂钩子级、节点右键菜单与 Ctrl 连线
+
+- **改动**：每张卡片在朝树根一侧的最左/最右边缘新增挂钩点，按用户要求从顶部中央改到侧边；拖动卡片使挂钩靠近另一节点外侧末端时高亮，松手吸附为其下一级子节点并绘制父子短线，拖离后回到一级。顶部工具整块移除，节点右键（触控板双指点按）菜单承载查看/打开、编辑、插入、删除、设为连线起点、连线管理与默认样式、撤销/重做布局与内容、重新舒展、重新读取；右键空白画布作为手动插入入口。
+- **连线**：点按首节点后按住 Ctrl/Cmd 点击末尾节点即创建默认样式连线；默认线宽 1–6 与颜色（跟随主题或 `#rrggbb`）保存在 `zhixu-tree-link-defaults:v1`，用户可调整。
+- **可靠性**：父子关系存 `zhixu-tree-parents:v1`，读写做原型键、自挂与环校验；布局撤销栈改为位置+父子快照，撤销/重做同时恢复；父节点删除后子节点回到一级；笔记节点不提供删除入口。
+- **验证**：631 项行为测试（41 文件）全通过；33 Vue / 26 JSON(C) / 115 JS 语法检查 0 失败；H5 生产构建 82 文件 / 1792.7 KiB / 文本 gzip 405.5 KiB。
+- **边界/并行**：真实浏览器、触控板双指点按与触屏长按未验收；父子关系与默认线型仅本机，不随账号云同步。本轮工作期间另有进程修改 `pages/notes/notes.vue`、`components/app-header/app-header.vue` 并写入 09:03 日志；本条目保留其改动，但未将其计为本轮成果，也未做任何 git 提交。
+- **文件**：`pages/tree/tree.vue`、`components/knowledge-map-tools/knowledge-map-tools.vue`、`src/core/treeLayout.js`、`tests/tree-layout.test.mjs`、`tests/tree-hierarchy.test.mjs`、`tests/knowledge-map.test.mjs`、本日志、`problem.md`、`AI_details/AI_LOG.md`、`待办事项.md`。
+
+---
+
+## 2026-12-09 09:03 ｜ 笔记仓库删除入口与返回按钮左上角
+
+- **改动**：笔记仓库的每张笔记卡片新增醒目的实心「删除」按钮（品牌色填充、白字），仅对当前账号可编辑的笔记显示；确认后复用 `deleteNote` 移入本机回收站，并按云端副本状态提示同步结果，点击删除不触发卡片进入详情。
+- **返回按钮**：`app-header` 的「← 返回」改为绝对定位到视口左上角（距左 12px），不再受居中内容容器内边距影响；页头内容按视口宽度动态让位，宽屏仍保持品牌与正文左缘对齐，移动端固定留出返回位。
+- **验证**：`node scripts/verify.mjs --syntax-only` 通过（33 Vue / 26 JSON(C) / 115 JS，0 失败）；`--tests` 41 个测试文件全部通过；H5 生产构建通过（82 文件，文本 gzip 约 405.5 KiB）。
+- **文件**：`pages/notes/notes.vue`、`components/app-header/app-header.vue`。
+
+---
+
 ## 2026-12-08 16:46 ｜ 知识树多类型节点与箭头工具栏
 
 - **改动**：＋添加入口，词语/公式/文章/链接/图片/文档/代码/程序及已有笔记；自定义内容查看/修改/删除，图内容撤销重做，节点继续参与原画布拖拽/缩放与布局撤销。

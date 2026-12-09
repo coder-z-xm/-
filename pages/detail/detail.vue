@@ -4,7 +4,7 @@
 
 		<view class="shell">
 			<!-- 正文 -->
-			<view class="article" v-if="note">
+			<view class="article" v-if="note" @contextmenu="removeNote">
 				<view class="article-head">
 					<view class="article-meta">
 						<text class="article-category">{{ note.category }}</text>
@@ -436,7 +436,17 @@ async function shareLongNote() {
 	})
 }
 
-function removeNote() {
+function removeNote(event) {
+	// 输入框 / 可编辑区域保留浏览器右键（粘贴等），不触发删除
+	if (event?.target?.closest?.('input, textarea, [contenteditable="true"]')) return
+	event?.preventDefault?.()
+
+	if (!note.value) return
+	if (!canEdit.value) {
+		uni.showToast({ title: '只能删除自己的笔记', icon: 'none' })
+		return
+	}
+
 	uni.showModal({
 		title: '删除笔记',
 		content: user.cloud

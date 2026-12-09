@@ -12,7 +12,7 @@
 			</view>
 
 			<view v-if="sharedNotes.length" class="manage-list">
-				<view v-for="note in sharedNotes" :key="note.id" class="manage-item">
+				<view v-for="note in sharedNotes" :key="note.id" class="manage-item" @contextmenu.prevent="requestNoteDelete(note)">
 					<view class="manage-main">
 						<view class="manage-top">
 							<text class="manage-cat">{{ note.category }}</text>
@@ -31,6 +31,7 @@
 							class="manage-action is-danger"
 							@click="unpublish(note)"
 						>取消公开</text>
+						<note-actions :note="note" compact />
 					</view>
 				</view>
 			</view>
@@ -48,6 +49,7 @@
 
 <script setup>
 import AppFooter from '../../components/app-footer/app-footer.vue'
+import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, saveNote, visibleNotes as notes } from '../../src/core/notesStore.js'
@@ -57,6 +59,7 @@ import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import NoteActions from '../../components/note-actions/note-actions.vue'
 
 onShow(() => {
 	ensureNotesLoaded()

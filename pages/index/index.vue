@@ -194,13 +194,15 @@
 						<text class="lab-link">打开登录 →</text>
 					</view>
 
-					<view class="lab-card lab-card-reserved">
+					<view class="lab-card" @click="goSegplus">
 						<geometry-art kind="knot" class="lab-art" />
 						<view class="lab-card-top">
 							<text class="lab-index">07</text>
 							<text class="lab-arrow">↗</text>
 						</view>
-						<text class="lab-title">预留位置</text>
+						<text class="lab-title">segplus IDE</text>
+						<text class="lab-desc">导入源码后自动按函数 / 类分段，并提供多语言语法高亮。</text>
+						<text class="lab-link">打开 segplus →</text>
 					</view>
 
 					<view class="lab-card lab-card-reserved">
@@ -236,6 +238,7 @@
 							class="feature-card"
 							:class="[cardPosition(index), 'card-' + note.id]"
 							@click="openCard(note.id)"
+							@contextmenu.prevent="requestNoteDelete(note)"
 						>
 							<text class="feature-index">{{ pad(index + 1) }}</text>
 
@@ -257,6 +260,7 @@
 								:class="{ 'is-liked': isLiked(note.id) }"
 								@click.stop="toggleLike(note.id)"
 							>{{ isLiked(note.id) ? '♥' : '♡' }} {{ noteLikes(note) }}</text>
+								<note-actions :note="note" compact />
 							</view>
 						</view>
 					</view>
@@ -292,6 +296,7 @@
 						v-for="(note, index) in notes"
 						:key="note.id"
 						@click="detail(note.id)"
+						@contextmenu.prevent="requestNoteDelete(note)"
 					>
 						<text class="note-index">{{ pad(index + 1) }}</text>
 
@@ -305,6 +310,7 @@
 							>
 						</view>
 
+						<note-actions :note="note" compact />
 						<text class="note-arrow">→</text>
 					</view>
 				</view>
@@ -320,6 +326,7 @@ import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, openNewNote, visibleNotes as notes } from '../../src/core/notesStore.js'
+import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { ensureSocialLoaded, isLiked, likeCount, toggleLike } from '../../src/core/socialStore.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { requestSearchFocus } from '../../src/core/search.js'
@@ -333,6 +340,7 @@ import {
 } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import GeometryArt from '../../components/geometry-art/geometry-art.vue'
+import NoteActions from '../../components/note-actions/note-actions.vue'
 
 onShow(() => {
 	ensureNotesLoaded()
@@ -539,6 +547,10 @@ function goMine() {
 
 function goLogin() {
 	uni.navigateTo({ url: '/pages/login/login' })
+}
+
+function goSegplus() {
+	uni.navigateTo({ url: '/segplus-app/pages/index/index' })
 }
 
 function detail(id) {

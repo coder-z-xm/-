@@ -38,7 +38,7 @@
 
 			<!-- 公开笔记 -->
 			<view class="feed">
-				<view class="post" v-for="(note, index) in sharedNotes" :key="note.id" @click="detail(note.id)">
+				<view class="post" v-for="(note, index) in sharedNotes" :key="note.id" @click="detail(note.id)" @contextmenu.prevent="requestNoteDelete(note)">
 					<view class="post-head">
 						<view class="avatar">{{ note.author.slice(0, 1) }}</view>
 
@@ -79,6 +79,7 @@
 							>
 								{{ isFavorite(note.id) ? '★ 已收藏' : '＋ 收藏' }}
 							</text>
+							<note-actions :note="note" compact />
 						</view>
 
 						<text class="post-index">{{ pad(index + 1) }}</text>
@@ -92,7 +93,9 @@
 
 <script setup>
 import NoteMetrics from '../../components/note-metrics/note-metrics.vue'
+import NoteActions from '../../components/note-actions/note-actions.vue'
 import AppFooter from '../../components/app-footer/app-footer.vue'
+import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, openNewNote, visibleNotes as notes } from '../../src/core/notesStore.js'
@@ -470,7 +473,8 @@ function refreshSocial() {
 .post-actions {
 	display: flex;
 	align-items: center;
-	gap: 18px;
+	flex-wrap: wrap;
+	gap: 12px 18px;
 }
 
 .post-action.is-active {

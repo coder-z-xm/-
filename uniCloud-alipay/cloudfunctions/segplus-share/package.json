@@ -1,0 +1,8 @@
+{
+	"name": "segplus-share",
+	"version": "1.0.0",
+	"description": "Segplus 只读云分享：创建 / 撤销 / 公开访问",
+	"dependencies": {
+		"segplus-core": "file:../common/segplus-core"
+	}
+}

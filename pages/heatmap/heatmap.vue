@@ -121,7 +121,13 @@
 							@mouseleave="hideTip"
 							@click.stop="selectNodeWithTip(node, 'inline')"
 						>
-							<view class="heat-blob"></view>
+							<view class="heat-blob" aria-hidden="true">
+								<view class="heat-layer is-back"><view class="heat-surface"></view></view>
+								<view class="heat-layer is-mid"><view class="heat-surface"></view></view>
+								<view class="heat-layer is-front"><view class="heat-surface"></view></view>
+								<view class="heat-ripple"></view>
+								<view class="heat-ripple is-late"></view>
+							</view>
 							<text class="heat-label">{{ node.label }}</text>
 						</view>
 					</view>
@@ -142,7 +148,7 @@
 			</view>
 
 			<text class="heatmap-note">
-				大小按关联笔记数计算，绿色水位还考虑最近编辑时间。气泡展示热度前 {{ nodes.length }} 个知识点；标签、分类及常见知识词自动聚合，可拖动调整位置。
+				大小按关联笔记数计算，靛蓝水位还考虑最近编辑时间。气泡展示热度前 {{ nodes.length }} 个知识点；标签、分类及常见知识词自动聚合，可拖动调整位置。
 			</text>
 			<text class="heatmap-note activity-note">
 				活动历史保存在当前设备，按账号隔离。新编辑会逐日保留；旧笔记仅能补算创建和最后编辑日期。
@@ -154,11 +160,12 @@
 					<text class="related-title">{{ selectedNode.label }} · 关联笔记</text>
 					<text class="related-count">{{ relatedNotes.length }} 篇</text>
 				</view>
-				<view v-for="note in relatedNotes" :key="note.id" class="related-note" @click="openNote(note.id)">
+				<view v-for="note in relatedNotes" :key="note.id" class="related-note" @click="openNote(note.id)" @contextmenu.prevent="requestNoteDelete(note)">
 					<view class="related-copy">
 						<text class="related-note-title">{{ note.title || '未命名笔记' }}</text>
 						<text class="related-summary">{{ note.summary || note.category || '查看笔记' }}</text>
 					</view>
+					<note-actions :note="note" compact />
 					<text class="related-arrow">↗</text>
 				</view>
 			</view>
@@ -190,7 +197,13 @@
 							@mouseleave="hideTip"
 							@click.stop="selectNodeWithTip(node, 'modal')"
 						>
-							<view class="heat-blob"></view>
+							<view class="heat-blob" aria-hidden="true">
+								<view class="heat-layer is-back"><view class="heat-surface"></view></view>
+								<view class="heat-layer is-mid"><view class="heat-surface"></view></view>
+								<view class="heat-layer is-front"><view class="heat-surface"></view></view>
+								<view class="heat-ripple"></view>
+								<view class="heat-ripple is-late"></view>
+							</view>
 							<text class="heat-label">{{ node.label }}</text>
 						</view>
 					</view>
@@ -230,6 +243,7 @@
 
 <script setup>
 import AppFooter from '../../components/app-footer/app-footer.vue'
+import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, openNewNote, visibleNotes as notes } from '../../src/core/notesStore.js'
@@ -239,6 +253,7 @@ import { getActivitySnapshot, subscribeActivity } from '../../src/core/activity.
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import NoteActions from '../../components/note-actions/note-actions.vue'
 
 const WEEK_COUNT = 53
 
@@ -278,6 +293,8 @@ let clusterTimer = null
 let activePage = false
 
 const dragId = ref('')
+// 拖动方向驱动的液体晃动：只作用于当前拖动气泡的水层
+const slosh = ref({ id: '', x: 0, y: 0, rot: 0 })
 
 const tip = ref(null)
 const tipEl = ref(null)
@@ -432,6 +449,31 @@ function showRelatedNotes() {
 
 const activityByDay = computed(() => activitySnapshot.value.counts)
 
+// 临时测试数据：最近 30 天固定活动计数，仅用于发布前测试热力图显示。
+// 用户已说明发布后会通知删除；届时移除本段以及 calendar 中的 calendarCounts 引用即可。
+const TEST_DAY_COUNT = 30
+const TEST_ACTIVITY_30D = [3, 2, 1, 0, 2, 4, 1, 0, 3, 2, 1, 0, 2, 3, 0, 1, 4, 2, 0, 1, 3, 0, 2, 1, 0, 3, 2, 1, 0, 2]
+
+const testDays = computed(() => {
+	const today = startOfDay(Date.now())
+	const days = []
+	for (let index = 0; index < TEST_DAY_COUNT; index += 1) {
+		const date = new Date(today)
+		date.setDate(today.getDate() - index)
+		days.push({ key: dayKey(date), count: TEST_ACTIVITY_30D[index] || 0 })
+	}
+	return days
+})
+
+// 测试数据只补空白天，不覆盖真实活动；不写入活动日志。
+const calendarCounts = computed(() => {
+	const merged = { ...activityByDay.value }
+	testDays.value.forEach(day => {
+		if (!merged[day.key]) merged[day.key] = day.count
+	})
+	return merged
+})
+
 function levelFor(count) {
 	if (count <= 0) return 0
 	if (count === 1) return 1
@@ -447,7 +489,7 @@ const calendar = computed(() => {
 	const start = new Date(today)
 	start.setDate(start.getDate() - mondayOffset - (WEEK_COUNT - 1) * 7)
 
-	const counts = activityByDay.value
+	const counts = calendarCounts.value
 	const weeks = []
 	let total = 0
 	let activeDays = 0
@@ -776,6 +818,7 @@ function handlePointerDown(event) {
 	draggedBody.vy = 0
 	dragState.body = draggedBody
 	dragId.value = id
+	slosh.value = { id, x: 0, y: 0, rot: 0 }
 	settleFrames = 0
 	hideTip()
 
@@ -821,6 +864,14 @@ function handlePointerMove(event) {
 	body.vy = Math.max(-28, Math.min(28, ((nextY - body.y) / delta) * 16))
 	body.x = nextX
 	body.y = nextY
+
+	// 液体惯性与拖动方向相反：向右拖时水面向左荡，松手后 CSS 过渡回正
+	slosh.value = {
+		id: body.id,
+		x: Math.max(-18, Math.min(18, body.vx * -0.75)),
+		y: Math.max(-10, Math.min(10, body.vy * -0.45)),
+		rot: Math.max(-16, Math.min(16, body.vx * -0.6))
+	}
 }
 
 function handlePointerUp(event) {
@@ -836,6 +887,7 @@ function handlePointerUp(event) {
 	dragState.active = false
 	dragState.body = null
 	dragId.value = ''
+	slosh.value = { id: '', x: 0, y: 0, rot: 0 }
 
 	if (!moved) {
 		stopPhysics()
@@ -1024,6 +1076,7 @@ function stopPhysics() {
 	dragState.body = null
 	dragState.stage = null
 	dragId.value = ''
+	slosh.value = { id: '', x: 0, y: 0, rot: 0 }
 	settleFrames = 0
 }
 
@@ -1069,9 +1122,9 @@ function selectNodeWithTip(node, scope) {
 function nodeStyle(node, index) {
 	const position = layout.value[node.id] || node
 
-	// 力扣式「水位」：权重越高，底部绿色水面越高（约 8%–42%），选中态由 CSS 全绿覆盖
+	// 低热度贴底留一层水，高热度也预留顶部空间：约 8%–82%
 	const normalized = Math.min(1, Math.max(0, node.heatRatio))
-	const fill = Math.round(8 + normalized * 34)
+	const fill = Math.round(8 + normalized * 74)
 
 	return {
 		left: position.x + '%',
@@ -1084,13 +1137,39 @@ function nodeStyle(node, index) {
 					: index + 1,
 		'--w': node.weight,
 		'--density': Math.min(1, Math.sqrt(24 / Math.max(1, nodes.value.length))),
-		'--waterline': `${100 - fill}%`
+		'--waterline': `${100 - fill}%`,
+		'--slosh-x': `${slosh.value.id === node.id ? slosh.value.x : 0}px`,
+		'--slosh-y': `${slosh.value.id === node.id ? slosh.value.y : 0}px`,
+		'--slosh-rot': `${slosh.value.id === node.id ? slosh.value.rot : 0}deg`
 	}
 }
 </script>
 
 <style scoped>
 .page-heatmap {
+	/* 靛蓝皮肤：保留深色仪表盘结构，绿色系整体换成蓝紫 */
+	--hm-surface: #171326;
+	--hm-surface-raised: #1f1933;
+	--hm-surface-deep: #120f1d;
+	--hm-ink: #f5f1ff;
+	--hm-ink-soft: rgba(245, 241, 255, 0.78);
+	--hm-ink-muted: #aaa3ba;
+	--hm-ink-faint: #8f88a3;
+	--hm-ink-strong: #e4dff0;
+	--hm-sub: #b6b0c4;
+	--hm-accent: #6b57ff;
+	--hm-accent-bright: #b3a8ff;
+	--hm-water: #b3a8ff;
+	--hm-water-ink: #241c4a;
+	--hm-wash: rgba(107, 87, 255, 0.16);
+	--hm-line: rgba(179, 168, 255, 0.10);
+	--hm-line-strong: rgba(179, 168, 255, 0.18);
+	--hm-line-soft: rgba(179, 168, 255, 0.06);
+	--hm-cell-empty: rgba(179, 168, 255, 0.08);
+	--hm-level-1: #2a2448;
+	--hm-level-2: #4b3f9e;
+	--hm-level-3: #6b57ff;
+	--hm-level-4: #b3a8ff;
 	padding-bottom: 88px;
 }
 
@@ -1117,17 +1196,17 @@ function nodeStyle(node, index) {
 	line-height: 1.8;
 }
 
-/* 过去一年记录日历：深色卡片 + 力扣式绿色方格 */
+/* 过去一年记录日历：深色靛蓝卡片 + 力扣式靛蓝方格 */
 .calendar-card {
 	margin-top: 12px;
 	padding: 20px 22px 16px;
-	background: #262626;
-	border: 1px solid rgba(255, 255, 255, 0.08);
+	background: var(--hm-surface);
+	border: 1px solid var(--hm-line);
 	border-radius: 20px;
 	box-shadow:
 		0 1px 2px rgba(0, 0, 0, 0.4),
 		0 28px 70px -44px rgba(0, 0, 0, 0.8),
-		inset 0 1px 0 rgba(255, 255, 255, 0.08);
+		inset 0 1px 0 var(--hm-line);
 }
 
 .calendar-head {
@@ -1145,13 +1224,13 @@ function nodeStyle(node, index) {
 }
 
 .calendar-title {
-	color: rgba(239, 241, 246, 0.75);
+	color: var(--hm-ink-soft);
 	font-size: 15px;
 	line-height: 1.2;
 }
 
 .calendar-total {
-	color: #fff;
+	color: var(--hm-ink);
 	font-family: var(--font-display);
 	font-size: 28px;
 	font-weight: 600;
@@ -1160,22 +1239,23 @@ function nodeStyle(node, index) {
 }
 
 .calendar-unit {
-	color: rgba(239, 241, 246, 0.55);
+	color: rgba(245, 241, 255, 0.58);
 	font-size: 12px;
 }
+
 
 .calendar-stats {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 6px 18px;
-	color: #8b8b91;
+	color: var(--hm-ink-muted);
 	font-size: 11px;
 	line-height: 1.4;
 }
 
 .calendar-stat-num {
-	color: #7fe18b;
+	color: var(--hm-accent-bright);
 	font-family: var(--font-mono);
 	font-weight: 600;
 }
@@ -1205,7 +1285,7 @@ function nodeStyle(node, index) {
 .calendar-month {
 	position: absolute;
 	top: 0;
-	color: #85858c;
+	color: var(--hm-ink-muted);
 	font-family: var(--font-mono);
 	font-size: 9px;
 	line-height: 1;
@@ -1229,25 +1309,25 @@ function nodeStyle(node, index) {
 	position: relative;
 	width: 100%;
 	aspect-ratio: 1 / 1;
-	background: rgba(255, 255, 255, 0.07);
+	background: var(--hm-cell-empty);
 	border-radius: 2px;
 	cursor: pointer;
 }
 
 .calendar-cell.level-1 {
-	background: #0b6b26;
+	background: var(--hm-level-1);
 }
 
 .calendar-cell.level-2 {
-	background: #109932;
+	background: var(--hm-level-2);
 }
 
 .calendar-cell.level-3 {
-	background: #28c244;
+	background: var(--hm-level-3);
 }
 
 .calendar-cell.level-4 {
-	background: #7fe18b;
+	background: var(--hm-level-4);
 }
 
 .calendar-cell.is-future {
@@ -1257,7 +1337,7 @@ function nodeStyle(node, index) {
 .calendar-cell.is-today .calendar-today-ring {
 	position: absolute;
 	inset: -2px;
-	border: 1px solid rgba(255, 255, 255, 0.55);
+	border: 1px solid rgba(179, 168, 255, 0.70);
 	border-radius: 3px;
 	pointer-events: none;
 }
@@ -1272,7 +1352,7 @@ function nodeStyle(node, index) {
 }
 
 .calendar-hint {
-	color: #85858c;
+	color: var(--hm-ink-muted);
 	font-family: var(--font-mono);
 	font-size: 9px;
 	line-height: 1.4;
@@ -1287,7 +1367,7 @@ function nodeStyle(node, index) {
 }
 
 .calendar-legend-text {
-	color: #77777e;
+	color: var(--hm-ink-faint);
 	font-size: 9px;
 	line-height: 1;
 }
@@ -1304,7 +1384,7 @@ function nodeStyle(node, index) {
 	aspect-ratio: auto;
 }
 
-/* 力扣同款浮层：12px / #333 / 8px 圆角 / 150ms 淡入 + 95% 缩放 + 4px 位移 */
+/* 力扣同款浮层：12px / 深色靛蓝 / 8px 圆角 / 150ms 淡入 + 95% 缩放 + 4px 位移 */
 .hm-tooltip {
 	position: fixed;
 	z-index: 2100;
@@ -1313,13 +1393,13 @@ function nodeStyle(node, index) {
 	gap: 2px;
 	max-width: 300px;
 	padding: 6px 12px;
-	background: #333;
-	border: 1px solid rgba(255, 255, 255, 0.1);
+	background: var(--hm-surface-raised);
+	border: 1px solid var(--hm-line-strong);
 	border-radius: 8px;
 	box-shadow:
 		0 1px 3px rgba(0, 0, 0, 0.1),
 		0 1px 2px -1px rgba(0, 0, 0, 0.1);
-	color: #fafafa;
+	color: var(--hm-ink);
 	font-size: 12px;
 	line-height: 16px;
 	white-space: nowrap;
@@ -1352,7 +1432,7 @@ function nodeStyle(node, index) {
 }
 
 .hm-tooltip-line.is-sub {
-	color: #a3a3a3;
+	color: var(--hm-sub);
 	font-size: 11px;
 	line-height: 15px;
 }
@@ -1364,9 +1444,9 @@ function nodeStyle(node, index) {
 	width: 10px;
 	height: 10px;
 	margin-left: -5px;
-	background: #333;
-	border-right: 1px solid rgba(255, 255, 255, 0.1);
-	border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+	background: var(--hm-surface-raised);
+	border-right: 1px solid var(--hm-line-strong);
+	border-bottom: 1px solid var(--hm-line-strong);
 	transform: rotate(45deg);
 }
 
@@ -1433,7 +1513,7 @@ function nodeStyle(node, index) {
 .zoom-backdrop {
 	position: absolute;
 	inset: 0;
-	background: rgba(15, 15, 15, 0.8);
+	background: rgba(10, 7, 20, 0.82);
 	-webkit-backdrop-filter: blur(4px);
 	backdrop-filter: blur(4px);
 	animation: zoom-fade-in 0.15s ease-out;
@@ -1450,8 +1530,8 @@ function nodeStyle(node, index) {
 	width: min(960px, calc(100vw - 32px));
 	height: min(680px, 88vh);
 	overflow: hidden;
-	background: #262626;
-	border: 1px solid rgba(255, 255, 255, 0.08);
+	background: var(--hm-surface);
+	border: 1px solid var(--hm-line);
 	border-radius: 12px;
 	box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
 	animation: zoom-dialog-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1471,7 +1551,7 @@ function nodeStyle(node, index) {
 }
 
 .zoom-title {
-	color: #a3a3a3;
+	color: var(--hm-sub);
 	font-size: 12px;
 	line-height: 1;
 }
@@ -1483,7 +1563,7 @@ function nodeStyle(node, index) {
 	width: 28px;
 	height: 28px;
 	border-radius: 6px;
-	color: #d8d8dc;
+	color: var(--hm-ink-strong);
 	font-size: 20px;
 	line-height: 1;
 	cursor: pointer;
@@ -1573,13 +1653,13 @@ function nodeStyle(node, index) {
 	position: relative;
 	margin-top: 12px;
 	padding: 18px;
-	background: #262626;
-	border: 1px solid rgba(255, 255, 255, 0.08);
+	background: var(--hm-surface);
+	border: 1px solid var(--hm-line);
 	border-radius: 26px;
 	box-shadow:
 		0 1px 2px rgba(0, 0, 0, 0.4),
 		0 28px 70px -40px rgba(0, 0, 0, 0.8),
-		inset 0 1px 0 rgba(255, 255, 255, 0.08);
+		inset 0 1px 0 var(--hm-line);
 }
 
 .heatmap-toolbar {
@@ -1598,19 +1678,19 @@ function nodeStyle(node, index) {
 .legend-dot {
 	width: 8px;
 	height: 8px;
-	border: 1px solid rgba(255, 255, 255, 0.12);
+	border: 1px solid var(--hm-line-strong);
 	border-radius: 50%;
 	background: linear-gradient(
 		to bottom,
-		rgba(255, 255, 255, 0.08) 0%,
-		rgba(255, 255, 255, 0.08) 55%,
-		rgb(174, 239, 178) 55%,
-		rgb(174, 239, 178) 100%
+		var(--hm-line) 0%,
+		var(--hm-line) 55%,
+		var(--hm-water) 55%,
+		var(--hm-water) 100%
 	);
 }
 
 .legend-text {
-	color: #8b8b91;
+	color: var(--hm-ink-muted);
 	font-family: var(--font-mono);
 	font-size: 9px;
 	letter-spacing: 0.12em;
@@ -1623,10 +1703,10 @@ function nodeStyle(node, index) {
 	justify-content: center;
 	width: 38px;
 	height: 38px;
-	background: rgba(255, 255, 255, 0.03);
-	border: 1px solid rgba(255, 255, 255, 0.14);
+	background: rgba(179, 168, 255, 0.04);
+	border: 1px solid var(--hm-line-strong);
 	border-radius: 10px;
-	color: #d8d8dc;
+	color: var(--hm-ink-strong);
 	font-family: var(--font-mono);
 	font-size: 18px;
 	line-height: 1;
@@ -1638,8 +1718,8 @@ function nodeStyle(node, index) {
 	position: relative;
 	height: clamp(440px, 64vh, 680px);
 	overflow: hidden;
-	background: #262626;
-	border: 1px solid rgba(255, 255, 255, 0.05);
+	background: var(--hm-surface-deep);
+	border: 1px solid var(--hm-line-soft);
 	border-radius: 18px;
 }
 
@@ -1681,20 +1761,134 @@ function nodeStyle(node, index) {
 	inset: 0;
 	overflow: hidden;
 	border-radius: 50%;
-	background: linear-gradient(
-		to bottom,
-		rgba(255, 255, 255, 0.08) 0%,
-		rgba(255, 255, 255, 0.08) var(--waterline, 62%),
-		rgb(174, 239, 178) var(--waterline, 62%),
-		rgb(174, 239, 178) 100%
-	);
+	background: var(--hm-line);
+	isolation: isolate;
+	--wave-1: #5b49d6;
+	--wave-2: #8a7bf5;
+	--wave-3: #d6d0ff;
+}
+
+/* 三层不同颜色的纯色水层：每层有自己的水面和摆动节奏 */
+.heat-layer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	transform: translate3d(var(--slosh-x, 0px), var(--slosh-y, 0px), 0) rotate(var(--slosh-rot, 0deg));
+	transform-origin: 50% 35%;
+	transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+	will-change: transform;
+}
+
+.heat-layer.is-mid {
+	transform: translate3d(calc(var(--slosh-x, 0px) * 1.15), calc(var(--slosh-y, 0px) * 1.15), 0) rotate(calc(var(--slosh-rot, 0deg) * 1.15));
+}
+
+.heat-layer.is-back {
+	transform: translate3d(calc(var(--slosh-x, 0px) * 1.3), calc(var(--slosh-y, 0px) * 1.3), 0) rotate(calc(var(--slosh-rot, 0deg) * 1.3));
+}
+
+.heat-node.is-dragging .heat-layer {
+	transition-duration: 0.12s;
+}
+
+.heat-surface {
+	position: absolute;
+	left: -25%;
+	top: calc(var(--waterline, 62%) - 0.5%);
+	width: 150%;
+	height: 160%;
+	border-radius: 50% 50% 0 0 / 8% 8% 0 0;
+	background: var(--wave-3);
+	--sway: 9deg;
+	transform-origin: 50% 18%;
+	animation: heat-water-sway 6.5s ease-in-out infinite alternate;
+	will-change: transform;
+}
+
+.heat-layer.is-mid .heat-surface {
+	top: calc(var(--waterline, 62%) - 3%);
+	border-radius: 46% 46% 0 0 / 7% 7% 0 0;
+	background: var(--wave-2);
+	--sway: 12deg;
+	animation-duration: 8.5s;
+	animation-direction: alternate-reverse;
+}
+
+.heat-layer.is-back .heat-surface {
+	top: calc(var(--waterline, 62%) - 6%);
+	border-radius: 42% 42% 0 0 / 6% 6% 0 0;
+	background: var(--wave-1);
+	--sway: 16deg;
+	animation-duration: 10.5s;
+	animation-direction: alternate-reverse;
+}
+
+/* 二维水面涟漪：从水位线中心向外扩散 */
+.heat-ripple {
+	position: absolute;
+	left: 50%;
+	top: var(--waterline, 62%);
+	width: 26%;
+	aspect-ratio: 1;
+	border: 1px solid rgba(255, 255, 255, 0.42);
+	border-radius: 50%;
+	transform: translate(-50%, -50%) scale(0.4);
+	opacity: 0;
+	animation: heat-water-ripple 4.6s ease-out infinite;
+	pointer-events: none;
+}
+
+.heat-ripple.is-late {
+	animation-delay: 2.3s;
+}
+
+.heat-node.is-dragging .heat-ripple {
+	animation-duration: 1.6s;
+}
+
+@keyframes heat-water-sway {
+	0% {
+		transform: rotate(calc(var(--sway, 9deg) * -1));
+	}
+	100% {
+		transform: rotate(var(--sway, 9deg));
+	}
+}
+
+@keyframes heat-water-ripple {
+	0% {
+		transform: translate(-50%, -50%) scale(0.35);
+		opacity: 0.55;
+	}
+	70% {
+		opacity: 0.10;
+	}
+	100% {
+		transform: translate(-50%, -50%) scale(2.2);
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.heat-layer {
+		transition: none;
+	}
+
+	.heat-surface,
+	.heat-ripple {
+		animation: none;
+	}
+
+	.heat-ripple {
+		opacity: 0.18;
+	}
 }
 
 .heat-label {
 	position: relative;
 	z-index: 2;
 	padding: 0 12%;
-	color: rgb(2, 151, 39);
+	color: var(--hm-water-ink);
 	font-family: var(--font-sans);
 	font-size: clamp(8px, 1.05vw, 12px);
 	font-weight: 500;
@@ -1713,11 +1907,14 @@ function nodeStyle(node, index) {
 }
 
 .heat-node.is-active .heat-blob {
-	background: rgb(2, 177, 40);
+	--wave-1: #2f218f;
+	--wave-2: #4b3cc6;
+	--wave-3: #6b57ff;
+	box-shadow: inset 0 0 0 2px var(--hm-accent-bright);
 }
 
 .heat-node.is-active .heat-label {
-	color: #eafff0;
+	color: var(--hm-ink);
 	font-weight: 600;
 }
 
@@ -1730,7 +1927,7 @@ function nodeStyle(node, index) {
 }
 
 .heatmap-selected {
-	color: rgb(174, 239, 178);
+	color: var(--hm-water);
 	font-family: var(--font-display);
 	font-size: 18px;
 	font-weight: 600;
@@ -1738,7 +1935,7 @@ function nodeStyle(node, index) {
 }
 
 .heatmap-meta {
-	color: #77777e;
+	color: var(--hm-ink-faint);
 	font-family: var(--font-mono);
 	font-size: 9px;
 	letter-spacing: 0.06em;
@@ -1770,13 +1967,13 @@ function nodeStyle(node, index) {
 }
 
 .empty-title {
-	color: #d8d8dc;
+	color: var(--hm-ink-strong);
 	font-size: 18px;
 }
 
 .empty-desc {
 	max-width: 360px;
-	color: #a3a3a3;
+	color: var(--hm-sub);
 	font-size: 12px;
 	line-height: 1.8;
 }
@@ -1785,8 +1982,8 @@ function nodeStyle(node, index) {
 	margin-top: 8px;
 	padding: 10px 16px;
 	border-radius: 8px;
-	background: rgba(127, 225, 139, 0.12);
-	color: #7fe18b;
+	background: var(--hm-wash);
+	color: var(--hm-accent-bright);
 	font-size: 12px;
 	cursor: pointer;
 }
@@ -1859,20 +2056,20 @@ function nodeStyle(node, index) {
 .zoom-selection {
 	flex: none;
 	padding: 14px 20px;
-	border-top: 1px solid rgba(255, 255, 255, 0.08);
-	color: #7fe18b;
+	border-top: 1px solid var(--hm-line);
+	color: var(--hm-accent-bright);
 	font-size: 12px;
 	cursor: pointer;
 }
 
 @media (hover: hover) {
 	.heatmap-zoom:hover {
-		background: rgba(255, 255, 255, 0.08);
-		border-color: rgba(255, 255, 255, 0.24);
+		background: var(--hm-line);
+		border-color: rgba(179, 168, 255, 0.30);
 	}
 
 	.zoom-close:hover {
-		background: rgba(255, 255, 255, 0.08);
+		background: var(--hm-line);
 	}
 }
 

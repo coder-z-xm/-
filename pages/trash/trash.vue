@@ -33,6 +33,7 @@
 						:key="item.id"
 						class="trash-item"
 						:class="{ 'is-busy': state.busy }"
+						@contextmenu.prevent="confirmRemove(item)"
 					>
 						<view class="trash-main">
 							<view class="trash-top">

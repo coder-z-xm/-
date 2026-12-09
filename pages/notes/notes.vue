@@ -82,7 +82,7 @@
 			<code-segmenter v-if="showCodeSplitter" />
 			<!-- 笔记卡片 -->
 			<view class="note-grid" v-if="filtered.length > 0">
-				<view class="note-card" v-for="(row, index) in searchRows" :key="row.note.id" @click="detail(row.note.id)">
+				<view class="note-card" v-for="(row, index) in searchRows" :key="row.note.id" @click="detail(row.note.id)" @contextmenu.prevent="requestNoteDelete(row.note)">
 					<view class="card-top">
 						<search-highlight class="tag" :parts="row.category" />
 						<text class="card-index">{{ pad(index + 1) }}</text>
@@ -96,7 +96,10 @@
 
 					<view class="card-foot">
 						<search-highlight class="card-tags" :parts="row.tags" />
-						<text class="card-time">{{ formatUpdatedAt(row.note.updatedAt) }}</text>
+						<view class="card-foot-side">
+							<text class="card-time">{{ formatUpdatedAt(row.note.updatedAt) }}</text>
+							<note-actions :note="row.note" compact />
+						</view>
 					</view>
 				</view>
 			</view>
@@ -139,6 +142,7 @@ import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, ref, onBeforeUnmount, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, openNewNote, saveNote, createNoteId, storeState, visibleNotes as notes } from '../../src/core/notesStore.js'
+import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import { currentAuthorName } from '../../src/core/permissions.js'
 import { pickFiles } from '../../src/core/fileImport.js'
@@ -151,6 +155,7 @@ import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import SearchHighlight from '../../components/search-highlight/search-highlight.vue'
 import CodeSegmenter from '../../components/code-segmenter/code-segmenter.vue'
+import NoteActions from '../../components/note-actions/note-actions.vue'
 import NoteMetrics from '../../components/note-metrics/note-metrics.vue'
 
 const current = ref('全部')
@@ -506,7 +511,8 @@ function ai() {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 16px;
+	flex-wrap: wrap;
+	gap: 8px 16px;
 	margin-top: 20px;
 	padding-top: 14px;
 	border-top: 1px solid var(--line);
@@ -524,6 +530,13 @@ function ai() {
 	font-family: var(--font-mono);
 	font-size: 9px;
 	color: var(--faint);
+}
+
+.card-foot-side {
+	display: flex;
+	align-items: center;
+	flex-shrink: 0;
+	gap: 10px;
 }
 
 /* 空态 */

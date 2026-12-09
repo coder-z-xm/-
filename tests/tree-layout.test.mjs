@@ -2,8 +2,36 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
-import { createTreePointer, defaultTreePositions, readTreePositions, settleTreeNode, treeBounds, zoomTreeAt } from '../src/core/treeLayout.js'
-import { MAP_KINDS, knowledgeEdgeSvg } from '../src/core/knowledgeMap.js'
+import * as treeLayout from '../src/core/treeLayout.js'
+import { EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeSvg } from '../src/core/knowledgeMap.js'
+
+// 并行开发时 treeLayout.js 可能尚未补齐层级接口；用带兜底的命名空间解构，
+// 这样旧的 9 个测试仍可运行，缺失的导出由下面的契约测试明确报告。
+const {
+	createTreePointer,
+	defaultTreePositions,
+	readTreePositions,
+	settleTreeNode,
+	treeBounds,
+	zoomTreeAt,
+	TOPIC_WIDTH,
+	HOOK_RADIUS,
+	MAX_SCALE = 2,
+	MIN_SCALE = 0.08,
+	readTreeParents = () => ({}),
+	sanitizeTreeParents = (nodes, parents) => ({ ...(parents || {}) }),
+	findHookTarget = () => '',
+	hookPointOf = node => ({ x: node.x, y: node.y - 38 }),
+	endPointOf = node => ({ x: node.x + (node.x < 0 ? -1 : 1) * 102, y: node.y + 27 }),
+	childTreePosition = parent => ({ x: parent.x + (parent.x < 0 ? -80 : 80), y: parent.y + 120 }),
+	settleChildTreeNode = (id, point) => ({ x: Math.round(point.x / 8) * 8, y: Math.round(point.y / 8) * 8 })
+} = treeLayout
+
+const LAYOUT_KEY = 'zhixu-tree-layout:v2'
+const PARENTS_KEY = 'zhixu-tree-parents:v1'
+const layoutWrites = writes => writes.filter(write => write.key === LAYOUT_KEY)
+const parentWrites = writes => writes.filter(write => write.key === PARENTS_KEY)
+const pathCount = style => (decodeURIComponent(style['--tree-link-mask']).match(/<path/g) || []).length
 
 const event = (x, y, pointerId = 1, extra = {}) => ({ clientX: x, clientY: y, pointerId, button: 0, isPrimary: true, preventDefault() {}, ...extra })
 function pointerHarness() {
@@ -11,6 +39,13 @@ function pointerHarness() {
 	const pointer = createTreePointer({ onMove: move => moves.push(move), onEnd: end => ends.push(end), onCancel: cancel => cancellations.push(cancel) })
 	return { pointer, moves, ends, cancellations }
 }
+
+test('treeLayout exposes the hook hierarchy contract', () => {
+	assert.equal(typeof treeLayout.HOOK_RADIUS, 'number', 'HOOK_RADIUS 尚未导出')
+	for (const name of ['readTreeParents', 'sanitizeTreeParents', 'descendantsOf', 'hookPointOf', 'endPointOf', 'findHookTarget', 'childTreePosition', 'settleChildTreeNode']) {
+		assert.equal(typeof treeLayout[name], 'function', name + ' 尚未导出')
+	}
+})
 
 test('pointercancel and external cancellation never submit', () => {
 	for (const cause of ['pointercancel', 'blur/Escape/hide']) {
@@ -100,9 +135,10 @@ test('zoom preserves the world point under the cursor and has limits', () => {
 	assert.equal(zoomTreeAt(view, cursor, 0).scale, 0.08)
 })
 
-function pageHarness(raw = '', storageFails = false) {
+function pageHarness({ layout = '', parents = '', storageFails = false } = {}) {
 	const source = fs.readFileSync(new URL('../pages/tree/tree.vue', import.meta.url), 'utf8')
-	const script = source.match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
+	const script = source.match(/<script setup>([\s\S]*?)<\/script>/)[1]
+		.replace(/^import[\s\S]*?from\s+['"][^'"]+['"];?[ \t]*$/gm, '')
 	const writes = [], listeners = new Map(), hooks = {}
 	const note = { id: 'a', title: 'test', category: 'unchanged', content: 'unchanged', ownerId: 'demo-other' }
 	const context = {
@@ -110,15 +146,62 @@ function pageHarness(raw = '', storageFails = false) {
 		onMounted: fn => { hooks.mounted = fn }, onShow: fn => { hooks.show = fn }, onHide: fn => { hooks.hide = fn }, onUnmounted() {},
 		nextTick: () => Promise.resolve(), ensureNotesLoaded: () => Promise.resolve(), notes: [note],
 		isDark: { value: false }, currentAccent: () => '#333333', paletteClass: { value: '' },
-		createTreePointer, defaultTreePositions, readTreePositions, settleTreeNode, treeBounds, zoomTreeAt, MAP_KINDS, knowledgeEdgeSvg,
-		window: { addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name), matchMedia: () => ({ matches: true }), cancelAnimationFrame() {} },
-		uni: { getStorageSync: () => raw, setStorageSync: (key, value) => { if (storageFails) throw Error('full'); writes.push({ key, value }) } }
+		createTreePointer, defaultTreePositions, readTreePositions, settleTreeNode, treeBounds, zoomTreeAt,
+		MAX_SCALE, MIN_SCALE,
+		readTreeParents, sanitizeTreeParents, findHookTarget, hookPointOf, endPointOf, childTreePosition, settleChildTreeNode,
+		EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeSvg,
+		window: {
+			innerWidth: 1024,
+			innerHeight: 768,
+			addEventListener: (name, fn) => listeners.set(name, fn),
+			removeEventListener: name => listeners.delete(name),
+			matchMedia: () => ({ matches: true }),
+			cancelAnimationFrame() {},
+			requestAnimationFrame: fn => { fn(0); return 1 },
+			getSelection: () => null
+		},
+		uni: {
+			getStorageSync: key => key === PARENTS_KEY ? parents : layout,
+			setStorageSync: (key, value) => { if (storageFails) throw Error('full'); writes.push({ key, value }) }
+		}
 	}
 	vm.createContext(context)
-	const api = vm.runInContext(script + '\n;({nodes,positions,view,pointer,preview,storageWarning,undoStack,redoStack,onPointerDown,onPointerMove,onPointerUp,onPointerCancel,onBlur,onDragKey,onCanvasKey,undoLayout,redoLayout,resetLayout,mapData,mapToolsRef,openNote,customLinkStyle});', context)
+	const api = vm.runInContext(script + '\n;({nodes,positions,parents,parentMap,view,pointer,preview,storageWarning,undoStack,redoStack,onPointerDown,onPointerMove,onPointerUp,onPointerCancel,onBlur,onDragKey,onCanvasKey,undoLayout,redoLayout,resetLayout,fitTree,mapData,mapToolsRef,openNote,customLinkStyle,linkStyle,canvasHint,menu,menuItems,hookTargetId,selectedId,draggingId,openNodeMenu,openCanvasMenu,onNodeSaved,onNodeRemoved,persistLayout,menuInsert,runMenu});', context)
 	hooks.mounted()
-	const target = { closest: selector => selector === '[data-tree-node]' ? target : null, getAttribute: () => 'a', focus() {} }
-	return { api, writes, note, hooks, listeners, down: e => api.onPointerDown({ ...e, target }) }
+	const nodeTarget = id => {
+		const element = {
+			getAttribute: () => id,
+			focus() {},
+			setPointerCapture() {},
+			releasePointerCapture() {},
+			hasPointerCapture: () => false
+		}
+		element.closest = selector => selector === '[data-tree-node]' ? element : null
+		return element
+	}
+	const down = (e, id = 'a') => api.onPointerDown({ ...e, target: nodeTarget(id) })
+	return { api, writes, note, hooks, listeners, down, nodeTarget }
+}
+
+function addMapNode(h, id = 'map_1', title = '子节点') {
+	h.api.mapData.value = { nodes: [{ id, title, kind: 'word', body: '', url: '' }], edges: [] }
+	return h.api.nodes.value.find(node => node.id === id)
+}
+
+function dragOntoHook(h, childId, parentId) {
+	const child = h.api.nodes.value.find(node => node.id === childId)
+	const parent = h.api.nodes.value.find(node => node.id === parentId)
+	const end = endPointOf(parent)
+	// 子卡片挂钩在朝根一侧的边缘：中心需比目标末端再向外半张卡宽。
+	const center = { x: end.x + (parent.x < 0 ? -1 : 1) * TOPIC_WIDTH / 2, y: end.y }
+	const dx = center.x - child.x
+	const dy = center.y - child.y
+	h.down(event(0, 0), childId)
+	h.api.onPointerMove(event(dx, dy))
+	const hit = h.api.hookTargetId.value
+	const hint = h.api.canvasHint.value
+	h.api.onPointerUp(event(dx, dy))
+	return { hit, hint }
 }
 
 test('page integrates scaled dragging, reload, undo and redo without changing notes', () => {
@@ -126,16 +209,18 @@ test('page integrates scaled dragging, reload, undo and redo without changing no
 	h.api.view.scale = 0.5
 	const origin = { x: h.api.nodes.value[0].x, y: h.api.nodes.value[0].y }
 	h.down(event(0, 0)); h.api.onPointerMove(event(30, 30)); h.api.onPointerUp(event(80, 40))
-	assert.equal(h.writes.length, 1)
-	const saved = JSON.parse(h.writes[0].value).a
+	assert.equal(layoutWrites(h.writes).length, 1)
+	assert.equal(parentWrites(h.writes).length, 1)
+	const saved = JSON.parse(layoutWrites(h.writes)[0].value).a
 	assert.equal(saved.x, Math.round((origin.x + 160) / 8) * 8)
 	assert.equal(saved.y, 80)
 	assert.equal(h.note.category, 'unchanged')
 	assert.equal(h.note.content, 'unchanged')
 	assert.equal(h.api.preview.value, null)
+	assert.ok('positions' in h.api.undoStack.value[0] && 'parents' in h.api.undoStack.value[0])
 	h.api.undoLayout(); assert.equal(Object.keys(h.api.positions.value).length, 0)
 	h.api.redoLayout(); assert.deepEqual({ ...h.api.positions.value.a }, saved)
-	const reloaded = pageHarness(JSON.stringify(h.api.positions.value))
+	const reloaded = pageHarness({ layout: JSON.stringify(h.api.positions.value) })
 	assert.deepEqual({ x: reloaded.api.nodes.value[0].x, y: reloaded.api.nodes.value[0].y }, saved)
 })
 
@@ -164,7 +249,7 @@ test('page cancel, Escape, blur and hide do not save or leave a preview/listener
 })
 
 test('storage failure is visible and does not prevent adjusting the current view', () => {
-	const h = pageHarness('', true)
+	const h = pageHarness({ storageFails: true })
 	h.down(event(0, 0)); h.api.onPointerUp(event(80, 40))
 	assert.equal(Object.keys(h.api.positions.value).length, 1)
 	assert.match(h.api.storageWarning.value, /存储不可用/)
@@ -189,9 +274,168 @@ test('native Ctrl/Cmd shortcuts undo and redo the focused branch adjustment', ()
 		const h = pageHarness()
 		h.down(event(0, 0)); h.api.onPointerUp(event(80, 40))
 		const saved = { ...h.api.positions.value.a }
+		assert.ok('parents' in h.api.undoStack.value[0])
 		h.api.onCanvasKey({ key: 'z', [modifier]: true, preventDefault() {} })
 		assert.equal(Object.keys(h.api.positions.value).length, 0)
 		h.api.onCanvasKey({ key: 'Z', [modifier]: true, shiftKey: true, preventDefault() {} })
 		assert.deepEqual({ ...h.api.positions.value.a }, saved)
 	}
+})
+
+test('dragging a card onto another node hook records a parent, persists it and draws a child curve', () => {
+	const h = pageHarness()
+	addMapNode(h)
+	const drag = dragOntoHook(h, 'map_1', 'a')
+	assert.equal(drag.hit, 'a')
+	assert.equal(drag.hint, '松开挂到「test」下')
+	assert.equal(h.api.parents.value.map_1, 'a')
+	assert.equal(h.api.parentMap.value.map_1, 'a')
+	const stored = JSON.parse(parentWrites(h.writes).at(-1).value)
+	assert.equal(stored.map_1, 'a')
+	const saved = JSON.parse(layoutWrites(h.writes).at(-1).value)
+	assert.ok(Number.isFinite(saved.map_1.x) && Number.isFinite(saved.map_1.y))
+	const svg = decodeURIComponent(h.api.linkStyle.value['--tree-link-mask'])
+	assert.equal(pathCount(h.api.linkStyle.value), 2)
+	const box = treeBounds(h.api.nodes.value)
+	const childNow = h.api.nodes.value.find(node => node.id === 'map_1')
+	const parentNow = h.api.nodes.value.find(node => node.id === 'a')
+	const hook = hookPointOf(childNow)
+	const start = endPointOf(parentNow)
+	assert.ok(svg.includes(`M ${start.x - box.left} ${start.y - box.top}`), '父子曲线应从父节点末端出发')
+	assert.ok(svg.includes(`${hook.x - box.left} ${hook.y - box.top}`), '父子曲线应落在子节点挂钩')
+	const hookDistance = Math.hypot(hook.x - start.x, hook.y - start.y)
+	assert.ok(hookDistance >= 8 && hookDistance <= HOOK_RADIUS, '吸附后挂钩与父节点末端应留出可见短线')
+	assert.equal(h.api.hookTargetId.value, '')
+	assert.equal(h.api.undoStack.value.at(-1).parents.map_1, undefined)
+})
+
+test('dragging a child away from its parent returns it to the first level', () => {
+	const h = pageHarness()
+	addMapNode(h)
+	h.api.parents.value = { map_1: 'a' }
+	h.api.positions.value = { map_1: { x: 600, y: -200 } }
+	assert.equal(h.api.parentMap.value.map_1, 'a')
+	h.down(event(0, 0), 'map_1')
+	h.api.onPointerMove(event(-30, 420))
+	assert.equal(h.api.hookTargetId.value, '')
+	h.api.onPointerUp(event(-30, 420))
+	assert.equal('map_1' in h.api.parents.value, false)
+	assert.equal(h.api.parentMap.value.map_1, undefined)
+	assert.equal('map_1' in JSON.parse(parentWrites(h.writes).at(-1).value), false)
+	assert.equal(pathCount(h.api.linkStyle.value), 2)
+})
+
+test('Ctrl/Cmd click chains an edge from the selected start without disturbing it', () => {
+	const h = pageHarness()
+	addMapNode(h)
+	const edges = []
+	h.api.mapToolsRef.value = { createEdge: (from, to) => { edges.push([from, to]); return true } }
+	// 没有起点：首次 Ctrl+点击只选中，不误连。
+	h.down(event(0, 0, 1, { ctrlKey: true }), 'a')
+	h.api.onPointerUp(event(0, 0, 1, { ctrlKey: true }))
+	assert.deepEqual(edges, [])
+	assert.equal(h.api.selectedId.value, 'a')
+	// 已有起点：起点不被 pointerdown 覆盖，松手时创建连线。
+	h.down(event(0, 0, 2, { metaKey: true }), 'map_1')
+	assert.equal(h.api.selectedId.value, 'a')
+	h.api.onPointerUp(event(0, 0, 2, { metaKey: true }))
+	assert.deepEqual(edges, [['a', 'map_1']])
+	assert.equal(h.api.selectedId.value, 'map_1')
+	// 同节点与无起点都不误连。
+	h.api.selectedId.value = 'a'
+	h.down(event(0, 0, 3, { ctrlKey: true }), 'a')
+	h.api.onPointerUp(event(0, 0, 3, { ctrlKey: true }))
+	h.api.selectedId.value = ''
+	h.down(event(0, 0, 4, { ctrlKey: true }), 'a')
+	h.api.onPointerUp(event(0, 0, 4, { ctrlKey: true }))
+	assert.deepEqual(edges, [['a', 'map_1']])
+	assert.equal(h.writes.length, 0)
+})
+
+test('node menu exposes node actions while note nodes delete only the note itself', () => {
+	const h = pageHarness()
+	addMapNode(h)
+	const custom = h.api.nodes.value.find(node => node.id === 'map_1')
+	h.api.openNodeMenu(custom, event(120, 90))
+	assert.equal(h.api.menu.open, true)
+	assert.equal(h.api.menu.x, 120)
+	assert.equal(h.api.menu.y, 90)
+	const customKeys = h.api.menuItems.value.map(item => item.key)
+	assert.ok(customKeys.includes('inspect'))
+	assert.ok(customKeys.includes('edit'))
+	assert.ok(customKeys.includes('insert'))
+	assert.ok(customKeys.includes('delete'))
+	for (const key of ['start-edge', 'links', 'undo-layout', 'redo-layout', 'undo-graph', 'redo-graph', 'reset', 'reload']) assert.ok(customKeys.includes(key), key)
+	const note = h.api.nodes.value.find(node => node.id === 'a')
+	h.api.openNodeMenu(note, event(5000, 5000))
+	assert.equal(h.api.menu.open, true)
+	assert.equal(h.api.menu.x, 1024 - 220 - 8)
+	assert.equal(h.api.menu.y, 768 - 380 - 8)
+	const noteKeys = h.api.menuItems.value.map(item => item.key)
+	assert.ok(noteKeys.includes('open-note'))
+	assert.ok(noteKeys.includes('insert'))
+	assert.ok(noteKeys.includes('delete-note'))
+	assert.ok(!noteKeys.includes('delete'))
+	assert.ok(!noteKeys.includes('inspect'))
+	// 画布菜单只有手动插入。
+	h.api.openCanvasMenu(event(300, 200))
+	assert.deepEqual([...h.api.menuItems.value.map(item => item.key)], ['insert'])
+})
+
+test('saved nodes inherit a parent position and removed nodes release their children', () => {
+	const h = pageHarness()
+	addMapNode(h)
+	h.api.onNodeSaved({ id: 'map_2', created: true, parentId: 'a' })
+	assert.equal(h.api.parents.value.map_2, 'a')
+	assert.ok(Number.isFinite(h.api.positions.value.map_2.x))
+	assert.ok(Number.isFinite(h.api.positions.value.map_2.y))
+	assert.equal(h.api.selectedId.value, 'map_2')
+	h.api.parents.value = { map_1: 'a', map_2: 'map_1' }
+	h.api.onNodeRemoved('map_1')
+	assert.equal('map_1' in h.api.parents.value, false)
+	assert.equal('map_2' in h.api.parents.value, false)
+	assert.equal(h.api.parentMap.value.map_2, undefined)
+	assert.equal('map_2' in JSON.parse(parentWrites(h.writes).at(-1).value), false)
+	assert.equal(h.api.selectedId.value, 'map_2')
+})
+
+test('canvas insert places the new node near the clicked world point', () => {
+	const h = pageHarness()
+	const started = []
+	h.api.mapToolsRef.value = { startNode: id => started.push(id) }
+	h.api.openCanvasMenu(event(300, 200))
+	h.api.menuInsert()
+	assert.deepEqual(started, [''])
+	assert.equal(h.api.menu.open, false)
+	h.api.onNodeSaved({ id: 'map_9', created: true, parentId: '' })
+	const point = h.api.positions.value.map_9
+	assert.ok(Math.abs(point.x + 150) <= 24, 'x 应靠近点击位置')
+	assert.ok(Math.abs(point.y + 100) <= 24, 'y 应靠近点击位置')
+})
+
+test('layout undo restores positions and parent links together', () => {
+	const h = pageHarness()
+	addMapNode(h)
+	dragOntoHook(h, 'map_1', 'a')
+	assert.equal(h.api.parents.value.map_1, 'a')
+	const entry = h.api.undoStack.value.at(-1)
+	assert.deepEqual({ ...entry.positions }, {})
+	assert.deepEqual({ ...entry.parents }, {})
+	h.api.undoLayout()
+	assert.equal('map_1' in h.api.parents.value, false)
+	assert.equal(h.api.positions.value.map_1, undefined)
+	h.api.redoLayout()
+	assert.equal(h.api.parents.value.map_1, 'a')
+	assert.ok(h.api.positions.value.map_1)
+})
+
+test('opening the tree fits all nodes into the canvas and may zoom in past 100%', async () => {
+	const h = pageHarness()
+	h.api.view.scale = 0.1
+	h.api.fitTree()
+	assert.ok(h.api.view.scale > 1, '少量节点应放大填充画布')
+	assert.ok(h.api.view.scale <= MAX_SCALE)
+	h.api.view.scale = 0.1
+	await h.hooks.show()
+	assert.ok(h.api.view.scale > 1, '重新进入页面应再次自适应，而不是沿用旧缩放')
 })

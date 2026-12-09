@@ -1,0 +1,69 @@
+{
+	"bsonType": "object",
+	"required": ["owner_id", "project_id", "path", "name", "content", "size", "version"],
+	"permission": {
+		"read": false,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "文件 ID，由「项目 ID + 路径」sha256 派生"
+		},
+		"owner_id": {
+			"bsonType": "string",
+			"label": "所有者 UID"
+		},
+		"project_id": {
+			"bsonType": "string",
+			"label": "所属项目 ID"
+		},
+		"path": {
+			"bsonType": "string",
+			"label": "项目内相对路径",
+			"maxLength": 300
+		},
+		"name": {
+			"bsonType": "string",
+			"label": "文件名",
+			"maxLength": 200
+		},
+		"lang": {
+			"bsonType": "string",
+			"label": "语言标识",
+			"maxLength": 30,
+			"defaultValue": ""
+		},
+		"content": {
+			"bsonType": "string",
+			"label": "源码内容",
+			"maxLength": 393216,
+			"description": "单文件上限 384KB，由云函数校验"
+		},
+		"size": {
+			"bsonType": "int",
+			"label": "内容字节数"
+		},
+		"version": {
+			"bsonType": "int",
+			"label": "版本号",
+			"defaultValue": 1,
+			"description": "每次保存递增，用于客户端乐观锁"
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"label": "创建时间",
+			"defaultValue": {
+				"$env": "now"
+			}
+		},
+		"updated_at": {
+			"bsonType": "timestamp",
+			"label": "更新时间",
+			"defaultValue": {
+				"$env": "now"
+			}
+		}
+	}
+}

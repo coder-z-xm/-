@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { findToolchain } from '../scripts/toolchain.mjs'
 import * as model from '../src/core/knowledgeMap.js'
+import { TOPIC_HEIGHT, TOPIC_WIDTH } from '../src/core/treeLayout.js'
 
 const node = (id = 'map_word', kind = 'word') => ({ id, kind, title: '节点', body: '正文', url: ['link', 'image', 'document'].includes(kind) ? 'https://example.com/file' : '' })
 const edge = { id: 'edge_1', from: 'map_word', to: 'note_1', style: 'dashed', color: '#00824e', width: 4, arrow: true }
@@ -46,6 +47,51 @@ test('colored arrows follow positions and do not expose missing or invalid node 
 	assert.doesNotMatch(model.knowledgeEdgeSvg(points, [{ ...edge, color: '<script>', width: '<script>' }], box), /<script>|NaN|Infinity/)
 })
 
+test('routed edges are curves that avoid an intermediate card and reach node boundaries', () => {
+	const nodes = [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 900, y: 0 }, { id: 'mid', x: 450, y: 0 }]
+	const route = model.knowledgeEdgeRoute(nodes, { from: 'a', to: 'b' })
+	assert.ok(route)
+	assert.match(route.d, /\bC\b/)
+	const onBoundary = (point, node) => {
+		const ax = Math.abs(point.x - node.x), ay = Math.abs(point.y - node.y)
+		return (Math.abs(ax - TOPIC_WIDTH / 2) < 0.01 && ay <= TOPIC_HEIGHT / 2 + 0.01) ||
+			(Math.abs(ay - TOPIC_HEIGHT / 2) < 0.01 && ax <= TOPIC_WIDTH / 2 + 0.01)
+	}
+	assert.ok(onBoundary(route.start, nodes[0]))
+	assert.ok(onBoundary(route.end, nodes[1]))
+	const mid = nodes[2]
+	const insideMid = point => Math.abs(point.x - mid.x) < TOPIC_WIDTH / 2 && Math.abs(point.y - mid.y) < TOPIC_HEIGHT / 2
+	assert.ok(route.samples.every(point => !insideMid(point)), '曲线不得穿过中间卡片')
+})
+
+test('routing detours around a long wall of cards without crossing any', () => {
+	const nodes = [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 900, y: 0 }]
+	for (let index = -6; index <= 6; index++) nodes.push({ id: 'wall' + index, x: 450, y: index * 90 })
+	const route = model.knowledgeEdgeRoute(nodes, { from: 'a', to: 'b' })
+	assert.ok(route)
+	assert.match(route.d, /\bQ\b/, '长墙应触发折线圆角路由')
+	for (const node of nodes.slice(2)) {
+		for (const point of route.samples) {
+			assert.ok(
+				Math.abs(point.x - node.x) >= TOPIC_WIDTH / 2 || Math.abs(point.y - node.y) >= TOPIC_HEIGHT / 2,
+				'绕行曲线不得穿过节点 ' + node.id
+			)
+		}
+	}
+	assert.doesNotMatch(route.d, /NaN|Infinity/)
+})
+
+test('an unobstructed edge is still drawn as a curve and the SVG keeps its style', () => {
+	const nodes = [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 600, y: 0 }]
+	const route = model.knowledgeEdgeRoute(nodes, { from: 'a', to: 'b' })
+	assert.ok(route)
+	assert.match(route.d, /\bC\b/)
+	const svg = model.knowledgeEdgeSvg(nodes, [{ ...edge, from: 'a', to: 'b' }], { left: -200, top: -200, width: 1200, height: 600 })
+	assert.match(svg, /marker-end/)
+	assert.match(svg, /stroke-width="4"/)
+	assert.doesNotMatch(svg, /NaN|Infinity/)
+})
+
 test('writes check the exact previous snapshot and refuse stale or silently failed storage', () => {
 	const records = new Map(), storage = { getItem: key => records.get(key), setItem: (key, value) => records.set(key, value) }
 	const map = { nodes: [node()], edges: [] }, raw = model.writeKnowledgeMap(storage, 'alice', map, '')
@@ -65,7 +111,7 @@ function harness(records = new Map()) {
 		defineProps: () => ({ notes: [{ id: 'note_1', title: '已有笔记' }], selectedId: '' }), defineEmits: () => (name, value) => emitted.push([name, plain(value)]), defineExpose() {},
 		uni: { getStorageSync: key => records.get(key), setStorageSync(key, value) { if (fail) throw new Error('quota'); records.set(key, value) }, showModal(options) { modals.push(options) } }
 	}
-	const api = vm.runInNewContext(setup + '\n;({state,draft,startNode,saveNode,message,key,deleteNode,undoGraph,redoGraph,load});', context)
+	const api = vm.runInNewContext(setup + '\n;({state,draft,startNode,saveNode,message,key,deleteNode,deleteNodeById,editNodeById,inspectNode,load,openLinks,undoGraph,redoGraph,createEdge,saveDefaults,defaultWidth,defaultColor,editing,showLinks,inspected});', context)
 	return { api, user, records, modals, emitted, fail(value = true) { fail = value } }
 }
 
@@ -87,4 +133,79 @@ test('a failed write never adds a node or falsely reports success, and late dele
 	h.api.deleteNode(id); h.user.id = 'bob'; h.modals[0].success({ confirm: true })
 	assert.equal(h.api.state.value.nodes.length, 0)
 	h.user.id = 'alice'; assert.equal(h.api.state.value.nodes.length, 1)
+})
+
+test('createEdge uses the current default width and color and refuses empty, self and duplicate links', () => {
+	const h = harness(); h.api.startNode(); h.api.draft.value.title = '目标节点'; h.api.saveNode()
+	const id = h.api.state.value.nodes[0].id
+	h.api.defaultWidth.value = 5; h.api.defaultColor.value = '#00824e'
+	assert.equal(h.api.createEdge('note_1', id), true)
+	const created = h.api.state.value.edges[0]
+	assert.equal(created.from, 'note_1'); assert.equal(created.to, id)
+	assert.equal(created.style, 'solid'); assert.equal(created.width, 5); assert.equal(created.color, '#00824e'); assert.equal(created.arrow, true)
+	assert.equal(JSON.parse(h.records.get(h.api.key.value)).edges[0].width, 5)
+	assert.equal(h.api.createEdge('note_1', id), false)
+	assert.match(h.api.message.value, /同方向/)
+	assert.equal(h.api.createEdge(id, id), false)
+	assert.equal(h.api.createEdge('', id), false)
+	assert.equal(h.api.createEdge('note_1', ''), false)
+	assert.equal(h.api.state.value.edges.length, 1)
+})
+
+test('saveDefaults persists only valid styles under the fixed key and reports real failures', () => {
+	const h = harness()
+	h.api.defaultWidth.value = 4; h.api.defaultColor.value = '#4A72CA'
+	assert.equal(h.api.saveDefaults(), true)
+	assert.equal(h.api.message.value, '默认连线样式已保存')
+	assert.deepEqual(plain(h.records.get('zhixu-tree-link-defaults:v1')), { width: 4, color: '#4A72CA' })
+	const restarted = harness(h.records)
+	assert.equal(restarted.api.defaultWidth.value, 4); assert.equal(restarted.api.defaultColor.value, '#4A72CA')
+	restarted.api.defaultWidth.value = 7
+	assert.equal(restarted.api.saveDefaults(), false)
+	assert.match(restarted.api.message.value, /1|线宽/)
+	restarted.api.defaultWidth.value = 3; restarted.api.defaultColor.value = 'red'
+	assert.equal(restarted.api.saveDefaults(), false)
+	assert.match(restarted.api.message.value, /#rrggbb/)
+	restarted.api.defaultColor.value = '#6853ff'; restarted.fail()
+	assert.equal(restarted.api.saveDefaults(), false)
+	assert.match(restarted.api.message.value, /quota/)
+	assert.deepEqual(plain(restarted.records.get('zhixu-tree-link-defaults:v1')), { width: 4, color: '#4A72CA' })
+	const seeded = new Map([['zhixu-tree-link-defaults:v1', { width: 99, color: 'not-a-color' }]])
+	const sanitized = harness(seeded)
+	assert.equal(sanitized.api.defaultWidth.value, 2); assert.equal(sanitized.api.defaultColor.value, '')
+})
+
+test('saving a new node emits saved with parentId and editing an old node reports created:false', () => {
+	const h = harness()
+	h.api.startNode('note_1'); h.api.draft.value.title = '子节点'; h.api.saveNode()
+	const id = h.api.state.value.nodes[0].id
+	const first = h.emitted.filter(([name]) => name === 'saved').at(-1)[1]
+	assert.deepEqual(first, { id, created: true, parentId: 'note_1' })
+	assert.equal(h.api.editNodeById(id), true)
+	h.api.draft.value.title = '改过的子节点'; h.api.saveNode()
+	const edited = h.emitted.filter(([name]) => name === 'saved').at(-1)[1]
+	assert.deepEqual(edited, { id, created: false, parentId: '' })
+	assert.equal(h.api.state.value.nodes[0].title, '改过的子节点')
+	assert.equal(h.api.editNodeById('missing_node'), false)
+})
+
+test('deleteNodeById emits removed only after a confirmed, successfully persisted deletion', () => {
+	const h = harness(); h.api.startNode(); h.api.draft.value.title = '要删除的节点'; h.api.saveNode()
+	const id = h.api.state.value.nodes[0].id
+	h.fail(); h.api.deleteNodeById(id); h.modals.at(-1).success({ confirm: true })
+	assert.equal(h.api.state.value.nodes.length, 1)
+	assert.equal(h.emitted.some(([name]) => name === 'removed'), false)
+	h.fail(false); h.api.deleteNodeById(id); h.modals.at(-1).success({ confirm: false })
+	assert.equal(h.api.state.value.nodes.length, 1)
+	assert.equal(h.emitted.some(([name]) => name === 'removed'), false)
+	h.api.deleteNodeById(id); h.modals.at(-1).success({ confirm: true })
+	assert.equal(h.api.state.value.nodes.length, 0)
+	assert.equal(h.emitted.filter(([name]) => name === 'removed').at(-1)[1], id)
+})
+
+test('openLinks opens the link panel and load closes it again', () => {
+	const h = harness()
+	assert.equal(h.api.showLinks.value, false)
+	h.api.openLinks(); assert.equal(h.api.showLinks.value, true)
+	h.api.load(); assert.equal(h.api.showLinks.value, false)
 })

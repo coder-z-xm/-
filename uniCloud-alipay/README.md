@@ -6,6 +6,8 @@
 > **当前状态：代码已完成并通过本地 Node 测试，尚未在真实 uniCloud 空间部署验收。**
 > 云函数 / schema / 索引 / 公共模块的上传、环境变量、云存储 ACL 必须由项目负责人在控制台执行，agent 不代操作。
 > **CLI 构建成功、本地测试通过，都不等于云部署验收。**
+>
+> **Segplus 内置应用：** 前端在 `segplus-app/`，后端 3 个 `segplus-*` 云对象、`segplus-core` 公共模块和 4 个 `segplus-*` 集合 schema/索引已放入本目录；它与知序共用服务空间，但需要单独上传并配置 `SEGPLUS_TOKEN_SECRET`。
 
 ## 一、当前实现一览
 
@@ -14,6 +16,7 @@
 | 云对象 | `zhixu-auth`、`zhixu-notes`、`zhixu-social`、`zhixu-files`、`zhixu-collab` |
 | 公共模块 | `zhixu-auth-core`（密码哈希、HMAC token、参数校验、公共返回结构） |
 | 数据库集合 | `notes`、`zhixu-users`、`zhixu-social`、`zhixu-files`、`zhixu-upload-parts`、`zhixu-note-grants`、`zhixu-comments` |
+| Segplus 后端 | 前端 `segplus-app/`；云对象 `segplus-auth` / `segplus-lib` / `segplus-share`；公共模块 `segplus-core`；集合 `segplus-users` / `segplus-projects` / `segplus-files` / `segplus-shares` |
 | 客户端调用方式 | 全部走 `uniCloud.importObject(...)`；客户端不直接读写数据库集合 |
 | 认证方式 | 自建账号 + scrypt 密码哈希 + HMAC-SHA256 token（不是 uni-id，也不是控制台自带的用户体系） |
 | 附件 | 本机原件仍存 IndexedDB；云端附件默认关闭，开启后只把文件写入私有云存储，服务端只返回元数据与临时访问 URL，不返回存储 `fileID` |
@@ -36,14 +39,25 @@ uniCloud-alipay/
 │   ├── zhixu-note-grants.index.json
 │   ├── zhixu-comments.schema.json
 │   ├── zhixu-comments.index.json
+│   ├── segplus-users.schema.json
+│   ├── segplus-projects.schema.json
+│   ├── segplus-projects.index.json
+│   ├── segplus-files.schema.json
+│   ├── segplus-files.index.json
+│   ├── segplus-shares.schema.json
+│   ├── segplus-shares.index.json
 │   └── JQL查询.jql                 # 控制台管理员调试查询示例，不是业务代码
 └── cloudfunctions/
     ├── common/zhixu-auth-core/    # 公共模块：密码 / token / 校验
+    ├── common/segplus-core/       # Segplus 公共模块：密码 / token / 限额
     ├── zhixu-auth/                # 注册 / 登录 / 资料 / 退出
     ├── zhixu-notes/               # 笔记 CRUD / 公开广场 / 乐观锁
     ├── zhixu-social/              # 按账号隔离的点赞 / 收藏 / 关注 / 点赞计数
     ├── zhixu-files/               # 私有附件：分片续传 / 作者鉴权 / 临时 URL
-    └── zhixu-collab/              # 私有笔记 reader / commenter 授权与批注
+    ├── zhixu-collab/              # 私有笔记 reader / commenter 授权与批注
+    ├── segplus-auth/              # Segplus 账号：注册 / 登录 / 资料
+    ├── segplus-lib/               # Segplus 云端代码库：项目 / 文件
+    └── segplus-share/             # Segplus 只读分享
 ```
 
 > 所有云对象入口必须是 `index.obj.js`，不是 `index.js`。
@@ -155,6 +169,20 @@ HBuilderX 中右键 `database` 目录 → 初始化云数据库。当前 HBuilde
 - 至少完成下面「最小验收流程」中的两账号 / 匿名 / 撤权 / 取消公开 / 取消上传 / 配额失败项。
 
 不要用命令行 CLI 构建出的静态 H5 包测试云函数：静态包不注入服务空间，登录和附件会提示未连接；这是运行方式问题，不是代码问题。
+
+### 9. Segplus 内置应用的后端（与知序共用空间）
+
+前端位于 `segplus-app/`（`pages/index`、`pages/login`、`pages/share`、`common/*`），通过 `uniCloud.importObject` 调用 3 个云对象。后端源码已放入本目录，但**上传部署仍需负责人在 HBuilderX 手动执行**：
+
+1. 确认仍是同一个 `cnncck` 服务空间；`segplus-*` 与 `zhixu-*` 名字不同，互不覆盖。
+2. 上传公共模块 `cloudfunctions/common/segplus-core`（必须先于云对象）。
+3. 上传 DB Schema：`database/segplus-users.schema.json`、`segplus-projects.schema.json`、`segplus-files.schema.json`、`segplus-shares.schema.json`，并按 `segplus-*.index.json` 初始化索引；4 个集合对客户端读写全部关闭。
+4. 上传云对象 `cloudfunctions/segplus-auth`、`segplus-lib`、`segplus-share`，入口均为 `index.obj.js`。
+5. 在控制台给 **3 个云对象**配置同一个环境变量 `SEGPLUS_TOKEN_SECRET`（32 位以上随机串）；不要用代码里的开发默认值上线。
+6. **不要**从本目录上传 `uni-config-center` / `uni-id-common`，它们被空间内其它项目共用。
+7. 验收：HBuilderX 运行到浏览器 → segplus 登录/注册 → 保存云端项目 → 生成分享 → 无痕窗口打开分享；命令行静态 H5 不注入服务空间，不能用来验收。
+
+> Segplus 原项目 README 记录其 3 个云对象、4 个集合与索引已于 2026-12-07 上传到共享空间 `cnncck`；本次只把后端源码并入知序，没有重新部署。线上是否已是最新版本、`SEGPLUS_TOKEN_SECRET` 是否已配置，以控制台为准。`pages.json` 子包、页面组件和 `common/cloud.js` 已接入，但没有冒称云验收通过。
 
 ## 四、集合、字段与权限
 
@@ -425,6 +453,7 @@ node scripts/verify.mjs --syntax-only
 - 新客户端删除笔记后保留一个可重试的附件清理阶段；需部署带 `purgeDeletedNoteFiles` 的新版 `zhixu-files` 并启用私有存储。接口缺失 / 未就绪 / 网络错误时，笔记可能已删除，但清理任务会保留并报告未完成，下一次同步继续；不会阻塞其他笔记保存。评论、授权、社交记录及 `removed` 墓碑尚不做完整级联清除。
 - 本机 `ownerId === 'local'` 笔记在登录云端后不再可编辑、不再自动上云；必须由用户主动迁移成私有副本。迁移入口的最终接线和云端验收以并行任务 / 实际构建为准。
 - 社交状态、点赞计数依赖云对象；云对象未部署时保留本机待同步队列，不等于云端已保存。
+- Segplus 云端功能同样依赖 HBuilderX 注入服务空间；3 个云对象、4 个集合和 `SEGPLUS_TOKEN_SECRET` 未部署时，`segplus-app` 只能本地导入/分割，登录与云端代码库会提示未连接。
 - 修改昵称会同步更新笔记里的 `author_name`，但不会推进笔记 `updated_at`；其他设备要等下一次云端刷新才看到新名字。
 
 ### 已删除笔记附件回收（2026-12-06，新增接口需重新部署）
@@ -443,6 +472,7 @@ node scripts/verify.mjs --syntax-only
 - 附件：`cloudfunctions/zhixu-files/index.obj.js`、`src/core/attachmentCloud.js`、`components/note-attachments/note-attachments.vue`
 - 授权与评论：`cloudfunctions/zhixu-collab/index.obj.js`、`src/core/collabCloud.js`
 - 同步与迁移：`src/core/sync.js`、`src/core/notesStore.js`、`src/core/cloudModel.js`、`src/core/permissions.js`
+- Segplus：`cloudfunctions/common/segplus-core/index.js`、`cloudfunctions/segplus-auth|segplus-lib|segplus-share/index.obj.js`、`segplus-app/common/cloud.js`
 - 数据库：`database/*.schema.json`、`database/*.index.json`
 # 2026-12-08 新增浏览与下载统计部署项
 

@@ -1,0 +1,55 @@
+{
+	"bsonType": "object",
+	"required": ["username", "nickname", "password_hash", "password_salt", "created_at"],
+	"permission": {
+		"read": false,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "用户 UID，由账号 sha256 派生"
+		},
+		"username": {
+			"bsonType": "string",
+			"label": "登录账号",
+			"minLength": 3,
+			"maxLength": 32
+		},
+		"nickname": {
+			"bsonType": "string",
+			"label": "昵称",
+			"maxLength": 20
+		},
+		"bio": {
+			"bsonType": "string",
+			"label": "简介",
+			"maxLength": 40,
+			"defaultValue": ""
+		},
+		"password_hash": {
+			"bsonType": "string",
+			"label": "scrypt 密码哈希",
+			"description": "只允许云函数读写，schema 禁止客户端直接访问"
+		},
+		"password_salt": {
+			"bsonType": "string",
+			"label": "密码盐"
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"label": "注册时间",
+			"defaultValue": {
+				"$env": "now"
+			}
+		},
+		"updated_at": {
+			"bsonType": "timestamp",
+			"label": "更新时间",
+			"defaultValue": {
+				"$env": "now"
+			}
+		}
+	}
+}

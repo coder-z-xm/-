@@ -25,12 +25,15 @@
 					</view>
 
 					<view v-if="item.notes.length" class="follow-notes">
-						<text
+						<view
 							v-for="note in item.notes"
 							:key="note.id"
 							class="follow-note"
-							@click="openNote(note.id)"
-						>{{ note.title }} →</text>
+							@contextmenu.prevent="requestNoteDelete(note)"
+						>
+							<text class="follow-note-title" @click="openNote(note.id)">{{ note.title }} →</text>
+							<note-actions :note="note" compact />
+						</view>
 					</view>
 					<text v-else class="follow-empty">关注后还没有拉到这位作者的笔记。</text>
 				</view>
@@ -49,6 +52,7 @@
 
 <script setup>
 import AppFooter from '../../components/app-footer/app-footer.vue'
+import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, visibleNotes as notes } from '../../src/core/notesStore.js'
@@ -62,6 +66,7 @@ import {
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import NoteActions from '../../components/note-actions/note-actions.vue'
 
 onShow(() => {
 	ensureSocialLoaded()
@@ -193,12 +198,25 @@ function goShare() {
 }
 
 .follow-note {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
 	color: var(--muted);
 	font-size: 12px;
+}
+
+.follow-note-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--muted);
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	cursor: pointer;
 }
 
-.follow-note:hover {
+.follow-note-title:hover {
 	color: var(--blue);
 }
 

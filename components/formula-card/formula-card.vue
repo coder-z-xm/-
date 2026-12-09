@@ -16,39 +16,44 @@
 			<text class="entry-hint">{{ localCard.type === 'shm' ? '支持 A*cos(B*t+φ) / A*sin(B*t+φ)，初相位可省略' : '支持 + − * / ^、2x、括号乘法、sin / sqrt / ln 等函数；π 写作 pi' }}</text>
 			<text v-if="inputError" class="entry-error" role="alert">{{ inputError }}</text>
 		</view>
-		<text class="formula-display">{{ formula }}</text>
-		<view class="graph-toolbar">
-			<button class="graph-button" aria-label="放大图形" @click="zoomView(0.8)">＋</button>
-			<button class="graph-button" aria-label="缩小图形" @click="zoomView(1.25)">−</button>
-			<button class="graph-button" @click="resetView">复位</button>
-			<button class="graph-button" :class="{ active: panEnabled }" @click="panEnabled = !panEnabled">{{ panEnabled ? '平移已开启' : '拖动平移' }}</button>
-			<button v-if="derivativeAllowed" class="graph-button" :class="{ active: showDerivative }" @click="showDerivative = !showDerivative">{{ showDerivative ? '隐藏数值导数' : '显示数值导数' }}</button>
-			<button v-if="template.mode === 'surface3d'" class="graph-button" :class="{ active: sectionEnabled }" @click="sectionEnabled = !sectionEnabled">{{ sectionEnabled ? '关闭剖面' : '剖面分析' }}</button>
+		<view class="formula-zone">
+			<text class="formula-display">{{ formula }}</text>
+			<button class="graph-toggle" :class="{ 'is-open': showGraph }" :aria-expanded="showGraph ? 'true' : 'false'" @click="toggleGraph()">{{ showGraph ? '收起图像' : '查看图像' }}</button>
 		</view>
-		<view v-if="graph" ref="graphEl" class="graph" :class="{ 'can-pan': panEnabled }" role="img" tabindex="0" :aria-label="graphAria" :style="{ backgroundImage: `url(&quot;${graph.dataUri}&quot;)` }">
-			<view v-if="selectedPoint" class="graph-point" :style="{ left: selectedPoint.left + '%', top: selectedPoint.top + '%' }"></view>
-		</view>
-		<text v-if="selectedPoint" class="point-readout">{{ selectedPoint.label }} · 采样点 ({{ coordinate(selectedPoint.x) }}, {{ coordinate(selectedPoint.y) }})</text>
-		<text v-else class="point-hint">{{ graphHint }}</text>
-		<text v-if="showDerivative && derivativeAllowed" class="derivative-hint">绿色虚线为数值差分近似；不可导点与不稳定采样会断开。</text>
-		<text v-if="graphResult.error" class="entry-error">{{ graphResult.error }}</text>
-		<view v-if="sectionEnabled && template.mode === 'surface3d'" class="section-panel">
+		<view v-if="showGraph" class="graph-stage">
 			<view class="graph-toolbar">
-				<text>剖切平面</text>
-				<button v-for="axis in ['x', 'y', 'z']" :key="axis" class="graph-button" :class="{ active: sectionAxis === axis }" @click="sectionAxis = axis">{{ axis }} = 常数</button>
+				<button class="graph-button" aria-label="放大图形" @click="zoomView(0.8)">＋</button>
+				<button class="graph-button" aria-label="缩小图形" @click="zoomView(1.25)">−</button>
+				<button class="graph-button" @click="resetView">复位</button>
+				<button class="graph-button" :class="{ active: panEnabled }" @click="panEnabled = !panEnabled">{{ panEnabled ? '平移已开启' : '拖动平移' }}</button>
+				<button v-if="derivativeAllowed" class="graph-button" :class="{ active: showDerivative }" @click="showDerivative = !showDerivative">{{ showDerivative ? '隐藏数值导数' : '显示数值导数' }}</button>
+				<button v-if="template.mode === 'surface3d'" class="graph-button" :class="{ active: sectionEnabled }" @click="sectionEnabled = !sectionEnabled">{{ sectionEnabled ? '关闭剖面' : '剖面分析' }}</button>
 			</view>
-			<text class="point-readout">{{ sectionAxis }} = {{ sectionOffset.toFixed(2) }}</text>
-			<slider :value="sectionOffset" :min="sectionRange[0]" :max="sectionRange[1]" :step="0.01" :activeColor="accent" :block-size="20" @changing="changeSection" @change="changeSection" />
-			<view v-if="sectionGraph" class="graph" role="img" :aria-label="'独立剖线图，平面 ' + sectionAxis + ' = ' + sectionOffset" :style="{ backgroundImage: `url(&quot;${sectionGraph.dataUri}&quot;)` }"></view>
-			<text class="point-hint">{{ sectionData?.segments.length ? `剖线长度约 ${sectionData.length.toFixed(3)}，${sectionData.segments.length} 条采样线段` : '当前平面未截出可见剖线' }}。网格求交近似；改变平面位置可单独观察剖线。</text>
-			<text v-if="sectionData?.coincident" class="point-hint">平面与部分网格面重合，该部分没有唯一剖线。</text>
-			<button v-if="sectionData?.segments.length" class="graph-button" @click="copySection">复制剖线坐标</button>
-		</view>
-		<view class="color-picker">
-			<text class="color-label">图形颜色</text>
-			<view class="color-options">
-				<button class="color-option auto" :class="{ active: !graphColor }" @click="setGraphColor(null)">自动</button>
-				<button v-for="option in graphColors" :key="option.value" class="color-option" :class="{ active: graphColor === option.value }" :style="{ backgroundColor: option.value }" :aria-label="'图形颜色 ' + option.label" @click="setGraphColor(option.value)"></button>
+			<view v-if="graph" ref="graphEl" class="graph" :class="{ 'can-pan': panEnabled }" role="img" tabindex="0" :aria-label="graphAria" :style="{ backgroundImage: `url(&quot;${graph.dataUri}&quot;)` }">
+				<view v-if="selectedPoint" class="graph-point" :style="{ left: selectedPoint.left + '%', top: selectedPoint.top + '%' }"></view>
+			</view>
+			<text v-if="selectedPoint" class="point-readout">{{ selectedPoint.label }} · 采样点 ({{ coordinate(selectedPoint.x) }}, {{ coordinate(selectedPoint.y) }})</text>
+			<text v-else class="point-hint">{{ graphHint }}</text>
+			<text v-if="showDerivative && derivativeAllowed" class="derivative-hint">绿色虚线为数值差分近似；不可导点与不稳定采样会断开。</text>
+			<text v-if="graphResult.error" class="entry-error">{{ graphResult.error }}</text>
+			<view v-if="sectionEnabled && template.mode === 'surface3d'" class="section-panel">
+				<view class="graph-toolbar">
+					<text>剖切平面</text>
+					<button v-for="axis in ['x', 'y', 'z']" :key="axis" class="graph-button" :class="{ active: sectionAxis === axis }" @click="sectionAxis = axis">{{ axis }} = 常数</button>
+				</view>
+				<text class="point-readout">{{ sectionAxis }} = {{ sectionOffset.toFixed(2) }}</text>
+				<slider :value="sectionOffset" :min="sectionRange[0]" :max="sectionRange[1]" :step="0.01" :activeColor="accent" :block-size="20" @changing="changeSection" @change="changeSection" />
+				<view v-if="sectionGraph" class="graph" role="img" :aria-label="'独立剖线图，平面 ' + sectionAxis + ' = ' + sectionOffset" :style="{ backgroundImage: `url(&quot;${sectionGraph.dataUri}&quot;)` }"></view>
+				<text class="point-hint">{{ sectionData?.segments.length ? `剖线长度约 ${sectionData.length.toFixed(3)}，${sectionData.segments.length} 条采样线段` : '当前平面未截出可见剖线' }}。网格求交近似；改变平面位置可单独观察剖线。</text>
+				<text v-if="sectionData?.coincident" class="point-hint">平面与部分网格面重合，该部分没有唯一剖线。</text>
+				<button v-if="sectionData?.segments.length" class="graph-button" @click="copySection">复制剖线坐标</button>
+			</view>
+			<view class="color-picker">
+				<text class="color-label">图形颜色</text>
+				<view class="color-options">
+					<button class="color-option auto" :class="{ active: !graphColor }" @click="setGraphColor(null)">自动</button>
+					<button v-for="option in graphColors" :key="option.value" class="color-option" :class="{ active: graphColor === option.value }" :style="{ backgroundColor: option.value }" :aria-label="'图形颜色 ' + option.label" @click="setGraphColor(option.value)"></button>
+				</view>
 			</view>
 		</view>
 		<text class="formula-note">{{ template.note }}</text>
@@ -105,6 +110,7 @@ const animationKey = ref('')
 const viewWindow = ref(null)
 const viewAngles = ref({ ...SURFACE_DEFAULT_VIEW })
 const showDerivative = ref(false)
+const showGraph = ref(false)
 const sectionEnabled = ref(false), sectionAxis = ref('z'), sectionOffset = ref(0)
 // Dragging is the primary way to move the drawing; the toolbar button can lock it.
 const panEnabled = ref(true)
@@ -283,6 +289,10 @@ function handleGraphKey(event) {
 function zoomView(amount, anchor) {
 	if (graph.value) viewWindow.value = zoomFormulaWindow(graph.value.window, amount, anchor)
 }
+function toggleGraph(next) {
+	showGraph.value = typeof next === 'boolean' ? next : !showGraph.value
+	if (!showGraph.value) { cancelGraphPan(); selectedPoint.value = null }
+}
 function resetView() {
 	cancelGraphPan()
 	viewWindow.value = null
@@ -446,50 +456,62 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.section-panel { display: grid; gap: 10px; margin: 16px 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); }
-.formula-card { position: relative; padding: 26px; background: linear-gradient(180deg,var(--surface-top),var(--surface-bottom)); border: 1px solid var(--surface-border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg),var(--edge-highlight); }
-.card-head,.entry-row,.slider-head,.card-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.card-copy { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.section-panel { display: grid; gap: 8px; margin: 10px 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.formula-card { position: relative; padding: 18px; background: linear-gradient(180deg,var(--surface-top),var(--surface-bottom)); border: 1px solid var(--surface-border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg),var(--edge-highlight); }
+.card-head,.entry-row,.slider-head,.card-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.card-copy { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .card-kicker { color: var(--faint); font-family: var(--font-mono); font-size: 9px; letter-spacing: .14em; }
-.card-title { color: var(--ink); font-family: var(--font-display); font-size: clamp(20px,3.6vw,26px); line-height: 1.3; font-weight: 600; }
-.card-badge { flex-shrink: 0; padding: 4px 8px; border: 1px solid rgba(25,135,84,.24); border-radius: var(--r-sm); color: var(--moss); font-family: var(--font-mono); font-size: 9px; }
-.formula-entry { margin-top: 24px; padding: 16px; background: var(--blue-wash); border: 1px solid var(--frame); border-radius: var(--r-md); }
-.entry-label,.entry-hint,.entry-error,.formula-note { display: block; color: var(--muted); font-size: 11px; line-height: 1.7; }
-.entry-row { margin-top: 8px; }
-.entry-input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-family: var(--font-mono); font-size: 12px; }
-.entry-hint { margin-top: 8px; color: var(--faint); font-size: 10px; }
-.entry-error { margin-top: 8px; color: var(--coral,#c25858); }
-.formula-display { display: block; margin-top: 28px; color: var(--ink); font-family: "Times New Roman",serif; font-size: clamp(24px,4.8vw,38px); line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
-.graph-toolbar { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 20px; }
-.graph-button { margin: 0; padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: 10px; line-height: 1.5; cursor: pointer; }
+.card-title { color: var(--ink); font-family: var(--font-display); font-size: clamp(17px,3vw,22px); line-height: 1.25; font-weight: 600; }
+.card-badge { flex-shrink: 0; padding: 3px 7px; border: 1px solid rgba(25,135,84,.24); border-radius: var(--r-sm); color: var(--moss); font-family: var(--font-mono); font-size: 9px; }
+.formula-entry { margin-top: 14px; padding: 12px; background: var(--blue-wash); border: 1px solid var(--frame); border-radius: var(--r-md); }
+.entry-label,.entry-hint,.entry-error,.formula-note { display: block; color: var(--muted); font-size: 10.5px; line-height: 1.6; }
+.entry-row { margin-top: 6px; }
+.entry-input { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-family: var(--font-mono); font-size: 11.5px; }
+.entry-hint { margin-top: 6px; color: var(--faint); font-size: 9.5px; }
+.entry-error { margin-top: 6px; color: var(--coral,#c25858); }
+.formula-zone { display: flex; flex-direction: column; align-items: center; margin-top: 16px; }
+.formula-display { display: block; align-self: stretch; margin-top: 0; color: var(--ink); font-family: "Times New Roman",serif; font-size: clamp(20px,4vw,30px); line-height: 1.3; text-align: center; overflow-wrap: anywhere; }
+.graph-toggle { display: inline-flex; align-items: center; gap: 3px; margin: 6px 0 0; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-top); color: var(--muted); font-size: 10px; line-height: 1.6; cursor: pointer; transition: opacity .16s ease, transform .16s ease, color .16s ease, border-color .16s ease; }
+.graph-toggle::after { border: 0; }
+.graph-toggle:hover,.graph-toggle:focus-visible,.graph-toggle.is-open { color: var(--ink); border-color: var(--line-strong); }
+@media (hover:hover) {
+	.graph-toggle:not(.is-open) { opacity: 0; transform: translateY(-2px); }
+	.formula-zone:hover .graph-toggle,.formula-zone:focus-within .graph-toggle { opacity: 1; transform: none; }
+}
+@media (pointer:coarse) {
+	.graph-toggle:not(.is-open) { opacity: 1; transform: none; }
+}
+.graph-stage { margin-top: 10px; }
+.graph-toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.graph-button { margin: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: 9.5px; line-height: 1.5; cursor: pointer; }
 .graph-button::after { border: 0; }
 .graph-button.active { background: var(--fill); color: var(--onfill); }
-.graph { position: relative; width: 100%; margin-top: 18px; aspect-ratio: 28 / 15; background-repeat: no-repeat; background-position: center; background-size: 100% 100%; cursor: crosshair; }
+.graph { position: relative; width: 100%; margin-top: 10px; aspect-ratio: 28 / 15; background-repeat: no-repeat; background-position: center; background-size: 100% 100%; cursor: crosshair; }
 .graph.can-pan { cursor: grab; touch-action: none; }
-.derivative-hint { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.derivative-hint { display: block; margin-top: 4px; color: var(--muted); font-size: 9.5px; line-height: 1.5; }
 .graph-point { position: absolute; width: 9px; height: 9px; transform: translate(-50%,-50%); border: 2px solid var(--surface-top); border-radius: 50%; background: var(--ink); pointer-events: none; box-shadow: 0 0 0 1px var(--ink); }
-.point-readout,.point-hint { display: block; margin-top: 5px; color: var(--muted); font-family: var(--font-mono); font-size: 10px; line-height: 1.5; }
-.color-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
-.color-label { color: var(--muted); font-size: 10px; line-height: 1.5; }
-.color-options { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
-.color-option { width: 20px; height: 20px; margin: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface-top); box-shadow: none; cursor: pointer; }
+.point-readout,.point-hint { display: block; margin-top: 4px; color: var(--muted); font-family: var(--font-mono); font-size: 9.5px; line-height: 1.5; }
+.color-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.color-label { color: var(--muted); font-size: 9.5px; line-height: 1.5; }
+.color-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.color-option { width: 18px; height: 18px; margin: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface-top); box-shadow: none; cursor: pointer; }
 .color-option::after { border: 0; }
 .color-option.active { outline: 2px solid var(--ink); outline-offset: 2px; }
-.color-option.auto { width: auto; height: 22px; padding: 0 9px; border-radius: var(--r-sm); color: var(--muted); font-size: 10px; line-height: 20px; }
+.color-option.auto { width: auto; height: 20px; padding: 0 8px; border-radius: var(--r-sm); color: var(--muted); font-size: 9.5px; line-height: 18px; }
 .color-option.auto.active { color: var(--ink); }
-.formula-note { margin-top: 12px; }
-.slider-block { margin-top: 18px; }
-.slider-label { color: var(--ink-2); font-size: 13px; }
-.slider-value { color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
-.slider-controls { display: flex; align-items: center; gap: 10px; }
-.play-button { margin: 0; padding: 4px 7px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: 10px; line-height: 1.5; cursor: pointer; }
+.formula-note { margin-top: 8px; }
+.slider-block { margin-top: 12px; }
+.slider-label { color: var(--ink-2); font-size: 12px; }
+.slider-value { color: var(--muted); font-family: var(--font-mono); font-size: 10px; }
+.slider-controls { display: flex; align-items: center; gap: 8px; }
+.play-button { margin: 0; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: 9.5px; line-height: 1.5; cursor: pointer; }
 .play-button::after { border: 0; }
-.card-meta { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
-.meta-item { color: var(--muted); font-size: 11px; line-height: 1.6; }
-.card-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: 22px; }
-.small-button { flex-shrink: 0; margin: 0; padding: 9px 14px; border: 0; border-radius: var(--r-sm); background: var(--fill); color: var(--onfill); font-size: 11px; line-height: 1.5; cursor: pointer; }
+.card-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.meta-item { color: var(--muted); font-size: 10px; line-height: 1.6; }
+.card-actions { justify-content: flex-start; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.small-button { flex-shrink: 0; margin: 0; padding: 6px 11px; border: 0; border-radius: var(--r-sm); background: var(--fill); color: var(--onfill); font-size: 10.5px; line-height: 1.5; cursor: pointer; }
 .small-button::after { border: 0; }
 .small-button.secondary { background: var(--blue-wash); color: var(--ink); border: 1px solid var(--line); }
-@media (min-width:900px) { .formula-card { padding: 32px; } }
-@media (max-width:600px) { .formula-card { padding: 18px; } .formula-entry { padding: 12px; } .entry-input { font-size: 11px; } .small-button { padding: 8px 10px; } }
+@media (min-width:900px) { .formula-card { padding: 24px; } }
+@media (max-width:600px) { .formula-card { padding: 14px; } .formula-entry { margin-top: 10px; padding: 10px; } .formula-zone { margin-top: 12px; } .card-title { font-size: 17px; } .entry-input { font-size: 11px; } .small-button { padding: 6px 9px; } }
 </style>

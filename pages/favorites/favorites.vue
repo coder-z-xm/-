@@ -19,6 +19,7 @@
 					:key="note.id"
 					class="fav-item"
 					@click="openNote(note.id)"
+					@contextmenu.prevent="requestNoteDelete(note)"
 				>
 					<view class="fav-main">
 						<view class="fav-top">
@@ -28,6 +29,7 @@
 						<text class="fav-title">{{ note.title }}</text>
 						<text class="fav-desc">{{ note.summary }}</text>
 					</view>
+					<note-actions :note="note" compact />
 					<text class="fav-arrow">→</text>
 				</view>
 			</view>
@@ -46,6 +48,7 @@
 
 <script setup>
 import AppFooter from '../../components/app-footer/app-footer.vue'
+import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { computed, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, visibleNotes as notes } from '../../src/core/notesStore.js'
@@ -58,6 +61,7 @@ import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import NoteActions from '../../components/note-actions/note-actions.vue'
 
 onShow(() => {
 	ensureSocialLoaded()

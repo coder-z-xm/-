@@ -1,0 +1,40 @@
+[
+	{
+		"IndexName": "idx_project_path",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [
+				{
+					"Name": "project_id",
+					"Direction": "1",
+					"Type": "varchar"
+				},
+				{
+					"Name": "path",
+					"Direction": "1",
+					"Type": "varchar"
+				}
+			],
+			"MgoIsUnique": false,
+			"MgoIsSparse": false
+		}
+	},
+	{
+		"IndexName": "idx_owner_project",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [
+				{
+					"Name": "owner_id",
+					"Direction": "1",
+					"Type": "varchar"
+				},
+				{
+					"Name": "project_id",
+					"Direction": "1",
+					"Type": "varchar"
+				}
+			],
+			"MgoIsUnique": false,
+			"MgoIsSparse": false
+		}
+	}
+]

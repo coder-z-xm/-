@@ -97,3 +97,133 @@ export function createTreePointer({ onStart, onMove, onEnd, onCancel }) {
 		}
 	}
 }
+
+// 父子关系：卡片挂到另一张卡片末端时读取 / 保存的本机映射。
+export const HOOK_RADIUS = 72
+
+const TREE_ID = /^[A-Za-z0-9_-]{1,120}$/
+const UNSAFE_TREE_KEY = new Set(['__proto__', 'constructor', 'prototype'])
+
+// 读取本机保存的父子关系。raw 可为 JSON 字符串或对象。
+export function readTreeParents(raw) {
+	try {
+		const value = typeof raw === 'string' ? JSON.parse(raw) : raw
+		if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+		return Object.fromEntries(Object.entries(value).filter(([child, parent]) =>
+			TREE_ID.test(child) && typeof parent === 'string' && TREE_ID.test(parent) &&
+			!UNSAFE_TREE_KEY.has(child) && !UNSAFE_TREE_KEY.has(parent)
+		))
+	} catch { return {} }
+}
+
+// 只保留两端都存在、且不成环的父子关系；每个节点最多一个 parent。
+export function sanitizeTreeParents(nodes, parents) {
+	try {
+		const list = Array.isArray(nodes) ? nodes : []
+		if (!parents || typeof parents !== 'object' || Array.isArray(parents)) return {}
+		const ids = new Set(list.filter(node => node && node.id !== undefined && node.id !== null).map(node => node.id))
+		const map = new Map(Object.entries(parents).filter(([child, parent]) =>
+			ids.has(child) && typeof parent === 'string' && ids.has(parent) && child !== parent))
+		const result = {}
+		for (const child of map.keys()) {
+			let cursor = map.get(child)
+			let steps = 0
+			let cyclic = false
+			while (cursor !== undefined && steps <= map.size) {
+				if (cursor === child) { cyclic = true; break }
+				cursor = map.get(cursor)
+				steps++
+			}
+			if (!cyclic) Object.defineProperty(result, child, { value: map.get(child), enumerable: true, writable: true, configurable: true })
+		}
+		return result
+	} catch { return {} }
+}
+
+// 返回 id 的所有后代 id；成环或重复指向时也不会死循环。
+export function descendantsOf(id, parents) {
+	const result = new Set()
+	try {
+		if (!id || !parents || typeof parents !== 'object' || Array.isArray(parents)) return result
+		const children = new Map()
+		for (const [child, parent] of Object.entries(parents)) {
+			if (typeof parent !== 'string') continue
+			if (!children.has(parent)) children.set(parent, [])
+			children.get(parent).push(child)
+		}
+		const seen = new Set([id])
+		const stack = [...(children.get(id) || [])]
+		while (stack.length) {
+			const current = stack.pop()
+			if (seen.has(current)) continue
+			seen.add(current)
+			result.add(current)
+			for (const next of children.get(current) || []) stack.push(next)
+		}
+	} catch { /* 脏数据按无后代处理 */ }
+	return result
+}
+
+// 卡片朝向树根一侧的边缘中央：“挂钩”点。右侧卡片在左缘，左侧卡片在右缘。
+export function hookPointOf(node) {
+	const x = node && Number.isFinite(node.x) ? node.x : 0
+	const y = node && Number.isFinite(node.y) ? node.y : 0
+	const side = x < 0 ? -1 : 1
+	return { x: x - side * TOPIC_WIDTH / 2, y }
+}
+
+// 卡片朝外一端的“末端”点，与页面现有连线终点一致。
+export function endPointOf(node) {
+	const x = node && Number.isFinite(node.x) ? node.x : 0
+	const y = node && Number.isFinite(node.y) ? node.y : 0
+	return { x: x + (x < 0 ? -1 : 1) * TOPIC_WIDTH / 2, y: y + 27 }
+}
+
+// 拖动中的挂钩点靠近哪张卡片的外侧末端；排除自己和自己的后代。
+export function findHookTarget(id, point, nodes, parents = {}) {
+	try {
+		const hook = hookPointOf(point)
+		const excluded = descendantsOf(id, parents)
+		let best = ''
+		let bestDistance = Infinity
+		for (const node of Array.isArray(nodes) ? nodes : []) {
+			if (!node || node.id === id || excluded.has(node.id)) continue
+			if (!Number.isFinite(node.x) || !Number.isFinite(node.y)) continue
+			const end = endPointOf(node)
+			const distance = Math.hypot(hook.x - end.x, hook.y - end.y)
+			if (distance <= HOOK_RADIUS && distance < bestDistance) {
+				best = node.id
+				bestDistance = distance
+			}
+		}
+		return best
+	} catch { return '' }
+}
+
+// 新插入子节点时的默认位置：子卡片的内侧挂钩正对 parent 外侧末端下方。
+export function childTreePosition(parent) {
+	const x = parent && Number.isFinite(parent.x) ? parent.x : 0
+	const y = parent && Number.isFinite(parent.y) ? parent.y : 0
+	const side = x < 0 ? -1 : 1
+	// 中心向外移一张卡宽，挂钩才落在 parent 的末端；纵向略低于末端，形成短垂线。
+	return { x: x + side * TOPIC_WIDTH, y: y + 67 }
+}
+
+// 子节点落位：与 settleTreeNode 一样取整避让，但不套用 |x|>=220 的下限。
+export function settleChildTreeNode(id, point, nodes) {
+	const list = Array.isArray(nodes) ? nodes : []
+	const px = point && Number.isFinite(point.x) ? point.x : 0
+	const py = point && Number.isFinite(point.y) ? point.y : 0
+	const x = Math.max(-6000, Math.min(6000, Math.round(px / 8) * 8)) || 0
+	const y = Math.max(-6000, Math.min(6000, Math.round(py / 8) * 8)) || 0
+	const overlaps = candidate => list.some(node => node && node.id !== id &&
+		Number.isFinite(node.x) && Number.isFinite(node.y) &&
+		Math.abs(node.x - candidate.x) < TOPIC_WIDTH + 20 && Math.abs(node.y - candidate.y) < TOPIC_HEIGHT + 20)
+	for (let step = 0; step < list.length + 2; step++) {
+		for (const offset of step === 0 ? [0] : [-step * 104, step * 104]) {
+			const candidate = { x, y: y + offset }
+			if (Math.abs(candidate.y) <= 6000 && !overlaps(candidate)) return candidate
+		}
+	}
+	return { x, y }
+}

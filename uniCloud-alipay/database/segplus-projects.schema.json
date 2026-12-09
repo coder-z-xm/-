@@ -1,0 +1,49 @@
+{
+	"bsonType": "object",
+	"required": ["owner_id", "name", "created_at"],
+	"permission": {
+		"read": false,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "项目 ID，由数据库生成"
+		},
+		"owner_id": {
+			"bsonType": "string",
+			"label": "所有者 UID"
+		},
+		"name": {
+			"bsonType": "string",
+			"label": "项目名",
+			"minLength": 1,
+			"maxLength": 60
+		},
+		"file_count": {
+			"bsonType": "int",
+			"label": "文件数",
+			"defaultValue": 0
+		},
+		"total_bytes": {
+			"bsonType": "int",
+			"label": "源码总字节数",
+			"defaultValue": 0
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"label": "创建时间",
+			"defaultValue": {
+				"$env": "now"
+			}
+		},
+		"updated_at": {
+			"bsonType": "timestamp",
+			"label": "更新时间",
+			"defaultValue": {
+				"$env": "now"
+			}
+		}
+	}
+}

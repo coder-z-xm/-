@@ -26,7 +26,7 @@ function harness(readonly = false, type = 'quad', params = {}) {
 		defineProps: () => props, defineEmits: () => (name, payload) => emitted.push({ name, payload }),
 		isDark: { value: false }, currentAccent: () => '#4a72ca', uni: { showToast() {}, setClipboardData() {} }
 	}
-	const api = vm.runInNewContext(`${setup}\n;({localCard,parameters,animationKey,viewWindow,viewAngles,selectedAxis,axisScale,graph,graphColor,setGraphColor,panEnabled,toggleAnimation,changeParameter,zoomView,resetView,startGraphPan,moveGraphPan,endGraphPan,cancelGraphPan,wheelZoom,inspectPoint,handleGraphKey,sectionEnabled,sectionData,sectionGraph,sectionAxis,sectionOffset,changeSection});`, context)
+	const api = vm.runInNewContext(`${setup}\n;({localCard,parameters,animationKey,viewWindow,viewAngles,selectedAxis,axisScale,graph,graphColor,setGraphColor,panEnabled,showGraph,toggleGraph,toggleAnimation,changeParameter,zoomView,resetView,startGraphPan,moveGraphPan,endGraphPan,cancelGraphPan,wheelZoom,inspectPoint,handleGraphKey,sectionEnabled,sectionData,sectionGraph,sectionAxis,sectionOffset,changeSection});`, context)
 	mounted.forEach(callback => callback())
 	return {
 		api, emitted, frames, listeners, documentListeners,
@@ -83,6 +83,46 @@ test('read-only cards ignore slider and playback mutation attempts', () => {
 	assert.equal(h.emitted.length, 0)
 	assert.equal(h.api.localCard.value.params.a, 1)
 	h.destroy()
+})
+
+test('graph starts collapsed and toggling it never mutates card parameters', () => {
+	const h = harness()
+	const before = JSON.stringify(h.api.localCard.value)
+	assert.equal(h.api.showGraph.value, false)
+	h.api.zoomView(0.8)
+	assert.ok(h.api.viewWindow.value)
+	h.api.toggleGraph()
+	assert.equal(h.api.showGraph.value, true)
+	h.api.toggleGraph()
+	assert.equal(h.api.showGraph.value, false)
+	assert.equal(JSON.stringify(h.api.localCard.value), before)
+	assert.equal(h.emitted.length, 0)
+	h.api.changeParameter('a', { detail: { value: 2.5 } }, true)
+	assert.equal(h.api.localCard.value.params.a, 2.5)
+	assert.ok(h.emitted.some(event => event.name === 'change'))
+	h.destroy()
+})
+
+test('read-only cards keep the graph collapsed by default but can reveal it', () => {
+	const h = harness(true, 'solid-sphere')
+	assert.equal(h.api.showGraph.value, false)
+	assert.ok(h.api.graph.value.svg)
+	h.api.toggleGraph()
+	assert.equal(h.api.showGraph.value, true)
+	assert.equal(h.emitted.length, 0)
+	h.destroy()
+})
+
+test('graph controls are rendered only inside the expandable graph stage', () => {
+	const source = fs.readFileSync(new URL('../components/formula-card/formula-card.vue', import.meta.url), 'utf8')
+	assert.match(source, /class="formula-zone"[\s\S]*?查看图像/)
+	assert.match(source, /收起图像/)
+	assert.match(source, /v-if="showGraph" class="graph-stage"/)
+	const stage = source.slice(source.indexOf('class="graph-stage"'), source.indexOf('class="formula-note"'))
+	assert.match(stage, /class="graph-toolbar"/)
+	assert.match(stage, /ref="graphEl"/)
+	assert.match(stage, /class="color-picker"/)
+	assert.match(stage, /class="section-panel"/)
 })
 
 function pointer(pointerId, x, y, element, button = 0) {

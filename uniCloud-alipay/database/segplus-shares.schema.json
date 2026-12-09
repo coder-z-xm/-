@@ -1,0 +1,39 @@
+{
+	"bsonType": "object",
+	"required": ["owner_id", "project_id", "project_name", "created_at", "expires_at"],
+	"permission": {
+		"read": false,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "分享 ID，24 位随机串"
+		},
+		"owner_id": {
+			"bsonType": "string",
+			"label": "创建者 UID"
+		},
+		"project_id": {
+			"bsonType": "string",
+			"label": "被分享的项目 ID"
+		},
+		"project_name": {
+			"bsonType": "string",
+			"label": "项目名快照",
+			"maxLength": 60
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"label": "创建时间",
+			"defaultValue": {
+				"$env": "now"
+			}
+		},
+		"expires_at": {
+			"bsonType": "timestamp",
+			"label": "过期时间"
+		}
+	}
+}

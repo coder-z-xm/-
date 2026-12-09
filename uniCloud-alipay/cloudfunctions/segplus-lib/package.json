@@ -1,0 +1,8 @@
+{
+	"name": "segplus-lib",
+	"version": "1.0.0",
+	"description": "Segplus 云端代码库：项目 / 文件 CRUD",
+	"dependencies": {
+		"segplus-core": "file:../common/segplus-core"
+	}
+}

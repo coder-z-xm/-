@@ -28,7 +28,7 @@
 
 			<!-- 单篇 -->
 			<view v-if="exportable.length" class="export-list">
-				<view v-for="note in exportable" :key="note.id" class="export-item">
+				<view v-for="note in exportable" :key="note.id" class="export-item" @contextmenu.prevent="requestNoteDelete(note)">
 					<view class="export-main">
 						<view class="export-top">
 							<text class="export-cat">{{ note.category }}</text>
@@ -41,6 +41,7 @@
 					<view class="export-actions">
 						<text class="export-action" @click="exportOne(note)">MD</text>
 						<text class="export-action" @click="printOne(note)">PDF</text>
+						<note-actions :note="note" compact />
 					</view>
 				</view>
 			</view>
@@ -58,6 +59,7 @@
 
 <script setup>
 import AppFooter from '../../components/app-footer/app-footer.vue'
+import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, visibleNotes as notes } from '../../src/core/notesStore.js'
@@ -73,6 +75,7 @@ import { formatUpdatedAt } from '../../src/core/format.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import NoteActions from '../../components/note-actions/note-actions.vue'
 import { noteMetrics } from '../../src/core/noteMetricsStore.js'
 
 onShow(() => {
@@ -271,6 +274,8 @@ function goNotes() {
 
 .export-actions {
 	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
 	flex-shrink: 0;
 	gap: 8px;
 }

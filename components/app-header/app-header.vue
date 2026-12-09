@@ -1,6 +1,9 @@
 <template>
 	<view class="app-header">
 		<view class="header-shell">
+			<!-- 返回按钮固定在左上角 -->
+			<text class="back" role="button" tabindex="0" @click="goBack" @keydown.enter.prevent="goBack">← 返回</text>
+
 			<!-- 品牌区：点击回首页 -->
 			<view class="brand" @click="go('/pages/index/index')">
 				<view class="brand-seal">知</view>
@@ -31,7 +34,6 @@
 				</button>
 				<!-- #endif -->
 				<text class="theme-toggle" @click="toggleTheme">{{ isDark ? '☀' : '☾' }}</text>
-				<text class="back" role="button" tabindex="0" @click="goBack" @keydown.enter.prevent="goBack">← 返回</text>
 				<text v-if="action" class="action" @click="emit('action')">{{ action }}</text>
 			</view>
 		</view>
@@ -132,7 +134,9 @@ function goBack() {
 	max-width: 1120px;
 	height: 68px;
 	margin: 0 auto;
-	padding: 0 28px;
+	padding-right: 28px;
+	/* 宽屏保持品牌与正文左缘对齐；窄桌面才向右让出左上角返回按钮 */
+	padding-left: max(28px, calc(86px - max(0px, (100vw - 1120px) / 2)));
 }
 
 /* 品牌 */
@@ -290,9 +294,47 @@ function goBack() {
 }
 
 .back {
-	font-size: 12px;
+	position: absolute;
+	left: 12px;
+	top: calc(var(--status-bar-height, 0px) + env(safe-area-inset-top, 0px) + 19px);
+	z-index: 2;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	height: 30px;
+	padding: 0 12px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-sm);
+	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
+	box-shadow: var(--shadow-xs), var(--edge-highlight);
 	color: var(--muted);
+	font-size: 12px;
+	line-height: 1;
 	cursor: pointer;
+	transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.back:focus-visible {
+	outline: 2px solid var(--blue);
+	outline-offset: 3px;
+}
+
+@media (hover: hover) {
+	.back:hover {
+		border-color: var(--blue);
+		color: var(--blue);
+		transform: translateY(-1px);
+		box-shadow: var(--shadow-sm), var(--edge-highlight);
+	}
+}
+
+@media (max-width: 899px) {
+	.back {
+		top: calc(var(--status-bar-height, 0px) + env(safe-area-inset-top, 0px) + 16px);
+		height: 28px;
+		padding: 0 10px;
+	}
 }
 
 @media (hover: hover) {
@@ -324,7 +366,7 @@ function goBack() {
 @media (max-width: 899px) {
 	.header-shell {
 		height: 60px;
-		padding: 0 20px;
+		padding: 0 20px 0 96px;
 		gap: 14px;
 	}
 

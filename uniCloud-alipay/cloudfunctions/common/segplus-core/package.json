@@ -1,0 +1,5 @@
+{
+	"name": "segplus-core",
+	"version": "1.0.0",
+	"description": "Segplus 云端公共逻辑：token / 密码 / 参数校验 / 限额"
+}
