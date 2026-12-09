@@ -170,17 +170,27 @@ HBuilderX 中右键 `database` 目录 → 初始化云数据库。当前 HBuilde
 
 不要用命令行 CLI 构建出的静态 H5 包测试云函数：静态包不注入服务空间，登录和附件会提示未连接；这是运行方式问题，不是代码问题。
 
+**本地云函数运行需先安装依赖。** 当前 `.hbuilderx/launch.json` 为 `"launchtype": "local"`，HBuilderX 在本地 Node 进程里执行云对象，不会自动安装 `package.json` 中 `file:../common/*` 的公共模块依赖；每个云函数目录需先执行一次 `npm install`（或 HBuilderX 右键云函数 → 安装依赖），否则调用时报 `Cannot find module 'segplus-core'` / `'zhixu-auth-core'`，require stack 指向本机绝对路径。该命令只生成已被 git 忽略的 `node_modules`（符号链接到 `common/` 下的模块），不改变云端部署；走云端运行时仍按下面步骤上传公共模块和云对象。
+
 ### 9. Segplus 内置应用的后端（与知序共用空间）
 
 前端位于 `segplus-app/`（`pages/index`、`pages/login`、`pages/share`、`common/*`），通过 `uniCloud.importObject` 调用 3 个云对象。后端源码已放入本目录，但**上传部署仍需负责人在 HBuilderX 手动执行**：
 
 1. 确认仍是同一个 `cnncck` 服务空间；`segplus-*` 与 `zhixu-*` 名字不同，互不覆盖。
-2. 上传公共模块 `cloudfunctions/common/segplus-core`（必须先于云对象）。
+2. 上传公共模块 `cloudfunctions/common/segplus-core`；`segplus-auth` 现在同时依赖 `zhixu-auth-core`，若该模块已随知序部署过，确认线上版本可用即可。
 3. 上传 DB Schema：`database/segplus-users.schema.json`、`segplus-projects.schema.json`、`segplus-files.schema.json`、`segplus-shares.schema.json`，并按 `segplus-*.index.json` 初始化索引；4 个集合对客户端读写全部关闭。
-4. 上传云对象 `cloudfunctions/segplus-auth`、`segplus-lib`、`segplus-share`，入口均为 `index.obj.js`。
+4. 上传云对象 `cloudfunctions/segplus-auth`、`segplus-lib`、`segplus-share`，入口均为 `index.obj.js`。`segplus-auth` 新增了 `loginWithZhixu`，**必须重新上传新版**才会自动关联知序账号。
 5. 在控制台给 **3 个云对象**配置同一个环境变量 `SEGPLUS_TOKEN_SECRET`（32 位以上随机串）；不要用代码里的开发默认值上线。
-6. **不要**从本目录上传 `uni-config-center` / `uni-id-common`，它们被空间内其它项目共用。
-7. 验收：HBuilderX 运行到浏览器 → segplus 登录/注册 → 保存云端项目 → 生成分享 → 无痕窗口打开分享；命令行静态 H5 不注入服务空间，不能用来验收。
+6. **`segplus-auth` 还必须与 5 个 `zhixu-*` 云对象配置同一个 `ZHIXU_TOKEN_SECRET`**，否则它无法校验知序 token，自动关联会失败并退回手动登录。
+7. **不要**从本目录上传 `uni-config-center` / `uni-id-common`，它们被空间内其它项目共用。
+8. 验收：HBuilderX 运行到浏览器 → 先在知序登录 → 打开 segplus 应直接显示同一账号，无需注册/登录 → 保存云端项目 → 生成分享 → 无痕窗口打开分享；命令行静态 H5 不注入服务空间，不能用来验收。
+
+**知序账号自动关联（2026-12-09）**
+
+- 知序已登录时，`segplus-app` 用本地知序 token 调 `segplus-auth.loginWithZhixu` 换 Segplus 会话，不再要求单独注册/登录；浏览器 localStorage 里需要存在的知序会话键是 `zhixu:cloud-session:v1`。
+- 首次关联会创建 `zx_` 前缀的影子账号（`source: 'zhixu'`，无密码），昵称跟随知序资料；影子账号不能走用户名密码登录，也不会顶替同名的手动 Segplus 账号。
+- 知序退出或换成另一个知序账号后，由知序关联出的 Segplus 会话会自动失效；手动登录的 Segplus 会话保持原样。
+- 该联动依赖 `segplus-auth` 与 `zhixu-*` 的 `ZHIXU_TOKEN_SECRET` 一致；两边都未配置时使用仓库内课程默认值，正式演示前必须统一替换。
 
 > Segplus 原项目 README 记录其 3 个云对象、4 个集合与索引已于 2026-12-07 上传到共享空间 `cnncck`；本次只把后端源码并入知序，没有重新部署。线上是否已是最新版本、`SEGPLUS_TOKEN_SECRET` 是否已配置，以控制台为准。`pages.json` 子包、页面组件和 `common/cloud.js` 已接入，但没有冒称云验收通过。
 

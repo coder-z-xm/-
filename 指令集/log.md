@@ -5,6 +5,29 @@
 
 ---
 
+## 2026-12-09 14:56 ｜ 知序与 Segplus 账号打通，进入 Segplus 不再单独登录
+
+- **需求**：知序主应用已登录时，打开 `segplus-app` 直接用同一个账号，不再要求注册 / 登录。
+- **服务端**：`segplus-auth` 新增 `loginWithZhixu({ token })`：用 `zhixu-auth-core` 校验知序 token（要求 `segplus-auth` 与 `zhixu-*` 配置同一个 `ZHIXU_TOKEN_SECRET`），按 `zhixu-users` 资料创建/更新 `zx_` 前缀的影子账号（`source: 'zhixu'`、无密码、昵称跟随知序），返回正常 Segplus token。`zx_` 与手动账号的 `u_` 前缀隔离，同名知序账号不会接管已有 Segplus 账号；影子账号不能走用户名密码登录。
+- **客户端**：`segplus-app/common/cloud.js` 新增 `ensureCloudSession()` / `hasZhixuSession()`：无 Segplus 会话时读取 `zhixu:cloud-session:v1` 并静默换取会话；会话记录 `zhixuUid`，知序退出或换号后自动作废旧会话重签，手动 Segplus 会话保持原样。登录页和阅读器 `onShow`、云端面板都改走该入口，自动关联成功后直接显示账号；知序关联账号隐藏「退出」按钮（退出由知序决定）。
+- **验证**：新增 11 项回归（`segplus-account-link` 6 项服务端、`segplus-session-link` 5 项客户端）；全量 49 个测试文件、38 Vue / 37 JSON(C) / 139 JS 语法检查通过；H5 生产构建通过（153 文件 / 546.0 KiB 文本 gzip）。
+- **边界**：只验证本地 mock 与构建，未上传云对象；线上需重新上传 `segplus-auth`、确认 `zhixu-auth-core` 公共模块可用，并统一配置两边密钥，否则自动关联失败会退回手动登录（登录页有提示）。真云跨设备、退出知序后的会话失效仍待负责人验收。
+- **文件**：`uniCloud-alipay/cloudfunctions/segplus-auth/index.obj.js|package.json`、`segplus-app/common/cloud.js`、`segplus-app/pages/login/login.vue`、`segplus-app/pages/index/index.vue`、`tests/segplus-account-link.test.mjs`、`tests/segplus-session-link.test.mjs`、`uniCloud-alipay/README.md`、本日志、`problem.md`、`stage.md`、`AI_details/AI_LOG.md`。未提交/推送。
+
+---
+
+## 2026-12-09 14:46 ｜ 修复本地云函数 Cannot find module 'segplus-core'
+
+- **问题**：segplus 注册页报 `Cannot find module 'segplus-core'`，require stack 指向 `C:\...\cloudfunctions\segplus-auth\index.obj.js`（本机绝对路径）。
+- **原因**：`.hbuilderx/launch.json` 为 `launchtype: "local"`，云对象在本地 Node 进程运行；各云函数目录没有 `node_modules`，`package.json` 里 `file:../common/segplus-core`（及 `zhixu-auth-core`）的公共模块依赖从未安装，Node 无法解析。不是云对象代码或部署的问题。
+- **处理**：在 8 个云函数目录（`segplus-auth/lib/share`、`zhixu-auth/notes/social/files/collab`）执行 `npm install --no-package-lock --no-audit --no-fund`，生成指向 `common/` 的 `node_modules` 符号链接；`node_modules/` 已被 git 忽略，无新增跟踪文件。用 stub `uniCloud` 逐个 require，8 个入口全部加载成功。
+- **文档**：`uniCloud-alipay/README.md` 运行验证一节补充「本地云函数运行需先安装依赖」及云端部署不受影响的说明。
+- **边界**：只修本地开发环境，未上传任何云对象/公共模块；真云运行仍需按 README 上传 `segplus-core` 与 3 个云对象并配置 `SEGPLUS_TOKEN_SECRET`。未提交/推送。
+
+- **文件**：`uniCloud-alipay/cloudfunctions/*/node_modules`（忽略）、`uniCloud-alipay/README.md`、本日志。
+
+---
+
 ## 2026-12-09 13:06 ｜ 修复带附件笔记保存 DataCloneError
 
 - **问题**：导入 PDF 后编辑器持续显示「保存失败，重试中」；控制台报 `[idb] 写入失败 DataCloneError: #<Object> could not be cloned`。

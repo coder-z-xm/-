@@ -155,7 +155,7 @@
 				</view>
 
 				<view v-if="!session" class="cloud-empty">
-					<text class="cloud-empty-text">登录后可以把当前导入的源码保存到云端，并生成只读分享链接。</text>
+					<text class="cloud-empty-text">登录知序主应用后会自动关联 Segplus，无需再注册或登录；也可以在这里单独登录一个 Segplus 账号。</text>
 					<text v-if="!cloudReady" class="cloud-empty-text">当前环境未连接云服务空间：命令行构建的静态包不包含服务空间，请在 HBuilderX 中运行或发行。</text>
 					<view class="btn cloud-login-btn" @click="goLogin"><text class="btn-text">登录 / 注册</text></view>
 				</view>
@@ -163,8 +163,8 @@
 				<template v-else>
 					<view class="cloud-user">
 						<text class="cloud-user-name">{{ session.user.nickname }}</text>
-						<text class="cloud-user-meta">@{{ session.user.username }}</text>
-						<view class="btn small" @click="logout"><text class="btn-text">退出</text></view>
+						<text class="cloud-user-meta">@{{ session.user.username }}{{ session.zhixuUid ? ' · 知序账号' : '' }}</text>
+						<view v-if="!session.zhixuUid" class="btn small" @click="logout"><text class="btn-text">退出</text></view>
 					</view>
 
 					<view class="cloud-save">
@@ -241,8 +241,8 @@
 		cloudListProjects,
 		cloudLogout,
 		cloudSaveFiles,
-		isCloudAvailable,
-		readCloudSession
+		ensureCloudSession,
+		isCloudAvailable
 	} from '../../common/cloud.js'
 	import AppHeader from '../../../components/app-header/app-header.vue'
 	import AppFooter from '../../../components/app-footer/app-footer.vue'
@@ -375,9 +375,10 @@
 				return rows
 			}
 		},
-		onShow() {
+		async onShow() {
 			this.cloudReady = isCloudAvailable()
-			this.session = readCloudSession()
+			// 知序主应用已登录时自动换 Segplus 会话，页面右上角直接显示账号
+			this.session = await ensureCloudSession()
 		},
 		mounted() {
 			// #ifdef H5
@@ -772,9 +773,9 @@
 				else this.goLogin()
 			},
 
-			openCloud() {
+			async openCloud() {
 				this.cloudReady = isCloudAvailable()
-				this.session = readCloudSession()
+				this.session = await ensureCloudSession()
 				this.cloudOpen = true
 				this.cloudError = ''
 				if (this.session) this.loadProjects()

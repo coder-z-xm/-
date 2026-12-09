@@ -12,15 +12,24 @@
 				<text class="notice-text">当前环境未连接云服务空间。请在 HBuilderX 中「运行到浏览器」并关联 uniCloud 空间后再试；命令行构建的静态包不包含服务空间。</text>
 			</view>
 
+			<view v-if="!session && linking" class="notice">
+				<text class="notice-text">正在使用知序账号登录 Segplus…</text>
+			</view>
+			<view v-else-if="!session && zhixuLinked && cloudReady" class="notice">
+				<text class="notice-text">检测到知序已登录，但自动关联失败：可能云端还没更新 segplus-auth，或 segplus-auth 与 zhixu-* 的 ZHIXU_TOKEN_SECRET 不一致。可先手动登录，或回知序重新登录后再试。</text>
+			</view>
+
 			<template v-if="session">
 				<view class="who">
 					<text class="who-name">{{ session.user.nickname }}</text>
 					<text class="who-meta">@{{ session.user.username }}</text>
 				</view>
-				<text class="hint">登录状态已保存在本机浏览器，token 有效期 7 天。</text>
+				<text class="hint">
+					{{ session.zhixuUid ? '当前 Segplus 会话由知序账号自动关联，不需单独登录；退不退出由知序主应用决定。' : '登录状态已保存在本机浏览器，token 有效期 7 天。' }}
+				</text>
 				<view class="actions">
 					<view class="btn primary" @click="goHome"><text class="btn-text primary-text">回到阅读器</text></view>
-					<view class="btn" @click="logout"><text class="btn-text">退出登录</text></view>
+					<view v-if="!session.zhixuUid" class="btn" @click="logout"><text class="btn-text">退出登录</text></view>
 				</view>
 			</template>
 
@@ -67,7 +76,7 @@
 					<view class="btn" @click="goHome"><text class="btn-text">返回</text></view>
 				</view>
 
-				<text class="hint">账号与密码由 Segplus 自己的云对象管理；密码只存 scrypt 哈希，不存明文。</text>
+				<text class="hint">已登录知序主应用时会自动关联，无需在这里登录；下面只用于独立的 Segplus 账号。密码只存 scrypt 哈希，不存明文。</text>
 			</template>
 			</view>
 			</view>
@@ -83,6 +92,8 @@
 		cloudLogin,
 		cloudLogout,
 		cloudRegister,
+		ensureCloudSession,
+		hasZhixuSession,
 		isCloudAvailable,
 		readCloudSession
 	} from '../../common/cloud.js'
@@ -97,6 +108,8 @@
 			return {
 				cloudReady: false,
 				session: null,
+				zhixuLinked: false,
+				linking: false,
 				mode: 'login',
 				busy: false,
 				error: '',
@@ -116,14 +129,27 @@
 			}
 		},
 		onLoad() {
-			this.cloudReady = isCloudAvailable()
-			this.session = readCloudSession()
+			this.syncSession()
 		},
 		onShow() {
-			this.cloudReady = isCloudAvailable()
-			this.session = readCloudSession()
+			this.syncSession()
 		},
 		methods: {
+			async syncSession() {
+				this.cloudReady = isCloudAvailable()
+				this.zhixuLinked = hasZhixuSession()
+
+				const cached = readCloudSession()
+				if (cached) {
+					this.session = cached
+					return
+				}
+
+				// 知序已登录时静默换一个 Segplus 会话，成功后直接显示已登录状态
+				this.linking = this.cloudReady && this.zhixuLinked
+				this.session = await ensureCloudSession()
+				this.linking = false
+			},
 			goHome() {
 				const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
 				if (pages.length > 1) {

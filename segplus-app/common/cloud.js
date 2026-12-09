@@ -4,8 +4,11 @@
  * 页面只调用这里，不直接碰 uniCloud.importObject：
  * - 统一 token 读写（localStorage / 内存兜底）；
  * - 把 { ok:false, code, message } 统一转成 CloudError；
- * - 未部署云对象、断网、未登录时给出可识别的错误码，本地阅读功能不受影响。
+ * - 未部署云对象、断网、未登录时给出可识别的错误码，本地阅读功能不受影响；
+ * - 知序主应用已登录时，自动换取 Segplus 会话，不再要求单独注册 / 登录。
  */
+
+import { readCloudSession as readZhixuSession } from '../../src/core/cloud.js'
 
 const SESSION_KEY = 'segplus:cloud-session:v1'
 
@@ -57,6 +60,8 @@ function normalizeSession(parsed) {
 
 	return {
 		token: String(parsed.token),
+		// 记录这个 Segplus 会话是从哪个知序账号换来的；手动登录的账号为空
+		zhixuUid: parsed.zhixuUid ? String(parsed.zhixuUid) : '',
 		user: {
 			uid: String(parsed.user.uid),
 			username: String(parsed.user.username || ''),
@@ -111,6 +116,56 @@ export function clearCloudSession() {
 	} catch (error) {
 		// 忽略：内存态已清空
 	}
+}
+
+/* ---------------- 知序账号联动 ---------------- */
+
+/** 知序主应用是否已在当前浏览器登录 */
+export function hasZhixuSession() {
+	const session = readZhixuSession()
+	return Boolean(session && session.token)
+}
+
+// 并发调用只发起一次「知序 token 换 Segplus 会话」请求
+let attachPromise = null
+
+/**
+ * 确保有可用的 Segplus 会话：
+ * 1. 已有会话直接用；来自知序的会话在知序退出 / 换账号后作废；
+ * 2. 没有会话时，用知序主应用的 token 换一个；
+ * 3. 换取失败（云对象未更新、密钥不一致、断网）只返回 null，不阻塞手动登录。
+ */
+export async function ensureCloudSession() {
+	const current = readCloudSession()
+	const zhixu = readZhixuSession()
+	const zhixuUid = zhixu && zhixu.user && zhixu.user.uid ? String(zhixu.user.uid) : ''
+
+	if (current) {
+		// 手动登录的 Segplus 账号没有 zhixuUid，保持原样
+		if (!current.zhixuUid) return current
+		if (zhixuUid && current.zhixuUid === zhixuUid) return current
+
+		// 知序已退出或换成另一个账号：旧会话不能继续沿用
+		clearCloudSession()
+	}
+
+	if (!zhixuUid || !zhixu.token) return null
+
+	if (!attachPromise) {
+		attachPromise = (async () => {
+			try {
+				const result = await invoke(getAuth(), 'loginWithZhixu', { token: zhixu.token })
+				saveCloudSession({ token: result.token, user: result.user, zhixuUid })
+				return readCloudSession()
+			} catch (error) {
+				return null
+			} finally {
+				attachPromise = null
+			}
+		})()
+	}
+
+	return attachPromise
 }
 
 let authInstance = null
@@ -181,9 +236,9 @@ async function invoke(instance, method, payload) {
 	return result
 }
 
-function requireSession() {
-	const session = readCloudSession()
-	if (!session) throw new CloudError('NO_SESSION', '请先登录云端账号')
+async function requireSession() {
+	const session = await ensureCloudSession()
+	if (!session) throw new CloudError('NO_SESSION', '请先在知序主应用登录，或使用 Segplus 账号登录')
 
 	return session
 }
@@ -204,14 +259,14 @@ export async function cloudLogin({ username, password }) {
 
 /** 用本地 token 换最新资料，顺便验证 token 是否仍有效 */
 export async function cloudMe() {
-	const session = requireSession()
+	const session = await requireSession()
 	const result = await invoke(getAuth(), 'me', { token: session.token })
 	saveCloudSession({ token: session.token, user: result.user })
 	return result.user
 }
 
 export async function cloudUpdateProfile({ nickname, bio }) {
-	const session = requireSession()
+	const session = await requireSession()
 	const result = await invoke(getAuth(), 'updateProfile', {
 		token: session.token,
 		nickname,
@@ -238,7 +293,7 @@ export async function cloudLogout() {
 /* ---------------- 云端代码库 ---------------- */
 
 export async function cloudListProjects({ limit } = {}) {
-	const session = requireSession()
+	const session = await requireSession()
 	const result = await invoke(getLib(), 'listProjects', { token: session.token, limit })
 	return {
 		projects: result.projects || [],
@@ -247,13 +302,13 @@ export async function cloudListProjects({ limit } = {}) {
 }
 
 export async function cloudCreateProject({ name }) {
-	const session = requireSession()
+	const session = await requireSession()
 	const result = await invoke(getLib(), 'createProject', { token: session.token, name })
 	return result.project
 }
 
 export async function cloudRenameProject({ projectId, name }) {
-	const session = requireSession()
+	const session = await requireSession()
 	const result = await invoke(getLib(), 'renameProject', {
 		token: session.token,
 		projectId,
@@ -263,13 +318,13 @@ export async function cloudRenameProject({ projectId, name }) {
 }
 
 export async function cloudDeleteProject({ projectId }) {
-	const session = requireSession()
+	const session = await requireSession()
 	return invoke(getLib(), 'deleteProject', { token: session.token, projectId })
 }
 
 /** 只返回文件元数据，不含 content */
 export async function cloudListFiles({ projectId }) {
-	const session = requireSession()
+	const session = await requireSession()
 	const result = await invoke(getLib(), 'listFiles', { token: session.token, projectId })
 	return {
 		project: result.project,
@@ -278,7 +333,7 @@ export async function cloudListFiles({ projectId }) {
 }
 
 export async function cloudGetFile({ fileId }) {
-	const session = requireSession()
+	const session = await requireSession()
 	const result = await invoke(getLib(), 'getFile', { token: session.token, fileId })
 	return result.file
 }
@@ -288,7 +343,7 @@ export async function cloudGetFile({ fileId }) {
  * 同一路径重复保存是幂等 upsert；不传 baseVersion 表示直接覆盖。
  */
 export async function cloudSaveFiles({ projectId, files }) {
-	const session = requireSession()
+	const session = await requireSession()
 	return invoke(getLib(), 'saveFiles', {
 		token: session.token,
 		projectId,
@@ -297,14 +352,14 @@ export async function cloudSaveFiles({ projectId, files }) {
 }
 
 export async function cloudDeleteFiles({ projectId, fileIds }) {
-	const session = requireSession()
+	const session = await requireSession()
 	return invoke(getLib(), 'deleteFiles', { token: session.token, projectId, fileIds })
 }
 
 /* ---------------- 只读分享 ---------------- */
 
 export async function cloudCreateShare({ projectId, expiresInDays }) {
-	const session = requireSession()
+	const session = await requireSession()
 	const result = await invoke(getShare(), 'createShare', {
 		token: session.token,
 		projectId,
@@ -314,13 +369,13 @@ export async function cloudCreateShare({ projectId, expiresInDays }) {
 }
 
 export async function cloudListShares() {
-	const session = requireSession()
+	const session = await requireSession()
 	const result = await invoke(getShare(), 'listMine', { token: session.token })
 	return result.shares || []
 }
 
 export async function cloudRevokeShare({ shareId }) {
-	const session = requireSession()
+	const session = await requireSession()
 	return invoke(getShare(), 'revoke', { token: session.token, shareId })
 }
 

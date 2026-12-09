@@ -31,6 +31,30 @@
 
 ---
 
+## 2026-12-09 14:56 ｜ 任务：知序与 Segplus 账号打通，进入 Segplus 不再单独登录
+
+- **任务**：用户要求知序主应用与 Segplus 账号同步，登录知序后进入 Segplus 不再需要注册或登录。
+- **用的工具**：Claude Code CLI（会话模型 deepseek-flash）、Node `node:test`、vm 沙盒、HBuilderX H5 构建脚本；云端上传由用户在 HBuilderX 执行。
+- **提示要点**：以知序为主账号，Segplus 自动跟随；不要顶替已有手动 Segplus 账号，知序退出/换号后不能残留旧身份。
+- **AI 给出的方案**：`segplus-auth` 新增 `loginWithZhixu`，用 `zhixu-auth-core` 校验知序 token，读取 `zhixu-users` 后创建 `zx_` 前缀、无密码的影子账号并签发 Segplus token；客户端 `ensureCloudSession()` 在无会话时自动换取并记录 `zhixuUid`，知序退出或换号时作废旧会话，手动 Segplus 会话保持；登录页、阅读器和云端面板都改为异步获取会话。
+- **哪里错了 / 哪里不可靠**：最初考虑让同名知序账号直接复用已有 Segplus 账号，会带来账号接管风险，改为前缀隔离的影子账号；`zx_` 账号不能用户名密码登录，这是刻意设计而不是缺陷。自动关联依赖 `segplus-auth` 与 `zhixu-*` 的 `ZHIXU_TOKEN_SECRET` 完全一致，任一侧未配置或配置不同都会失败并退回手动登录（页面有提示）；本地只验证 mock 与 H5 构建，真云部署、跨设备和退出后的失效未验收。另一个易错点是会话缓存：Segplus 侧必须记住来源知序账号，否则切换知序账号会把旧身份带过去，已加 `zhixuUid` 校验。
+- **最终怎么改**：服务端新增 `loginWithZhixu`（含并发首次关联兜底与昵称同步）；`segplus-auth/package.json` 增加 `zhixu-auth-core` 依赖；客户端新增 `ensureCloudSession` / `hasZhixuSession` 并把所有需要会话的接口改为异步取会话；新增 11 项回归测试；全量 49 个测试文件、语法检查与 H5 构建通过。
+- **涉及文件 / 记录人**：`uniCloud-alipay/cloudfunctions/segplus-auth/*`、`segplus-app/common/cloud.js`、`segplus-app/pages/login/login.vue`、`segplus-app/pages/index/index.vue`、新增两个测试文件、README / log / problem / stage、本文件；Claude 代录，cnncckdeep-afk 待组员核对。未提交/推送。
+
+---
+
+## 2026-12-09 14:46 ｜ 任务：修复 segplus 注册报 Cannot find module 'segplus-core'
+
+- **任务**：用户在浏览器截图反馈 Segplus 注册页报 `Cannot find module 'segplus-core'`，require stack 指向 `uniCloud-alipay\cloudfunctions\segplus-auth\index.obj.js`，要求修复。
+- **用的工具**：Claude Code CLI（会话模型 deepseek-flash）、Node 本地复现、npm；HBuilderX 由用户运行。
+- **提示要点**：只有报错截图，需要判断问题属于云对象代码、云端未部署还是本地运行方式；先看依赖声明与运行配置，不直接改业务代码。
+- **AI 给出的方案**：对比已可用的 `zhixu-auth-core`，`segplus-core` 的依赖声明与目录结构一致；报错栈是本机绝对路径，且 `.hbuilderx/launch.json` 为 `launchtype: "local"`，判定为 HBuilderX 本地云函数运行。在本地 Node 复现同样报错；随后在 8 个云函数目录执行 `npm install`，生成指向 `common/` 模块的 `node_modules` 符号链接，逐个 require 全部加载成功。
+- **哪里错了 / 哪里不可靠**：容易先误判为「云端公共模块没上传」，但云端报错栈不会是 Windows 本机路径；报错栈与 launch.json 一起才排除了部署问题。只修了本地开发环境，真云登录/share 仍需上传 `segplus-core` 与 3 个云对象并配置 `SEGPLUS_TOKEN_SECRET`；`node_modules` 不随 git 分发，换机器需重装。
+- **最终怎么改**：8 个云函数目录安装依赖（`--no-package-lock --no-audit --no-fund`，不新增跟踪文件）；README 运行验证一节补充「本地云函数运行需先安装依赖」；log / problem 记录；用 stub `uniCloud` 验证 8 个入口均可加载。
+- **涉及文件 / 记录人**：`uniCloud-alipay/cloudfunctions/*/node_modules`（git 忽略）、`uniCloud-alipay/README.md`、`指令集/log.md`、`指令集/problem.md`、本文件；Claude 代录，cnncckdeep-afk 待组员核对。未提交/推送。
+
+---
+
 ## 2026-12-09 13:06 ｜ 任务：私有附件存储核查与带附件笔记保存修复
 
 - **任务**：为 `zhixu-files` 核查支付宝云私有存储 ACL 配置，确认能否安全开启云端附件；同时定位导入 PDF 后编辑器持续「保存失败，重试中」的问题。

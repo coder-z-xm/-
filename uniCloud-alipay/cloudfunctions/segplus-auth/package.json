@@ -3,6 +3,7 @@
 	"version": "1.0.0",
 	"description": "Segplus 云端账号：注册 / 登录 / 资料",
 	"dependencies": {
-		"segplus-core": "file:../common/segplus-core"
+		"segplus-core": "file:../common/segplus-core",
+		"zhixu-auth-core": "file:../common/zhixu-auth-core"
 	}
 }

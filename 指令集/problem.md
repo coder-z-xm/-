@@ -10,6 +10,18 @@
 
 ## 一、当前改动遗留的问题
 
+### P80 知序与 Segplus 账号自动关联的部署与验收
+- **状态**：服务端 / 客户端实现与本地回归通过；真实云部署与浏览器验收未完成（2026-12-09 14:56）。
+- **已实现**：`segplus-auth` 新增 `loginWithZhixu`，用知序 token 校验后创建/更新 `zx_` 影子账号并签发 Segplus token；`segplus-app` 的 `ensureCloudSession()` 在无会话时自动换取，知序退出 / 换号后自动作废，手动 Segplus 账号保持原样；登录页和阅读器显示同一账号。
+- **仍待验证/边界**：必须重新上传新版 `segplus-auth`，确认 `zhixu-auth-core` 公共模块在空间内可用，并给 `segplus-auth` 配置与 5 个 `zhixu-*` 云对象相同的 `ZHIXU_TOKEN_SECRET`（两边都未配置时用仓库课程默认值，正式演示前必须替换）；自动关联依赖同一浏览器里的 `zhixu:cloud-session:v1`，CLI 静态包不能验收；真实跨设备、退出知序后的会话失效、同名手动 Segplus 账号的数据隔离需负责人复测。
+
+### P79 本地云函数缺少公共模块依赖（Cannot find module 'segplus-core'）
+- **状态**：已解决（2026-12-09 14:46），仅本地开发环境；云端部署仍见 P60。
+- **现象**：segplus 注册页报 `Cannot find module 'segplus-core'`，require stack 是本机绝对路径。
+- **原因**：`.hbuilderx/launch.json` 为 `launchtype: "local"`，云对象在本地 Node 进程运行；云函数目录没有安装 `package.json` 里 `file:../common/*` 的公共模块依赖，`require` 无法解析。不是云对象代码或部署问题。
+- **处理**：8 个云函数目录执行 `npm install`（生成指向 `common/` 的 `node_modules` 符号链接，已被 git 忽略），逐个用 stub `uniCloud` require 通过；README 运行验证一节补充说明。
+- **遗留**：真云运行仍需上传 `segplus-core` / `zhixu-auth-core` 公共模块与对应云对象；本地 `node_modules` 不随 git 分发，换机器或重新克隆后需重装。
+
 ### P62 笔记右键删除的真实交互验收
 - **状态**：本地实现与回归通过；真实浏览器右键、触屏长按未验收（2026-12-09 09:59）。
 - **已实现**：`src/core/noteActions.js` 统一权限检查、确认弹层、回收站与云端删除提示；首页、仓库、共享、收藏、关注、管理、导出、热力图关联笔记、详情正文、知识树笔记节点、回收站都绑定右键；详情正文输入框/可编辑区保留浏览器右键。

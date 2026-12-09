@@ -4,8 +4,17 @@
 > 更新方式：对话中使用 `PUSH` 指令（见 `fast.md`）。
 > 最后更新：2026-12-09
 
-**当前阶段：segplus 内置页与自有后端源码已接入；笔记列表编辑/删除按钮已统一放大、知识树进入时自适应铺画布、连线全曲线且支持任意父子/Alt 解绑；云端正文上限提升到 100000（待部署）；交互卡片页/阅读态直接显示图像；热力图多层水波与日详情已落地，配色保持；带附件笔记的本机保存 DataCloneError 已修复；支付宝云 `zhixu-private` 私有目录 ACL 已验证，`ZHIXU_PRIVATE_STORAGE_READY=true` 已配置并部署 `zhixu-files`，客户端附件联调待验收。**
-**下一阶段：部署 segplus-* 云对象/schema/索引并配置密钥；上传 notes.schema.json 并部署新版 zhixu-notes 以启用 100000 正文上限；联调云附件上传/临时 URL/撤权后拒绝；补真实浏览器/触屏验收；发布后删除热力图30天测试数据。Git固定作者/提交者cnncckdeep-afk，仅main。**
+**当前阶段：segplus 内置页与自有后端源码已接入；笔记列表编辑/删除按钮已统一放大、知识树进入时自适应铺画布、连线全曲线且支持任意父子/Alt 解绑；云端正文上限提升到 100000（待部署）；交互卡片页/阅读态直接显示图像；热力图多层水波与日详情已落地，配色保持；带附件笔记的本机保存 DataCloneError 已修复；支付宝云 `zhixu-private` 私有目录 ACL 已验证，`ZHIXU_PRIVATE_STORAGE_READY=true` 已配置并部署 `zhixu-files`，客户端附件联调待验收；知序与 Segplus 账号已打通（知序登录后自动关联 Segplus，待部署与浏览器验收）。**
+**下一阶段：重新上传 `segplus-auth` 并统一 `ZHIXU_TOKEN_SECRET` 以启用知序账号自动关联；部署 segplus-* 云对象/schema/索引并配置 `SEGPLUS_TOKEN_SECRET`；上传 notes.schema.json 并部署新版 zhixu-notes 以启用 100000 正文上限；联调云附件上传/临时 URL/撤权后拒绝；补真实浏览器/触屏验收；发布后删除热力图30天测试数据。Git固定作者/提交者cnncckdeep-afk，仅main。**
+
+### 2026-12-09 知序与 Segplus 账号打通
+
+- [x] `segplus-auth` 新增 `loginWithZhixu`：用 `zhixu-auth-core` 校验知序 token，首次自动创建 `zx_` 影子账号（无密码、昵称跟随知序），同名手动 Segplus 账号不被接管。
+- [x] `segplus-app` 新增 `ensureCloudSession()`：知序已登录时静默换取 Segplus 会话；知序退出/换号后自动失效；手动 Segplus 会话保持。
+- [x] 登录页、阅读器与云端面板统一显示知序关联账号，关联账号不再显示「退出」按钮。
+- [x] 新增 11 项回归（服务端 6 / 客户端 5）；全量 49 个测试文件、语法检查与 H5 构建通过。
+- [ ] **在 HBuilderX 重新上传新版 `segplus-auth`，确认 `zhixu-auth-core` 可用，并给 `segplus-auth` 与 `zhixu-*` 配置相同 `ZHIXU_TOKEN_SECRET`。**
+- [ ] **真实浏览器验收：知序登录后打开 segplus 直接显示账号、退出知序后 Segplus 失效、换知序账号后 Segplus 跟着换、手动 Segplus 账号数据不受影响。**
 
 ### 2026-12-09 笔记操作按钮与知识树交互
 

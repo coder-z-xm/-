@@ -3,22 +3,35 @@
 /**
  * Segplus · 云端账号云对象。
  *
- * 方法：register / login / me / updateProfile / logout
+ * 方法：register / login / loginWithZhixu / me / updateProfile / logout
  * 数据库：segplus-users（见 database/segplus-users.schema.json）
+ *
+ * loginWithZhixu 用知序主应用的 token 换 Segplus 会话：同一个云空间里
+ * 直接用 zhixu-auth-core 校验，登录知序后进入 Segplus 不再需要单独登录。
  *
  * 所有方法返回 { ok, ... }；客户端只判断 ok 与 code。
  */
 
 const core = require('segplus-core')
+const authCore = require('zhixu-auth-core')
 
 const db = uniCloud.database()
 const users = db.collection('segplus-users')
+const zhixuUsers = db.collection('zhixu-users')
 
 async function findUserById(uid) {
 	if (!uid) return null
 
 	const res = await users.doc(uid).get()
 	return res && res.data && res.data[0] ? res.data[0] : null
+}
+
+/**
+ * 知序账号在 Segplus 里的影子账号 ID。
+ * zx_ 前缀与手动注册账号的 u_ 前缀隔离，避免同名知序账号直接接管已有的 Segplus 账号。
+ */
+function shadowUidFromZhixu(zhixuUid) {
+	return 'zx_' + String(zhixuUid).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)
 }
 
 module.exports = {
@@ -89,6 +102,75 @@ module.exports = {
 		return core.ok({
 			token: core.signToken({ uid: user._id }),
 			user: core.publicUser(user)
+		})
+	},
+
+	/**
+	 * 用知序主应用的 token 换取 Segplus 会话，前端不必再注册或登录一次。
+	 * - 需要 segplus-auth 与 zhixu-* 配置同一个 ZHIXU_TOKEN_SECRET（未配置时都用仓库内课程默认值）；
+	 * - 首次调用创建 zx_ 前缀的影子账号，之后昵称跟随知序资料；
+	 * - 影子账号没有密码，不能走用户名密码登录，也不会顶替同名的手动 Segplus 账号。
+	 */
+	async loginWithZhixu({ token } = {}) {
+		const checked = authCore.verifyToken(token)
+		if (!checked.ok) {
+			return core.fail(checked.code, '知序登录状态无效，请重新登录知序主应用')
+		}
+
+		const zhixuUid = String(checked.payload.uid || '')
+		if (!zhixuUid) return core.fail('TOKEN_INVALID', '知序登录状态无效，请重新登录知序主应用')
+
+		let zhixuUser = null
+		try {
+			const res = await zhixuUsers.doc(zhixuUid).get()
+			zhixuUser = res && res.data && res.data[0] ? res.data[0] : null
+		} catch (error) {
+			console.error('[segplus-auth] load zhixu user failed', error)
+			return core.fail('DB_ERROR', '读取知序账号失败，请稍后再试')
+		}
+		if (!zhixuUser) return core.fail('ZHIXU_USER_NOT_FOUND', '知序账号不存在，请重新登录知序主应用')
+
+		const uid = shadowUidFromZhixu(zhixuUid)
+		const now = new Date()
+		const nickname =
+			String(zhixuUser.nickname || zhixuUser.username || '').trim().slice(0, core.LIMITS.NICKNAME_MAX) ||
+			'知序用户'
+
+		let record = await findUserById(uid)
+		if (!record) {
+			try {
+				await users.add({
+					_id: uid,
+					username: String(zhixuUser.username || '').slice(0, 32),
+					nickname,
+					bio: String(zhixuUser.bio || '').slice(0, core.LIMITS.BIO_MAX),
+					password_hash: '',
+					password_salt: '',
+					source: 'zhixu',
+					zhixu_uid: zhixuUid,
+					created_at: now,
+					updated_at: now
+				})
+			} catch (error) {
+				// 并发首次关联可能撞 _id；能读回记录就继续，读不到才算失败
+				console.warn('[segplus-auth] create shadow account raced', error)
+			}
+
+			record = await findUserById(uid)
+			if (!record) return core.fail('DB_ERROR', '登录失败，请稍后再试')
+		} else if (record.nickname !== nickname) {
+			try {
+				await users.doc(uid).update({ nickname, updated_at: now })
+				record = { ...record, nickname }
+			} catch (error) {
+				console.warn('[segplus-auth] sync zhixu nickname failed', error)
+			}
+		}
+
+		return core.ok({
+			token: core.signToken({ uid }),
+			user: core.publicUser(record),
+			linked: 'zhixu'
 		})
 	},
 
