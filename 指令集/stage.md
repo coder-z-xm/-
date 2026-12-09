@@ -4,8 +4,8 @@
 > 更新方式：对话中使用 `PUSH` 指令（见 `fast.md`）。
 > 最后更新：2026-12-09
 
-**当前阶段：segplus 内置页与自有后端源码已接入；笔记列表编辑/删除按钮已统一放大、知识树进入时自适应铺画布、连线全曲线且支持任意父子/Alt 解绑；云端正文上限提升到 100000（待部署）；交互卡片页/阅读态直接显示图像；热力图多层水波与日详情已落地，配色保持；带附件笔记的本机保存 DataCloneError 已修复；支付宝云 `zhixu-private` 私有目录已建，ACL 公网直链验证与私有存储开关待确认。**
-**下一阶段：部署 segplus-* 云对象/schema/索引并配置密钥；上传 notes.schema.json 并部署新版 zhixu-notes 以启用 100000 正文上限；先验证 `zhixu-private` 公网直链返回 403，再配置 `ZHIXU_PRIVATE_STORAGE_READY=true` 并部署 `zhixu-files`；补真实浏览器/触屏验收；发布后删除热力图30天测试数据。Git固定作者/提交者cnncckdeep-afk，仅main。**
+**当前阶段：segplus 内置页与自有后端源码已接入；笔记列表编辑/删除按钮已统一放大、知识树进入时自适应铺画布、连线全曲线且支持任意父子/Alt 解绑；云端正文上限提升到 100000（待部署）；交互卡片页/阅读态直接显示图像；热力图多层水波与日详情已落地，配色保持；带附件笔记的本机保存 DataCloneError 已修复；支付宝云 `zhixu-private` 私有目录 ACL 已验证，`ZHIXU_PRIVATE_STORAGE_READY=true` 已配置并部署 `zhixu-files`，客户端附件联调待验收。**
+**下一阶段：部署 segplus-* 云对象/schema/索引并配置密钥；上传 notes.schema.json 并部署新版 zhixu-notes 以启用 100000 正文上限；联调云附件上传/临时 URL/撤权后拒绝；补真实浏览器/触屏验收；发布后删除热力图30天测试数据。Git固定作者/提交者cnncckdeep-afk，仅main。**
 
 ### 2026-12-09 笔记操作按钮与知识树交互
 
@@ -19,7 +19,8 @@
 - [x] 当前全量行为测试、语法检查与 H5 构建通过（新增 1 项附件保存回归；测试数随并行改动变化，以运行结果为准）。
 - [ ] **真实浏览器/触屏验收：编辑/删除按钮、知识树连线与父子、浮窗与下拉、卡片图像、长笔记同步、带附件笔记保存与刷新后草稿恢复。**
 - [ ] **在 HBuilderX 上传 `notes.schema.json` 并部署新版 `zhixu-notes`，否则线上正文仍按 20000 拒绝。**
-- [ ] **验证 `zhixu-private` 私有目录的公网直链返回 403 后，再配置 `ZHIXU_PRIVATE_STORAGE_READY=true` 并重新部署 `zhixu-files`；未验证前开关保持关闭、附件仅存本机。**
+- [x] `zhixu-private` 私有目录 ACL 已验证（公网直链被拒），`ZHIXU_PRIVATE_STORAGE_READY=true` 已配置并重新部署 `zhixu-files`。
+- [ ] **云附件联调：真实上传/临时 URL 读取、取消公开或撤权后的访问拒绝、删除与过期清理。**
 
 ### 2026-12-09 页面交互、segplus 与热力水文
 
