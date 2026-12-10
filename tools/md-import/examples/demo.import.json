@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "filename": "二次函数.md",
+      "relativePath": "公式/二次函数.md",
+      "markdown": "# 二次函数\n\n下面的交互卡片继续由前端 JS 解析，Go 按原文打包。\n\n```zhixu-card\n{\"id\":\"md_import_demo_quad\",\"type\":\"quad\",\"version\":1,\"params\":{\"a\":1,\"b\":0,\"c\":0}}\n```\n\n正文中的标记也按原文保留：\n\n:::zhixu-card md_import_demo_quad\n",
+      "sourceSize": 266,
+      "size": 266,
+      "sha256": "a05907da2ba13d78562d33e3af456b950312d64b75ab44c0bc5b062203a3341c"
+    },
+    {
+      "filename": "普通笔记.md",
+      "relativePath": "普通笔记.md",
+      "markdown": "# 批量导入演示\n\nGo 只负责 Markdown 批量预处理与打包，前端完成导入保存。\n\n- 支持中文文件名和子目录。\n- 正文和公式卡片由原有 JS 解析。\n",
+      "sourceSize": 185,
+      "size": 185,
+      "sha256": "0284637a1ec457849f6c060b4e653e97f4e92264e17f14c83d76b1b31afefd0d"
+    },
+    {
+      "filename": "普通笔记副本.md",
+      "relativePath": "普通笔记副本.md",
+      "markdown": "# 批量导入演示\n\nGo 只负责 Markdown 批量预处理与打包，前端完成导入保存。\n\n- 支持中文文件名和子目录。\n- 正文和公式卡片由原有 JS 解析。\n",
+      "sourceSize": 185,
+      "size": 185,
+      "sha256": "0284637a1ec457849f6c060b4e653e97f4e92264e17f14c83d76b1b31afefd0d"
+    }
+  ],
+  "results": [
+    {
+      "relativePath": "公式/二次函数.md",
+      "status": "ready"
+    },
+    {
+      "relativePath": "普通笔记.md",
+      "status": "ready"
+    },
+    {
+      "relativePath": "普通笔记副本.md",
+      "status": "ready",
+      "message": "Duplicate content retained as a separate file",
+      "duplicateOf": "普通笔记.md"
+    }
+  ],
+  "summary": {
+    "scanned": 3,
+    "ready": 3,
+    "rejected": 0,
+    "duplicates": 1
+  }
+}

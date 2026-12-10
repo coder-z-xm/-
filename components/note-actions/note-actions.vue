@@ -79,13 +79,10 @@ function removeNote() {
 .note-action-delete {
 	border-color: var(--clay);
 	background: var(--clay);
-	color: #ffffff;
+	color: var(--on-danger);
 	font-weight: 600;
 }
 
-.theme-dark .note-action-delete {
-	color: #2a1019;
-}
 
 .note-action:focus-visible {
 	outline: 2px solid var(--blue);

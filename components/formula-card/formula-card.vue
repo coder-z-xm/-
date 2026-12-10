@@ -413,7 +413,8 @@ function wheelZoom(event) {
 			return
 		}
 		viewWindow.value = limitedWindow(panFormulaWindow(graph.value.window, {
-			x: -deltaX / (rect.width * 488 / 560),
+			// 横向与纵向都按「滚动内容」方向移动：双指右滑时图像内容向左走。
+			x: deltaX / (rect.width * 488 / 560),
 			y: -deltaY / (rect.height * (graphSize.value.height - 58) / graphSize.value.height)
 		}))
 		selectedPoint.value = null
@@ -605,7 +606,7 @@ onBeforeUnmount(() => {
 .card-copy { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .card-kicker { color: var(--faint); font-family: var(--font-mono); font-size: 9px; letter-spacing: .14em; }
 .card-title { color: var(--ink); font-family: var(--font-display); font-size: clamp(17px,3vw,22px); line-height: 1.25; font-weight: 600; }
-.card-badge { flex-shrink: 0; padding: 3px 7px; border: 1px solid rgba(25,135,84,.24); border-radius: var(--r-sm); color: var(--moss); font-family: var(--font-mono); font-size: 9px; }
+.card-badge { flex-shrink: 0; padding: 3px 7px; border: 1px solid var(--blue-line); border-radius: var(--r-sm); color: var(--blue); font-family: var(--font-mono); font-size: 9px; }
 .formula-entry { margin-top: 14px; padding: 12px; background: var(--blue-wash); border: 1px solid var(--frame); border-radius: var(--r-md); }
 .entry-label,.entry-hint,.entry-error,.formula-note { display: block; color: var(--muted); font-size: 10.5px; line-height: 1.6; }
 .entry-row { margin-top: 6px; }

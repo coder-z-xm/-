@@ -1221,7 +1221,7 @@ onUnmounted(() => {
 }
 
 .touch-action.is-danger:active {
-	background: rgba(254, 40, 87, 0.08);
+	background: var(--danger-wash);
 }
 
 .load-more {

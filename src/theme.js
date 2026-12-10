@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { activePaletteId, paletteAccent, registerPaletteSync } from './core/palette.js'
+import { activePaletteId, paletteAccent, PALETTES, registerPaletteSync } from './core/palette.js'
 
 const STORAGE_KEY = 'zhixu-theme'
 const SOURCE_KEY = 'zhixu-theme-source'
@@ -74,9 +74,9 @@ export function syncTabBar(dark) {
 
 	try {
 		uni.setTabBarStyle({
-			color: dark ? '#a994b8' : '#8c8c87',
+			color: paletteChrome(dark).muted,
 			selectedColor: paletteAccent(activePaletteId.value, dark),
-			backgroundColor: dark ? '#0b0910' : '#fbfbfa',
+			backgroundColor: paletteChrome(dark).background,
 			borderStyle: dark ? 'black' : 'white'
 		})
 	} catch (error) {
@@ -84,12 +84,27 @@ export function syncTabBar(dark) {
 	}
 }
 
+// 原生 tabBar 不能读取 CSS 变量；数值与 App.vue 的现有四套皮肤保持一致。
+function paletteChrome(dark) {
+	if (!dark) return { background: '#ececea', muted: '#6e6e75' }
+	return {
+		indigo: { background: '#0b0910', muted: '#a994b8' },
+		moss: { background: '#0a100c', muted: '#a3b8ab' },
+		coral: { background: '#0f0910', muted: '#bfa2b0' },
+		amber: { background: '#0f0b06', muted: '#c0ac8b' }
+	}[activePaletteId.value]
+}
+
 function syncDocument(dark) {
 	// #ifdef H5
-	const background = dark ? '#0b0910' : '#ececea'
-
-	document.documentElement.style.backgroundColor = background
-	document.body.style.backgroundColor = background
+	if (typeof document === 'undefined') return
+	const root = document.documentElement
+	// picker 会被 uni-app 移到 uni-app / body 下；根节点也必须持有完整皮肤。
+	root.classList.toggle('theme-dark', dark)
+	PALETTES.forEach(palette => root.classList.toggle('palette-' + palette.id, palette.id === activePaletteId.value))
+	root.style.colorScheme = dark ? 'dark' : 'light'
+	root.style.backgroundColor = 'var(--page)'
+	if (document.body) document.body.style.backgroundColor = 'var(--page)'
 	// #endif
 }
 

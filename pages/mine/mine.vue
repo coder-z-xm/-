@@ -106,7 +106,7 @@
 							<text class="row-desc">手动切换深浅；自动规则在下方。</text>
 						</view>
 
-						<switch :checked="isDark" color="#6b57ff" @change="onThemeChange" />
+						<switch :checked="isDark" :color="currentAccent(isDark)" @change="onThemeChange" />
 					</view>
 
 					<view class="row">
@@ -115,7 +115,7 @@
 							<text class="row-desc">19:00–07:00 或系统为深色时自动切换。</text>
 						</view>
 
-						<switch :checked="autoTimeEnabled" color="#6b57ff" @change="onAutoTimeChange" />
+						<switch :checked="autoTimeEnabled" :color="currentAccent(isDark)" @change="onAutoTimeChange" />
 					</view>
 
 					<view class="row">
@@ -127,7 +127,7 @@
 						<switch
 							:checked="autoBatteryEnabled"
 							:disabled="!batterySupported"
-							color="#6b57ff"
+							:color="currentAccent(isDark)"
 							@change="onAutoBatteryChange"
 						/>
 					</view>
@@ -261,6 +261,7 @@ import {
 } from '../../src/theme.js'
 import {
 	PALETTES,
+	currentAccent,
 	paletteClass,
 	paletteInfo,
 	paletteMode,

@@ -1,7 +1,6 @@
 <template>
 	<view class="page page-home" :class="[{ 'theme-dark': isDark }, paletteClass]">
 		<view class="home-geometry-rail" aria-hidden="true"></view>
-		<view class="home-left-fold" aria-hidden="true"></view>
 		<app-header active="home" action="新建笔记" @action="create" />
 
 		<view class="hero-band">
@@ -107,7 +106,7 @@
 							<text class="lab-index">01</text>
 							<text class="lab-arrow">↗</text>
 						</view>
-						<text class="lab-title">知识热力图</text>
+						<text class="lab-title">热力图</text>
 						<text class="lab-desc">按你的真实笔记聚合知识点，结合关联笔记与最近记录显示热度。</text>
 						<text class="lab-link">打开热力图 →</text>
 					</view>
@@ -118,7 +117,7 @@
 							<text class="lab-index">02</text>
 							<text class="lab-arrow">↗</text>
 						</view>
-						<text class="lab-title">交互卡片</text>
+						<text class="lab-title">Formulab实验室</text>
 						<text class="lab-desc">改一改振幅和频率，公式、曲线和周期会一起变化。</text>
 						<text class="lab-link">打开卡片 →</text>
 					</view>
@@ -129,7 +128,7 @@
 							<text class="lab-index">03</text>
 							<text class="lab-arrow">↗</text>
 						</view>
-						<text class="lab-title">知识树</text>
+						<text class="lab-title">KMatch树</text>
 						<text class="lab-desc">每篇笔记是一根一级枝，可拖动整理、平移缩放，也能撤销重做。</text>
 						<text class="lab-link">打开知识树 →</text>
 					</view>
@@ -140,7 +139,7 @@
 							<text class="lab-index">04</text>
 							<text class="lab-arrow">✦</text>
 						</view>
-						<text class="lab-title">知识换肤</text>
+						<text class="lab-title">多种皮肤选择</text>
 						<text class="lab-desc">自动每 20 秒轮播四套配色，也可以手动指定一套。</text>
 
 						<view class="lab-palettes">
@@ -300,7 +299,7 @@
 					>
 						<text class="note-index">{{ pad(index + 1) }}</text>
 
-						<view class="note-mark" :style="{ background: note.color }">✎</view>
+						<view class="note-mark">✎</view>
 
 						<view class="note-main">
 							<text class="note-title">{{ note.title }}</text>
@@ -315,7 +314,7 @@
 					</view>
 				</view>
 			</view>
-			<view class="geometry-afterword" aria-hidden="true"></view>
+			<view class="geometry-afterword" aria-hidden="true"><view v-for="layer in 3" :key="layer" class="afterword-layer" :style="{ '--layer': layer - 1 }"></view></view>
 		</view>
 		<app-footer />
 	</view>
@@ -579,29 +578,44 @@ function create() {
 	z-index: 2;
 }
 
-/* 左侧色带改为横向：压扁高度、横向拉长，伸出知识树框的部分被框体遮住。 */
-.home-left-fold {
-	position: absolute;
-	top: clamp(575px, 60vh, 620px);
-	left: clamp(-260px, -18vw, -140px);
-	z-index: 0;
-	width: clamp(560px, 74vw, 1160px);
-	aspect-ratio: 80 / 11;
-	pointer-events: none;
-	background: url('/static/geometry-left-band.svg') center / 100% 100% no-repeat;
-	opacity: 0.88;
-	animation: home-ribbon-sway 12s ease-in-out -3s infinite alternate;
-}
-
 .geometry-afterword {
+	position: relative;
 	height: 120px;
 	margin-top: 36px;
+	overflow: hidden;
 	pointer-events: none;
-	background: linear-gradient(105deg, var(--hero-bands-a), var(--hero-bands-b), var(--hero-bands-c));
+	-webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+	mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.afterword-layer {
+	position: absolute;
+	inset: 4px -6% 8px;
+	background: linear-gradient(90deg, var(--hero-bands-a), var(--hero-bands-b) 54%, var(--hero-bands-c));
 	-webkit-mask: url('/static/geometry-drape.svg') center / 100% 100% no-repeat;
 	mask: url('/static/geometry-drape.svg') center / 100% 100% no-repeat;
-	opacity: 0.58;
-	animation: home-ribbon-sway 15s ease-in-out -7s infinite alternate-reverse;
+	opacity: 0.25;
+	transform-origin: center;
+	animation: afterword-current 18s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+	animation-delay: calc(var(--layer) * -6s);
+}
+
+.afterword-layer:nth-child(2) {
+	background: linear-gradient(90deg, var(--hero-bands-b), var(--hero-bands-c));
+	opacity: 0.18;
+	animation-direction: reverse;
+}
+
+.afterword-layer:nth-child(3) {
+	background: linear-gradient(90deg, var(--hero-bands-c), var(--hero-bands-a));
+	opacity: 0.13;
+}
+
+@keyframes afterword-current {
+	0%, 100% { transform: translate3d(-2%, 3px, 0) scale(1.02, 0.88); }
+	25% { transform: translate3d(0, -3px, 0) scale(1.04, 0.96); }
+	50% { transform: translate3d(2%, 1px, 0) scale(1.02, 1); }
+	75% { transform: translate3d(0, 5px, 0) scale(1, 0.94); }
 }
 
 /* 单幅纵向波浪贯穿整页，不使用周期平铺。 */
@@ -654,7 +668,7 @@ function create() {
 	position: relative;
 	z-index: 1;
 	overflow: hidden;
-	color: #ffffff;
+	color: var(--on-dark);
 	background: linear-gradient(
 		115deg,
 		var(--hero-a, #0b1530) 0%,
@@ -688,11 +702,6 @@ function create() {
 	animation: home-hero-current 17s ease-in-out -4s infinite alternate;
 }
 
-@keyframes home-ribbon-sway {
-	from { translate: -28px 10px; rotate: -2.8deg; }
-	to { translate: 42px -20px; rotate: 3.2deg; }
-}
-
 @keyframes home-background-drift {
 	from { translate: -18px -26px; scale: 1.02; }
 	to { translate: 28px 36px; scale: 1.07; }
@@ -709,7 +718,7 @@ function create() {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.home-left-fold, .geometry-afterword, .home-geometry-rail, .geometry-crossflow, .hero-bands { animation: none; }
+	.geometry-afterword, .afterword-layer, .home-geometry-rail, .geometry-crossflow, .hero-bands { animation: none; }
 }
 
 .theme-dark .hero-bands {
@@ -780,7 +789,7 @@ function create() {
 
 .hero-band .hero {
 	padding: 72px 0 64px;
-	color: #ffffff;
+	color: var(--on-dark);
 }
 
 .hero-band .eyebrow {
@@ -788,7 +797,7 @@ function create() {
 }
 
 .hero-band .hero-line {
-	color: #f7f7f5;
+	color: var(--on-dark);
 }
 
 .hero-band .hero-desc {
@@ -796,8 +805,8 @@ function create() {
 }
 
 .hero-band .btn-primary {
-	background: #f7f7f5;
-	color: #121211;
+	background: var(--on-dark);
+	color: var(--hero-a);
 	box-shadow:
 		inset 0 1px 0 #ffffff,
 		0 10px 24px -12px rgba(0, 0, 0, 0.45);
@@ -810,7 +819,7 @@ function create() {
 .hero-band .btn-ghost {
 	background: rgba(255, 255, 255, 0.08);
 	border-color: rgba(255, 255, 255, 0.3);
-	color: #ffffff;
+	color: var(--on-dark);
 	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
 }
 
@@ -822,7 +831,7 @@ function create() {
 /* 浮在深色带上的玻璃卡片 */
 .hero-band .search-card,
 .hero-band .index-card {
-	background: rgba(8, 12, 30, 0.42);
+	background: color-mix(in srgb, var(--hero-a) 72%, transparent);
 	border-color: rgba(255, 255, 255, 0.22);
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.16),
@@ -832,7 +841,7 @@ function create() {
 }
 
 .hero-band .hero-side::before {
-	background: rgba(8, 12, 30, 0.3);
+	background: color-mix(in srgb, var(--hero-a) 55%, transparent);
 	border-color: rgba(255, 255, 255, 0.12);
 	box-shadow: none;
 }
@@ -842,22 +851,22 @@ function create() {
 }
 
 .hero-band .search-icon {
-	color: #d8c9ff;
+	color: var(--hero-bands-d);
 }
 
 .hero-band .search-arrow {
-	color: #ffffff;
+	color: var(--on-dark);
 }
 
 .hero-band .index-head .eyebrow,
 .hero-band .index-total,
 .hero-band .index-no,
 .hero-band .index-count {
-	color: #d8c9ff;
+	color: var(--hero-bands-d);
 }
 
 .hero-band .index-name {
-	color: #ffffff;
+	color: var(--on-dark);
 }
 
 .hero-band .index-row {
@@ -1063,7 +1072,7 @@ function create() {
 	min-height: 520px;
 	margin-top: 56px;
 	overflow: hidden;
-	background: linear-gradient(150deg, #f7f7f5 0%, #f1edf5 52%, #ebe3ef 100%);
+	background: linear-gradient(150deg, var(--paper) 0%, var(--tint-soft-top) 52%, var(--tint-soft-bottom) 100%);
 	border: 1px solid var(--surface-border);
 	border-radius: 28px;
 	box-shadow: var(--shadow-lg), var(--edge-highlight);
@@ -1089,25 +1098,25 @@ function create() {
 	inset: 0;
 	background: linear-gradient(
 		90deg,
-		rgba(247, 247, 245, 0.92) 0%,
-		rgba(247, 247, 245, 0.52) 32%,
-		rgba(247, 247, 245, 0) 64%
+		color-mix(in srgb, var(--paper) 92%, transparent) 0%,
+		color-mix(in srgb, var(--paper) 52%, transparent) 32%,
+		transparent 64%
 	);
 	pointer-events: none;
 	z-index: 2;
 }
 
 .theme-dark .spiral-section {
-	background: linear-gradient(150deg, #0b0910 0%, #1a0b2e 55%, #3b0a2a 100%);
-	border-color: rgba(203, 0, 243, 0.22);
+	background: linear-gradient(150deg, var(--page) 0%, var(--tint-top) 55%, var(--tint-bottom) 100%);
+	border-color: var(--frame);
 }
 
 .theme-dark .spiral-section::after {
 	background: linear-gradient(
 		90deg,
-		rgba(11, 9, 16, 0.92) 0%,
-		rgba(11, 9, 16, 0.56) 32%,
-		rgba(11, 9, 16, 0) 66%
+		color-mix(in srgb, var(--page) 92%, transparent) 0%,
+		color-mix(in srgb, var(--page) 56%, transparent) 32%,
+		transparent 66%
 	);
 }
 
@@ -1215,39 +1224,39 @@ function create() {
 }
 
 .spiral-page:nth-child(1) {
-	background: linear-gradient(145deg, #190d33 0%, #2e0b4f 100%);
+	background: linear-gradient(145deg, var(--hero-bands-a), var(--hero-bands-b));
 }
 
 .spiral-page:nth-child(2) {
-	background: linear-gradient(145deg, #2e0b4f 0%, #38086f 100%);
+	background: linear-gradient(145deg, var(--hero-bands-a), var(--hero-bands-b));
 }
 
 .spiral-page:nth-child(3) {
-	background: linear-gradient(145deg, #38086f 0%, #47009e 100%);
+	background: linear-gradient(145deg, var(--hero-bands-b), var(--hero-bands-a));
 }
 
 .spiral-page:nth-child(4) {
-	background: linear-gradient(145deg, #47009e 0%, #6300dc 100%);
+	background: linear-gradient(145deg, var(--hero-bands-b), var(--hero-bands-c));
 }
 
 .spiral-page:nth-child(5) {
-	background: linear-gradient(145deg, #6300dc 0%, #9f0180 100%);
+	background: linear-gradient(145deg, var(--hero-bands-b), var(--hero-bands-c));
 }
 
 .spiral-page:nth-child(6) {
-	background: linear-gradient(145deg, #9f0180 0%, #d00277 100%);
+	background: linear-gradient(145deg, var(--hero-bands-c), var(--hero-bands-b));
 }
 
 .spiral-page:nth-child(7) {
-	background: linear-gradient(145deg, #d00277 0%, #e80876 100%);
+	background: linear-gradient(145deg, var(--hero-bands-c), var(--hero-bands-d));
 }
 
 .spiral-page:nth-child(8) {
-	background: linear-gradient(145deg, #e80876 0%, #e84434 100%);
+	background: linear-gradient(145deg, var(--hero-bands-c), var(--hero-bands-d));
 }
 
 .spiral-page:nth-child(9) {
-	background: linear-gradient(145deg, #e84434 0%, #f89e07 100%);
+	background: linear-gradient(145deg, var(--hero-bands-d), var(--hero-bands-c));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1486,7 +1495,7 @@ function create() {
 	padding: 32px;
 	overflow: hidden;
 	color: var(--on-dark);
-	background-color: #190d33;
+	background-color: var(--hero-a);
 	background-image:
 		linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
 		linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
@@ -1636,7 +1645,7 @@ function create() {
 }
 
 .pill-light {
-	color: #e6e0ff;
+	color: var(--on-dark);
 	background: rgba(255, 255, 255, 0.1);
 	border: 1px solid rgba(255, 255, 255, 0.18);
 }
@@ -1770,6 +1779,7 @@ function create() {
 }
 
 .note-mark {
+	background: linear-gradient(135deg, var(--tint-top), var(--tint-bottom));
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -1787,6 +1797,7 @@ function create() {
 
 /* 深色下压暗演示数据里的浅色便签块（内阴影覆盖内联背景色） */
 .theme-dark .note-mark {
+	background: linear-gradient(135deg, var(--tint-top), var(--tint-bottom));
 	box-shadow:
 		inset 0 0 0 999px rgba(0, 0, 0, 0.32),
 		inset 0 1px 0 var(--surface-highlight),
@@ -1866,12 +1877,6 @@ function create() {
 }
 
 @media (max-width: 899px) {
-	.home-left-fold {
-		top: 860px;
-		left: -120px;
-		width: clamp(360px, 96vw, 520px);
-	}
-
 	.geometry-afterword {
 		height: 82px;
 		margin-top: 24px;

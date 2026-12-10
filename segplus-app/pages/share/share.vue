@@ -249,8 +249,8 @@
 		--sp-accent-strong: var(--blue-bright);
 		--sp-accent-wash: var(--blue-wash);
 		--sp-danger: var(--clay);
-		--sp-on-accent: var(--on-dark);
-		--sp-code-bg: #0d1117;
+		--sp-on-accent: var(--on-accent);
+		--sp-code-bg: var(--code-bg);
 		display: flex;
 		flex-direction: column;
 		height: 100vh;

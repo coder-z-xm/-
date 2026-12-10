@@ -1137,8 +1137,8 @@
 		--sp-accent-wash: var(--blue-wash);
 		--sp-accent-wash-soft: var(--blue-wash);
 		--sp-danger: var(--clay);
-		--sp-on-accent: var(--on-dark);
-		--sp-code-bg: #0d1117;
+		--sp-on-accent: var(--on-accent);
+		--sp-code-bg: var(--code-bg);
 		display: flex;
 		flex-direction: column;
 		height: 100vh;
@@ -1318,7 +1318,7 @@
 		width: 15px;
 		height: 10px;
 		box-sizing: border-box;
-		background-color: #6e768122;
+		background-color: var(--hover);
 		border: 1px solid var(--sp-faint);
 		border-radius: 2px;
 	}
@@ -1365,7 +1365,7 @@
 	}
 
 	.ext-h {
-		background-color: #8957e533;
+		background-color: var(--blue-wash);
 		color: var(--sp-accent);
 	}
 
@@ -1381,7 +1381,7 @@
 	.ext-md,
 	.ext-txt,
 	.ext-inc {
-		background-color: #8b949e22;
+		background-color: var(--hover-strong);
 		color: var(--sp-muted);
 	}
 
@@ -1707,7 +1707,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background-color: #0d1117cc;
+		background-color: var(--glass-bg);
 		border: 2px dashed var(--sp-accent);
 	}
 
@@ -1726,7 +1726,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background-color: #000000aa;
+		background-color: var(--overlay);
 	}
 
 	.paste-box {

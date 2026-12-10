@@ -24,7 +24,7 @@
 						v-model="name"
 						maxlength="20"
 						placeholder="给自己起个昵称"
-						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+						placeholder-style="color: var(--faint)"
 					/>
 				</view>
 
@@ -35,7 +35,7 @@
 						v-model="bio"
 						maxlength="40"
 						placeholder="一句话介绍自己"
-						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+						placeholder-style="color: var(--faint)"
 					/>
 				</view>
 
@@ -76,7 +76,7 @@
 						v-model="account"
 						maxlength="32"
 						placeholder="3–32 位字母、数字或 _ @ . + -"
-						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+						placeholder-style="color: var(--faint)"
 					/>
 				</view>
 
@@ -87,7 +87,7 @@
 						v-model="name"
 						maxlength="20"
 						placeholder="别人看到的名字"
-						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+						placeholder-style="color: var(--faint)"
 					/>
 				</view>
 
@@ -99,7 +99,7 @@
 						:password="true"
 						maxlength="64"
 						placeholder="至少 6 位"
-						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+						placeholder-style="color: var(--faint)"
 					/>
 				</view>
 
@@ -127,7 +127,7 @@
 						v-model="name"
 						maxlength="20"
 						placeholder="给自己起个昵称"
-						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+						placeholder-style="color: var(--faint)"
 					/>
 				</view>
 
@@ -138,7 +138,7 @@
 						v-model="account"
 						maxlength="40"
 						placeholder="手机号或邮箱，仅本机保存"
-						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+						placeholder-style="color: var(--faint)"
 					/>
 				</view>
 
@@ -149,7 +149,7 @@
 						v-model="bio"
 						maxlength="40"
 						placeholder="一句话介绍自己"
-						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+						placeholder-style="color: var(--faint)"
 					/>
 				</view>
 

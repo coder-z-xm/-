@@ -510,7 +510,7 @@ function goNotes() {
 <style scoped>
 .article-cards { display: grid; gap: 16px; margin: 28px 0; }
 .card-session-hint { display: block; color: var(--muted); font-size: 12px; line-height: 1.8; }
-.history-overlay { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.45); }
+.history-overlay { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px; background: var(--overlay); }
 .history-panel { width: 100%; max-width: 680px; max-height: 80vh; overflow: auto; padding: 24px; background: var(--paper); color: var(--ink); border-radius: var(--r-lg); box-sizing: border-box; }
 .history-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
 .history-close, .history-restore { margin: 0; padding: 6px 12px; font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--line); line-height: 1.8; }

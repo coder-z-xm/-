@@ -193,7 +193,7 @@ function refreshSocial() {
 	min-height: 220px;
 	padding: 28px;
 	overflow: hidden;
-	background-color: #190d33;
+	background-color: var(--hero-a);
 	background-image:
 		linear-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1px),
 		linear-gradient(90deg, rgba(255, 255, 255, 0.075) 1px, transparent 1px),

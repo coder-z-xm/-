@@ -435,7 +435,7 @@ function toast(title) {
 }
 
 .meta-tag.is-warn {
-	border-color: rgba(180, 83, 9, 0.32);
+	border-color: var(--warn-line);
 	color: var(--warn, #b45309);
 }
 

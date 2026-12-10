@@ -20,6 +20,7 @@
  * 旧的 validateFile / readFileAsText / readFileAsDataURL 等保持原样，互不影响。
  */
 
+import { normalizeMarkdownText } from './markdownText.js'
 import {
 	compressImageFile,
 	resolveBudgetBytes,
@@ -220,6 +221,7 @@ async function prepareMarkdown(file, extension, options) {
 		return { ok: false, reason: 'read-failed', error: '读取文件失败' }
 	}
 	if (cancelled(options.signal)) return cancelledResult()
+	text = normalizeMarkdownText(text)
 
 	return {
 		ok: true,
@@ -380,7 +382,8 @@ async function prepareImage(file, extension, existingTotal, options) {
 }
 
 /** 打开系统文件选择框；只在 H5 浏览器里可用 */
-export function pickFile({ signal, multiple = false, accept = ACCEPT_ATTR } = {}) {
+export function pickFile({ signal, multiple = false, accept = ACCEPT_ATTR, directory = false } = {}) {
+	multiple = Boolean(multiple || directory)
 	return new Promise((resolve, reject) => {
 		if (cancelled(signal)) { resolve(multiple ? [] : null); return }
 		if (typeof document === 'undefined') {
@@ -389,9 +392,14 @@ export function pickFile({ signal, multiple = false, accept = ACCEPT_ATTR } = {}
 		}
 
 		const input = document.createElement('input')
+		if (directory && !('webkitdirectory' in input)) {
+			reject(new Error('当前浏览器不支持选择文件夹，请使用文件导入或预处理包'))
+			return
+		}
 		input.type = 'file'
 		input.accept = accept
 		input.multiple = multiple
+		if (directory) { input.webkitdirectory = true; input.directory = true }
 		input.style.position = 'fixed'
 		input.style.left = '-9999px'
 		input.style.opacity = '0'

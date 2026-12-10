@@ -1279,7 +1279,7 @@ function nodeStyle(node, index) {
 	// 水位表达热度；色相由知识点 ID 固定，排序变化时不跳色。
 	const normalized = Math.min(1, Math.max(0, node.heatRatio))
 	const fill = Math.round(8 + normalized * 60)
-	const hue = 218 + [...node.id].reduce((sum, char) => sum + char.codePointAt(0), 0) % 28
+	const tint = [...node.id].reduce((sum, char) => sum + char.codePointAt(0), 0) % 18
 
 	return {
 		left: position.x + '%',
@@ -1293,7 +1293,7 @@ function nodeStyle(node, index) {
 		'--w': node.weight,
 		'--density': Math.min(1, Math.sqrt(24 / Math.max(1, nodes.value.length))),
 		'--waterline': `${100 - fill}%`,
-		'--liquid-hue': hue,
+		'--liquid-mix': `${68 + tint}%`,
 		// 水层靠近一些，让透明叠色形成深浅，而不是三条厚重的实色色带。
 		'--back-offset': `${-Math.max(4, fill * 0.14).toFixed(2)}%`,
 		'--mid-offset': `${-Math.max(2, fill * 0.07).toFixed(2)}%`,
@@ -1306,29 +1306,29 @@ function nodeStyle(node, index) {
 
 <style scoped>
 .page-heatmap {
-	/* 靛蓝皮肤：保留深色仪表盘结构，绿色系整体换成蓝紫 */
-	--hm-surface: #171326;
-	--hm-surface-raised: #1f1933;
-	--hm-surface-deep: #120f1d;
-	--hm-ink: #f5f1ff;
-	--hm-ink-soft: rgba(245, 241, 255, 0.78);
-	--hm-ink-muted: #aaa3ba;
-	--hm-ink-faint: #8f88a3;
-	--hm-ink-strong: #e4dff0;
-	--hm-sub: #b6b0c4;
-	--hm-accent: #6b57ff;
-	--hm-accent-bright: #b3a8ff;
-	--hm-water: #b3a8ff;
-	--hm-water-ink: #241c4a;
-	--hm-wash: rgba(107, 87, 255, 0.24);
-	--hm-line: rgba(179, 168, 255, 0.16);
-	--hm-line-strong: rgba(179, 168, 255, 0.26);
-	--hm-line-soft: rgba(179, 168, 255, 0.10);
-	--hm-cell-empty: rgba(179, 168, 255, 0.14);
-	--hm-level-1: #2a2448;
-	--hm-level-2: #4b3f9e;
-	--hm-level-3: #6b57ff;
-	--hm-level-4: #b3a8ff;
+	/* 日历、浮窗、水体及文字跟随全站四套皮肤和深浅模式。 */
+	--hm-surface: var(--card);
+	--hm-surface-raised: var(--surface-top);
+	--hm-surface-deep: var(--paper);
+	--hm-ink: var(--ink);
+	--hm-ink-soft: var(--ink-2);
+	--hm-ink-muted: var(--muted);
+	--hm-ink-faint: var(--faint);
+	--hm-ink-strong: var(--ink);
+	--hm-sub: var(--muted);
+	--hm-accent: var(--blue);
+	--hm-accent-bright: var(--blue);
+	--hm-water: var(--blue-bright);
+	--hm-water-ink: var(--on-accent);
+	--hm-wash: var(--blue-wash);
+	--hm-line: var(--line);
+	--hm-line-strong: var(--line-strong);
+	--hm-line-soft: var(--line);
+	--hm-cell-empty: var(--hover-strong);
+	--hm-level-1: var(--chip-top);
+	--hm-level-2: var(--blue-line);
+	--hm-level-3: var(--blue);
+	--hm-level-4: var(--blue-bright);
 	/* 一张遮罩覆盖波面和水体，透明渐变不再在拼接处叠出一道实色接缝。 */
 	--heat-wave-mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2080%20160'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0%208%20C20%200%2020%2016%2040%208%20C60%200%2060%2016%2080%208%20V160%20H0%20Z'%20fill='%23fff'/%3E%3C/svg%3E");
 	padding-bottom: 88px;
@@ -1364,10 +1364,7 @@ function nodeStyle(node, index) {
 	background: var(--hm-surface);
 	border: 1px solid var(--hm-line);
 	border-radius: 20px;
-	box-shadow:
-		0 1px 2px rgba(0, 0, 0, 0.4),
-		0 28px 70px -44px rgba(0, 0, 0, 0.8),
-		inset 0 1px 0 var(--hm-line);
+	box-shadow: var(--shadow-md), var(--edge-highlight);
 }
 
 .calendar-head {
@@ -1400,7 +1397,7 @@ function nodeStyle(node, index) {
 }
 
 .calendar-unit {
-	color: rgba(245, 241, 255, 0.58);
+	color: var(--muted);
 	font-size: 12px;
 }
 
@@ -1498,7 +1495,7 @@ function nodeStyle(node, index) {
 .calendar-cell.is-today .calendar-today-ring {
 	position: absolute;
 	inset: -2px;
-	border: 1px solid rgba(179, 168, 255, 0.70);
+	border: 1px solid var(--blue);
 	border-radius: 3px;
 	pointer-events: none;
 }
@@ -1523,7 +1520,7 @@ function nodeStyle(node, index) {
 .calendar-hints { display: grid; gap: 5px; }
 .calendar-demo-hint { color: var(--hm-ink-faint); font-size: 10px; line-height: 1.5; }
 .day-demo-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; color: var(--hm-ink-muted); font-size: 11px; line-height: 1.6; }
-.day-demo-badge { padding: 3px 8px; border: 1px solid var(--hm-line); border-radius: 6px; color: var(--hm-accent-bright); background: rgba(129, 151, 224, 0.08); }
+.day-demo-badge { padding: 3px 8px; border: 1px solid var(--hm-line); border-radius: 6px; color: var(--hm-accent-bright); background: var(--blue-wash); }
 
 .calendar-legend {
 	display: flex;
@@ -1679,7 +1676,7 @@ function nodeStyle(node, index) {
 .zoom-backdrop {
 	position: absolute;
 	inset: 0;
-	background: rgba(10, 7, 20, 0.82);
+	background: var(--overlay);
 	-webkit-backdrop-filter: blur(4px);
 	backdrop-filter: blur(4px);
 	animation: zoom-fade-in 0.15s ease-out;
@@ -1734,7 +1731,7 @@ function nodeStyle(node, index) {
 	box-sizing: border-box;
 	border: 1px solid var(--hm-line);
 	border-radius: 9px;
-	background: rgba(179, 168, 255, 0.04);
+	background: var(--hover);
 	color: var(--hm-ink-soft);
 	box-shadow: none;
 	font-family: var(--font-sans);
@@ -1920,10 +1917,7 @@ function nodeStyle(node, index) {
 	background: var(--hm-surface);
 	border: 1px solid var(--hm-line);
 	border-radius: 26px;
-	box-shadow:
-		0 1px 2px rgba(0, 0, 0, 0.4),
-		0 28px 70px -40px rgba(0, 0, 0, 0.8),
-		inset 0 1px 0 var(--hm-line);
+	box-shadow: var(--shadow-md), var(--edge-highlight);
 }
 
 .heatmap-toolbar {
@@ -1967,7 +1961,7 @@ function nodeStyle(node, index) {
 	justify-content: center;
 	width: 38px;
 	height: 38px;
-	background: rgba(179, 168, 255, 0.04);
+	background: var(--hover);
 	border: 1px solid var(--hm-line-strong);
 	border-radius: 10px;
 	color: var(--hm-ink-strong);
@@ -1983,7 +1977,7 @@ function nodeStyle(node, index) {
 	height: clamp(440px, 64vh, 680px);
 	overflow: hidden;
 	background:
-		radial-gradient(ellipse at 50% 42%, rgba(90, 109, 177, 0.08), transparent 68%),
+		radial-gradient(ellipse at 50% 42%, var(--chip-top), transparent 68%),
 		var(--hm-surface-deep);
 	border: 1px solid var(--hm-line-soft);
 	border-radius: 18px;
@@ -2019,10 +2013,12 @@ function nodeStyle(node, index) {
 }
 
 .heat-node.is-dragging .heat-blob {
-	box-shadow: inset 0 1px 0 rgba(225, 234, 255, 0.2), 0 18px 32px -18px rgba(0, 0, 0, 0.5);
+	--liquid-color: color-mix(in srgb, var(--blue) var(--liquid-mix, 76%), var(--blue-bright));
+	box-shadow: inset 0 1px 0 var(--surface-highlight), 0 18px 32px -18px rgba(0, 0, 0, 0.5);
 }
 
 .heat-blob {
+	--liquid-color: color-mix(in srgb, var(--blue) var(--liquid-mix, 76%), var(--blue-bright));
 	--front-alpha: 0.30;
 	--mid-alpha: 0.20;
 	--back-alpha: 0.13;
@@ -2031,8 +2027,8 @@ function nodeStyle(node, index) {
 	inset: calc(var(--size) * 0.02);
 	overflow: hidden;
 	border-radius: 50%;
-	background: radial-gradient(ellipse at 28% 12%, rgba(209, 223, 255, 0.075), rgba(112, 135, 195, 0.025) 62%, rgba(21, 30, 57, 0.035));
-	box-shadow: inset 0 1px 0 rgba(225, 234, 255, 0.12), inset 0 -12px 28px rgba(6, 12, 30, 0.10);
+	background: radial-gradient(ellipse at 28% 12%, var(--blue-wash), var(--chip-top) 62%, var(--chip-bottom));
+	box-shadow: inset 0 1px 0 var(--surface-highlight), inset 0 -12px 28px rgba(6, 12, 30, 0.10);
 	isolation: isolate;
 	transition: box-shadow 180ms ease;
 }
@@ -2042,17 +2038,17 @@ function nodeStyle(node, index) {
 	position: absolute;
 	inset: 0;
 	z-index: 4;
-	border: 1px solid hsla(var(--liquid-hue, 230), 65%, 83%, var(--rim-alpha));
+	border: 1px solid color-mix(in srgb, var(--liquid-color) calc(var(--rim-alpha) * 100%), transparent);
 	border-radius: inherit;
-	background: linear-gradient(135deg, rgba(226, 236, 255, 0.035), transparent 42%, rgba(165, 184, 237, 0.025));
+	background: linear-gradient(135deg, var(--chip-top), transparent 42%, var(--chip-bottom));
 	pointer-events: none;
 }
 
 /* 三层水体分别使用带 alpha 的渐变；不降低整个气泡或文字的透明度。 */
 .heat-water {
 	--layer-offset: 0%;
-	--wave-top: hsla(var(--liquid-hue, 230), 80%, 76%, var(--front-alpha));
-	--wave-bottom: hsla(var(--liquid-hue, 230), 62%, 60%, 0.10);
+	--wave-top: color-mix(in srgb, var(--liquid-color) calc(var(--front-alpha) * 100%), transparent);
+	--wave-bottom: color-mix(in srgb, var(--liquid-color) calc(0.10 * 100%), transparent);
 	position: absolute;
 	left: -25%;
 	top: calc(var(--waterline, 62%) - 8% + var(--layer-offset));
@@ -2066,15 +2062,15 @@ function nodeStyle(node, index) {
 
 .heat-water.is-mid {
 	--layer-offset: var(--mid-offset, -3%);
-	--wave-top: hsla(var(--liquid-hue, 230), 68%, 66%, var(--mid-alpha));
-	--wave-bottom: hsla(var(--liquid-hue, 230), 56%, 50%, 0.06);
+	--wave-top: color-mix(in srgb, var(--liquid-color) calc(var(--mid-alpha) * 100%), transparent);
+	--wave-bottom: color-mix(in srgb, var(--liquid-color) calc(0.06 * 100%), transparent);
 	transform: translate3d(calc(var(--slosh-x, 0px) * 1.15), calc(var(--slosh-y, 0px) * 1.15), 0) rotate(calc(var(--slosh-rot, 0deg) * 1.15));
 }
 
 .heat-water.is-back {
 	--layer-offset: var(--back-offset, -6%);
-	--wave-top: hsla(calc(var(--liquid-hue, 230) + 10), 60%, 70%, var(--back-alpha));
-	--wave-bottom: hsla(var(--liquid-hue, 230), 50%, 48%, 0.035);
+	--wave-top: color-mix(in srgb, var(--liquid-color) calc(var(--back-alpha) * 100%), transparent);
+	--wave-bottom: color-mix(in srgb, var(--liquid-color) calc(0.035 * 100%), transparent);
 	transform: translate3d(calc(var(--slosh-x, 0px) * 1.3), calc(var(--slosh-y, 0px) * 1.3), 0) rotate(calc(var(--slosh-rot, 0deg) * 1.3));
 }
 
@@ -2154,7 +2150,7 @@ function nodeStyle(node, index) {
 .heat-label {
 	display: block;
 	max-width: 100%;
-	color: #e6eaf6;
+	color: var(--ink);
 	font-family: var(--font-sans);
 	font-size: clamp(10px, calc(var(--size) * 0.11), 15px);
 	font-weight: 500;
@@ -2170,7 +2166,7 @@ function nodeStyle(node, index) {
 }
 
 .heat-count {
-	color: rgba(205, 215, 240, 0.56);
+	color: var(--muted);
 	font-family: var(--font-mono);
 	font-size: clamp(8px, calc(var(--size) * 0.07), 10px);
 	line-height: 1.3;
@@ -2185,19 +2181,20 @@ function nodeStyle(node, index) {
 }
 
 .heat-node.is-active .heat-blob {
+	--liquid-color: color-mix(in srgb, var(--blue) var(--liquid-mix, 76%), var(--blue-bright));
 	--front-alpha: 0.38;
 	--mid-alpha: 0.24;
 	--back-alpha: 0.16;
 	--rim-alpha: 0.55;
-	box-shadow: inset 0 1px 0 rgba(225, 234, 255, 0.24), 0 0 24px -10px hsla(var(--liquid-hue, 230), 75%, 70%, 0.26);
+	box-shadow: inset 0 1px 0 var(--surface-highlight), 0 0 24px -10px color-mix(in srgb, var(--liquid-color) calc(0.26 * 100%), transparent);
 }
 
 .heat-node.is-active .heat-label {
-	color: #f4f6ff;
+	color: var(--ink);
 	font-weight: 600;
 }
 
-.heat-node.is-active .heat-count { color: rgba(215, 225, 249, 0.76); }
+.heat-node.is-active .heat-count { color: var(--ink-2); }
 
 @media (hover: hover) {
 	.heat-node:hover .heat-blob { --rim-alpha: 0.4; }
@@ -2379,11 +2376,11 @@ function nodeStyle(node, index) {
 @media (hover: hover) {
 	.heatmap-zoom:hover {
 		background: var(--hm-line);
-		border-color: rgba(179, 168, 255, 0.30);
+		border-color: var(--blue-line);
 	}
 
 	.zoom-close:hover {
-		background: rgba(179, 168, 255, 0.12);
+		background: var(--blue-wash);
 		border-color: var(--hm-line-strong);
 		color: var(--hm-ink);
 	}

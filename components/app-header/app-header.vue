@@ -2,7 +2,7 @@
 	<view class="app-header">
 		<view class="header-shell">
 			<!-- 返回按钮固定在左上角 -->
-			<text class="back" role="button" tabindex="0" @click="goBack" @keydown.enter.prevent="goBack">← 返回</text>
+			<text v-if="active !== 'home'" class="back" role="button" tabindex="0" @click="goBack" @keydown.enter.prevent="goBack">← 返回</text>
 
 			<!-- 品牌区：点击回首页 -->
 			<view class="brand" @click="go('/pages/index/index')">

@@ -2,19 +2,19 @@
 // 输出按行组织的 token 数组，页面里用嵌套 <text> 着色渲染。
 
 const COLORS = {
-  plain: '#c9d1d9',
-  keyword: '#ff7b72',
-  func: '#d2a8ff',
-  string: '#a5d6ff',
-  number: '#79c0ff',
-  comment: '#8b949e',
-  pre: '#ff7b72',
-  builtin: '#ffa657',
-  meta: '#d2a8ff',
-  tag: '#7ee787',
-  attr: '#79c0ff',
-  heading: '#58a6ff',
-  property: '#79c0ff'
+  plain: 'var(--code-ink)',
+  keyword: 'var(--code-keyword)',
+  func: 'var(--code-function)',
+  string: 'var(--code-string)',
+  number: 'var(--code-number)',
+  comment: 'var(--code-comment)',
+  pre: 'var(--code-keyword)',
+  builtin: 'var(--code-builtin)',
+  meta: 'var(--code-function)',
+  tag: 'var(--code-keyword)',
+  attr: 'var(--code-number)',
+  heading: 'var(--code-keyword)',
+  property: 'var(--code-number)'
 }
 
 const IDENT_RE = /^[A-Za-z_$][\w$]*/

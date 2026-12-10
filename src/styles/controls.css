@@ -1,0 +1,324 @@
+/*
+ * uni-app H5 picker / 下拉选项：统一到知序的纸感底色、发丝线、靛蓝强调色，
+ * 覆盖 uni-app 默认的 #fff / #007aff / #555 样式。选择器弹层和滚轮弹层都覆盖。
+ */
+body .uni-picker-container .uni-picker-custom {
+	background: var(--card, #fdfdfc) !important;
+	border: 1px solid var(--line, rgba(25, 25, 28, 0.08));
+	border-radius: var(--r-md, 14px);
+	box-shadow: var(--shadow-lg, 0 18px 36px rgba(0, 0, 0, 0.16));
+	color: var(--ink, #19191c);
+}
+
+@media screen and (min-width: 500px) and (min-height: 500px) {
+	body .uni-picker-container .uni-picker-custom {
+		width: min(320px, calc(100vw - 32px)) !important;
+	}
+}
+
+body .uni-picker-container .uni-picker-content {
+	background: var(--card, #fdfdfc) !important;
+	color: var(--ink, #19191c);
+}
+
+body .uni-picker-container .uni-picker-header:after {
+	border-bottom-color: var(--line, rgba(25, 25, 28, 0.08));
+}
+
+body .uni-picker-container .uni-picker-action {
+	font-family: inherit;
+	font-size: 14px;
+}
+
+body .uni-picker-container .uni-picker-action.uni-picker-action-cancel {
+	color: var(--muted, #6b6b73);
+}
+
+body .uni-picker-container .uni-picker-action.uni-picker-action-confirm {
+	color: var(--blue, #6b57ff);
+	font-weight: 600;
+}
+
+body .uni-picker-container .uni-picker-item {
+	color: var(--ink, #19191c);
+	font-family: inherit;
+}
+
+body .uni-selector-select .uni-picker-select {
+	background: var(--card, #fdfdfc) !important;
+	border: 1px solid var(--line, rgba(25, 25, 28, 0.08));
+	border-radius: var(--r-md, 14px);
+	box-shadow: var(--shadow-lg, 0 18px 36px rgba(0, 0, 0, 0.16));
+	padding: 6px;
+}
+
+body .uni-selector-select .uni-picker-select .uni-picker-item {
+	height: 36px;
+	line-height: 36px;
+	padding: 0 12px;
+	border-radius: var(--r-sm, 8px);
+	color: var(--ink-2, #3a3a40);
+	font-size: 13px;
+}
+
+body .uni-selector-select .uni-picker-select .uni-picker-item:hover {
+	background: var(--blue-wash, #efecff);
+	color: var(--blue, #6b57ff);
+}
+
+body .uni-selector-select .uni-picker-select .uni-picker-item.selected {
+	background: var(--blue-wash, #efecff);
+	color: var(--blue, #6b57ff);
+	font-weight: 600;
+}
+
+body .uni-picker-view-mask {
+	background-image:
+		linear-gradient(180deg, var(--card, #fdfdfc) 0%, transparent 100%),
+		linear-gradient(0deg, var(--card, #fdfdfc) 0%, transparent 100%);
+}
+
+body .uni-picker-view-indicator:before,
+body .uni-picker-view-indicator:after {
+	border-color: var(--line, rgba(25, 25, 28, 0.08));
+}
+
+/* 所有页面与移到 body 下的弹层共用；颜色仅从现有四套皮肤派生。 */
+:root,
+.page {
+	--on-accent: var(--on-dark);
+	--on-danger: var(--on-dark);
+	--warn: var(--blue);
+	--warn-soft: var(--blue-wash);
+	--warn-line: var(--blue-line);
+	--danger-wash: color-mix(in srgb, var(--clay) 10%, transparent);
+	--danger-line: color-mix(in srgb, var(--clay) 30%, transparent);
+	--overlay: color-mix(in srgb, var(--ink) 30%, transparent);
+	--selection: var(--chip-top);
+	--surface-border: var(--frame);
+	--jet-brand: linear-gradient(90deg, var(--hero-bands-a), var(--hero-bands-b) 48%, var(--hero-bands-c));
+	--uni-picker-arrow-color: var(--card);
+	--code-bg: var(--paper);
+	--code-ink: var(--ink);
+	--code-keyword: var(--blue);
+	--code-string: var(--blue-bright);
+	--code-number: var(--blue);
+	--code-comment: var(--muted);
+	--code-function: var(--ink-2);
+	--code-builtin: var(--blue-bright);
+	color-scheme: light;
+	accent-color: var(--blue);
+	scrollbar-color: var(--line-strong) var(--paper);
+}
+
+:root.theme-dark,
+.page.theme-dark {
+	--on-accent: var(--page);
+	--on-danger: var(--page);
+	--overlay: color-mix(in srgb, var(--page) 74%, transparent);
+	color-scheme: dark;
+}
+
+/* 控件沿用各页面布局，只统一材质、字体与完整的交互状态。 */
+input,
+textarea,
+select,
+button {
+	font-family: inherit;
+}
+
+input,
+textarea,
+select {
+	color: var(--ink);
+	caret-color: var(--blue);
+}
+
+input::placeholder,
+textarea::placeholder,
+.uni-input-placeholder,
+.uni-textarea-placeholder {
+	color: var(--faint);
+}
+
+button:focus-visible,
+select:focus-visible,
+[role="button"]:focus-visible,
+[role="menuitem"]:focus-visible,
+[role="option"]:focus-visible,
+uni-picker:focus-visible {
+	outline: 2px solid var(--blue);
+	outline-offset: 3px;
+}
+
+button[disabled],
+select:disabled,
+uni-picker[disabled] {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+/* 原生 select：闭合框和实际选项都声明颜色，避免暗色下白底白字。 */
+select {
+	box-sizing: border-box;
+	max-width: 100%;
+	min-height: 40px;
+	padding: 8px 12px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-sm);
+	background-color: var(--paper);
+	font-size: 13px;
+	line-height: 1.5;
+	color-scheme: inherit;
+}
+
+select option,
+select optgroup {
+	background-color: var(--card);
+	color: var(--ink);
+	font: inherit;
+}
+
+select option:checked,
+select option:not(:disabled):hover,
+select option:not(:disabled):focus {
+	background-color: var(--blue-wash);
+	color: var(--blue);
+}
+
+select option:disabled {
+	color: var(--faint);
+}
+
+/* uni picker 通过 JS 挂到 uni-app 下，必须从文档根节点继承皮肤。 */
+body .uni-picker-container .uni-picker-custom,
+body .uni-picker-container .uni-picker-content,
+body .uni-selector-select .uni-picker-select {
+	color-scheme: inherit;
+	font-family: var(--font-sans);
+}
+
+body .uni-picker-container {
+	--uni-picker-arrow-color: var(--card);
+}
+
+body .uni-picker-container .uni-picker-custom {
+	box-sizing: border-box;
+	max-width: 100%;
+	overflow: hidden;
+}
+
+body .uni-selector-select .uni-picker-select {
+	box-sizing: border-box;
+	max-height: min(360px, 60vh);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+body .uni-selector-select .uni-picker-select .uni-picker-item {
+	box-sizing: border-box;
+	min-height: 40px;
+	height: auto;
+	padding: 9px 12px;
+	line-height: 1.6;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+body .uni-selector-select .uni-picker-select .uni-picker-item.selected {
+	box-shadow: inset 3px 0 0 var(--blue);
+}
+
+body .uni-picker-container .uni-picker-mask,
+body uni-modal .uni-mask,
+body uni-actionsheet .uni-mask {
+	background-color: var(--overlay);
+}
+
+/* 底部滚轮面板保留全宽；桌面弹出选项用上面的视口约束。 */
+@media screen and (max-width: 499px), screen and (max-height: 499px) {
+	body .uni-picker-container .uni-picker-custom {
+		width: 100% !important;
+		border-radius: var(--r-lg) var(--r-lg) 0 0;
+	}
+}
+
+/* 确认框、操作菜单、输入弹框也跟随四套皮肤。 */
+body .uni-modal__bd,
+body .uni-modal__title,
+body .uni-modal__ft,
+body .uni-actionsheet__menu,
+body .uni-actionsheet__action,
+body .uni-actionsheet__cell {
+	background: var(--card);
+	color: var(--ink);
+	font-family: var(--font-sans);
+}
+
+body .uni-modal {
+	background: var(--card);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-lg);
+	box-shadow: var(--shadow-lg);
+}
+
+body .uni-modal__bd {
+	color: var(--muted);
+}
+
+body .uni-modal__btn,
+body .uni-actionsheet__cell {
+	border-color: var(--line);
+}
+
+body .uni-modal__btn_primary {
+	color: var(--blue) !important;
+}
+
+body .uni-modal__btn_default {
+	color: var(--muted) !important;
+}
+
+body .uni-actionsheet__title {
+	background: var(--card);
+	color: var(--muted);
+}
+
+body uni-toast .uni-simple-toast__text,
+body uni-toast .uni-toast {
+	background: var(--card);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-md);
+	color: var(--ink);
+	box-shadow: var(--shadow-md);
+}
+
+body uni-toast .uni-toast__content,
+body uni-toast .uni-toast__icon {
+	color: var(--ink);
+}
+
+body .uni-modal__btn:active,
+body .uni-actionsheet__cell:active {
+	background: var(--blue-wash);
+}
+
+body .uni-modal__ft::after,
+body .uni-modal__btn::after,
+body .uni-actionsheet__cell::before {
+	border-color: var(--line);
+}
+
+body .uni-modal__textarea {
+	background: var(--paper);
+	color: var(--ink);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root,
+	.page {
+		transition: none !important;
+	}
+}

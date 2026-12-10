@@ -40,6 +40,7 @@ export default {
 </script>
 
 <style>
+@import "./src/styles/controls.css";
 /* JetBrains Mono（SIL OFL 1.1，见 static/fonts/OFL.txt） */
 @font-face {
 	font-family: "JetBrains Mono";
@@ -137,7 +138,8 @@ export default {
 @property --geo-b { syntax: "<color>"; inherits: true; initial-value: rgba(0, 125, 254, 0.35); }
 @property --geo-c { syntax: "<color>"; inherits: true; initial-value: rgba(203, 0, 243, 0.25); }
 
-page {
+:root,
+.page {
 	/* 纸张与文字：白天保持蓝 / 黑 / 白 */
 	--page: #ececea;
 	--paper: #f7f7f5;
@@ -227,7 +229,7 @@ page {
 	--banner-bg: linear-gradient(180deg, #1e3a8a 0%, #0f1f4d 100%);
 	--banner-glow: rgba(107, 87, 255, 0.35);
 	--blue-line: rgba(107, 87, 255, 0.26);
-	--jet-brand: linear-gradient(90deg, #ff9419 0%, #ff021d 48%, #e600ff 100%);
+	--jet-brand: linear-gradient(90deg, var(--hero-bands-a), var(--hero-bands-b) 48%, var(--hero-bands-c));
 
 	/* 页面背景色带 / 首页大色块 / 3D 卡片：拆成颜色变量，换肤时可插值 */
 	--geo-a: rgba(107, 87, 255, 0.55);
@@ -321,12 +323,32 @@ button::after {
 	transition-timing-function: linear;
 }
 
+:root {
+	--palette-fade: 1.2s;
+	transition-property: --page, --paper, --card, --ink, --ink-2, --muted, --faint,
+		--line, --line-strong, --fill, --onfill, --shadow-color,
+		--surface-top, --surface-bottom, --panel-top, --panel-bottom, --stack-top, --stack-bottom,
+		--blue, --blue-bright, --blue-wash, --frame, --frame-strong,
+		--tint-top, --tint-bottom, --tint-soft-top, --tint-soft-bottom,
+		--chip-top, --chip-bottom, --seal-top, --seal-mid, --seal-bottom,
+		--nav-active-top, --nav-active-bottom, --orb, --blue-line, --blue-glow,
+		--feature-glow, --banner-glow, --glass-bg, --glass-border,
+		--hero-a, --hero-b, --hero-c,
+		--hero-bands-a, --hero-bands-b, --hero-bands-c, --hero-bands-d,
+		--card1-a, --card1-b, --card2-a, --card2-b, --card3-a, --card3-b,
+		--geo-a, --geo-b, --geo-c;
+	transition-duration: var(--palette-fade, 1.2s);
+	transition-timing-function: linear;
+}
+
 /* 自动轮播：每次换色用 20 秒缓慢插值，与轮播间隔一致 */
+html.zhixu-auto-palette,
 html.zhixu-auto-palette .page {
 	--palette-fade: 20s;
 }
 
 /* 手动切换深浅主题时临时改用短过渡，避免深色切换也等 20 秒 */
+html.zhixu-theme-switching,
 html.zhixu-theme-switching .page {
 	--palette-fade: 0.6s;
 }
@@ -363,10 +385,10 @@ html.zhixu-theme-switching .page {
 html.zhixu-motion-paused .page::before,
 html.zhixu-motion-paused .geometry-piece,
 html.zhixu-motion-paused .home-geometry-rail,
-html.zhixu-motion-paused .home-left-fold,
 html.zhixu-motion-paused .hero-bands,
 html.zhixu-motion-paused .geometry-crossflow,
-html.zhixu-motion-paused .geometry-afterword {
+html.zhixu-motion-paused .geometry-afterword,
+html.zhixu-motion-paused .afterword-layer {
 	animation-play-state: paused !important;
 }
 
@@ -440,6 +462,7 @@ html.zhixu-motion-paused .geometry-afterword {
  * 黑紫梅红：底色压到近黑，卡片紫黑，强调用梅红 / 品红。
  * 页面不再整体亮紫，只保留小面积紫黑与梅红光。
  */
+:root.theme-dark,
 .page.theme-dark {
 	--page: #0b0910;
 	--paper: #120e18;
@@ -534,6 +557,7 @@ html.zhixu-motion-paused .geometry-afterword {
  * 其余三套只覆盖强调色、浅底、框线、光晕与首页大色块，纸感 / 圆角 / 阴影结构不变。
  */
 
+:root.palette-moss,
 .page.palette-moss {
 	--blue: #198754;
 	--blue-bright: #0d7a68;
@@ -577,6 +601,7 @@ html.zhixu-motion-paused .geometry-afterword {
 	--card3-b: #4d7c0f;
 }
 
+:root.theme-dark.palette-moss,
 .page.theme-dark.palette-moss {
 	--page: #0a100c;
 	--paper: #0d1511;
@@ -635,6 +660,7 @@ html.zhixu-motion-paused .geometry-afterword {
 	--card3-b: #0d9488;
 }
 
+:root.palette-coral,
 .page.palette-coral {
 	--blue: #c2185b;
 	--blue-bright: #e0457b;
@@ -678,6 +704,7 @@ html.zhixu-motion-paused .geometry-afterword {
 	--card3-b: #f59e0b;
 }
 
+:root.theme-dark.palette-coral,
 .page.theme-dark.palette-coral {
 	--page: #0f0910;
 	--paper: #140c13;
@@ -736,6 +763,7 @@ html.zhixu-motion-paused .geometry-afterword {
 	--card3-b: #ff4d8d;
 }
 
+:root.palette-amber,
 .page.palette-amber {
 	--blue: #b45309;
 	--blue-bright: #d97706;
@@ -779,6 +807,7 @@ html.zhixu-motion-paused .geometry-afterword {
 	--card3-b: #78350f;
 }
 
+:root.theme-dark.palette-amber,
 .page.theme-dark.palette-amber {
 	--page: #0f0b06;
 	--paper: #130e08;
@@ -838,12 +867,12 @@ html.zhixu-motion-paused .geometry-afterword {
 }
 
 ::selection {
-	background: rgba(107, 87, 255, 0.18);
+	background: var(--selection);
 	color: var(--ink);
 }
 
 .page.theme-dark ::selection {
-	background: rgba(163, 27, 82, 0.3);
+	background: var(--selection);
 	color: var(--ink);
 }
 
@@ -959,88 +988,4 @@ html.zhixu-motion-paused .geometry-afterword {
 	}
 }
 
-/*
- * uni-app H5 picker / 下拉选项：统一到知序的纸感底色、发丝线、靛蓝强调色，
- * 覆盖 uni-app 默认的 #fff / #007aff / #555 样式。选择器弹层和滚轮弹层都覆盖。
- */
-body .uni-picker-container .uni-picker-custom {
-	background: var(--card, #fdfdfc) !important;
-	border: 1px solid var(--line, rgba(25, 25, 28, 0.08));
-	border-radius: var(--r-md, 14px);
-	box-shadow: var(--shadow-lg, 0 18px 36px rgba(0, 0, 0, 0.16));
-	color: var(--ink, #19191c);
-}
-
-@media (hover: hover) {
-	body .uni-picker-container .uni-picker-custom {
-		width: min(320px, calc(100vw - 32px)) !important;
-	}
-}
-
-body .uni-picker-container .uni-picker-content {
-	background: var(--card, #fdfdfc) !important;
-	color: var(--ink, #19191c);
-}
-
-body .uni-picker-container .uni-picker-header:after {
-	border-bottom-color: var(--line, rgba(25, 25, 28, 0.08));
-}
-
-body .uni-picker-container .uni-picker-action {
-	font-family: inherit;
-	font-size: 14px;
-}
-
-body .uni-picker-container .uni-picker-action.uni-picker-action-cancel {
-	color: var(--muted, #6b6b73);
-}
-
-body .uni-picker-container .uni-picker-action.uni-picker-action-confirm {
-	color: var(--blue, #6b57ff);
-	font-weight: 600;
-}
-
-body .uni-picker-container .uni-picker-item {
-	color: var(--ink, #19191c);
-	font-family: inherit;
-}
-
-body .uni-selector-select .uni-picker-select {
-	background: var(--card, #fdfdfc) !important;
-	border: 1px solid var(--line, rgba(25, 25, 28, 0.08));
-	border-radius: var(--r-md, 14px);
-	box-shadow: var(--shadow-lg, 0 18px 36px rgba(0, 0, 0, 0.16));
-	padding: 6px;
-}
-
-body .uni-selector-select .uni-picker-item {
-	height: 36px;
-	line-height: 36px;
-	padding: 0 12px;
-	border-radius: var(--r-sm, 8px);
-	color: var(--ink-2, #3a3a40);
-	font-size: 13px;
-}
-
-body .uni-selector-select .uni-picker-item:hover {
-	background: var(--blue-wash, #efecff);
-	color: var(--blue, #6b57ff);
-}
-
-body .uni-selector-select .uni-picker-item.selected {
-	background: var(--blue-wash, #efecff);
-	color: var(--blue, #6b57ff);
-	font-weight: 600;
-}
-
-body .uni-picker-view-mask {
-	background-image:
-		linear-gradient(180deg, var(--card, #fdfdfc) 0%, transparent 100%),
-		linear-gradient(0deg, var(--card, #fdfdfc) 0%, transparent 100%);
-}
-
-body .uni-picker-view-indicator:before,
-body .uni-picker-view-indicator:after {
-	border-color: var(--line, rgba(25, 25, 28, 0.08));
-}
 </style>

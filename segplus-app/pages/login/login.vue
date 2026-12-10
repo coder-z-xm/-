@@ -222,7 +222,7 @@
 		--sp-accent-strong: var(--blue-bright);
 		--sp-accent-wash: var(--blue-wash);
 		--sp-danger: var(--clay);
-		--sp-on-accent: var(--on-dark);
+		--sp-on-accent: var(--on-accent);
 		display: flex;
 		flex-direction: column;
 		height: 100vh;

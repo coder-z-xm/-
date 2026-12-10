@@ -272,8 +272,8 @@ function goNotes() {
 	align-items: center;
 	justify-content: center;
 	padding: 14px;
-	background: #ffffff;
-	border: 1px solid rgba(0, 0, 0, 0.08);
+	background: var(--card);
+	border: 1px solid var(--line);
 	border-radius: var(--r-md);
 	cursor: zoom-in;
 }
@@ -326,10 +326,10 @@ function goNotes() {
 	max-width: 560px;
 	margin-top: 14px;
 	padding: 12px 14px;
-	background: rgba(180, 83, 9, 0.08);
-	border: 1px solid rgba(180, 83, 9, 0.25);
+	background: var(--warn-soft);
+	border: 1px solid var(--warn-line);
 	border-radius: var(--r-sm);
-	color: var(--clay);
+	color: var(--warn);
 	font-size: 11px;
 	line-height: 1.7;
 }
@@ -385,7 +385,7 @@ function goNotes() {
 	justify-content: center;
 	gap: 16px;
 	padding: 24px;
-	background: rgba(8, 8, 12, 0.86);
+	background: var(--overlay);
 	backdrop-filter: blur(8px);
 }
 
@@ -393,7 +393,7 @@ function goNotes() {
 	width: min(88vw, 560px);
 	height: min(88vw, 560px);
 	padding: 16px;
-	background: #ffffff;
+	background: var(--card);
 	border-radius: 12px;
 }
 

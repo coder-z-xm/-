@@ -25,7 +25,7 @@
 						v-model="title"
 						:disabled="!loaded"
 						placeholder="给这条笔记起个标题"
-						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+						placeholder-style="color: var(--faint)"
 						maxlength="60"
 						@blur="flushSave"
 					/>
@@ -39,7 +39,7 @@
 							v-model="category"
 							:disabled="!loaded"
 							placeholder="自己填写，例如：学习方法、灵感"
-							:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+							placeholder-style="color: var(--faint)"
 							maxlength="20"
 							@blur="flushSave"
 						/>
@@ -52,7 +52,7 @@
 							v-model="tagsText"
 							:disabled="!loaded"
 							placeholder="用逗号分隔，例如：灵感, 阅读"
-							:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+							placeholder-style="color: var(--faint)"
 							maxlength="40"
 							@blur="flushSave"
 						/>
@@ -72,7 +72,7 @@
 						v-model="content"
 						:disabled="!loaded"
 						placeholder="记录此刻的想法…"
-						:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+						placeholder-style="color: var(--faint)"
 						:maxlength="-1"
 						@input="rememberCursor"
 						@blur="bodyBlur"

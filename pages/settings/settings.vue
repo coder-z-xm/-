@@ -20,7 +20,7 @@
 							<text class="row-desc">纸感底色与文字灰阶一起切换；自动规则在「我的」页设置。</text>
 						</view>
 
-						<switch :checked="isDark" color="#6b57ff" @change="onThemeChange" />
+						<switch :checked="isDark" :color="currentAccent(isDark)" @change="onThemeChange" />
 					</view>
 
 					<view class="row" @click="goMine">
@@ -109,7 +109,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, storeState, syncNotesFromCloud } from '../../src/core/notesStore.js'
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import { isDark, toggleTheme } from '../../src/theme.js'
-import { paletteClass, paletteInfo, paletteMode } from '../../src/core/palette.js'
+import { currentAccent, paletteClass, paletteInfo, paletteMode } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 
 const tips = [

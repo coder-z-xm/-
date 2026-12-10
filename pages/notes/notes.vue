@@ -21,7 +21,7 @@
 							confirm-type="search"
 							maxlength="60"
 							placeholder="搜索标题、正文、标签"
-							:placeholder-style="isDark ? 'color: #9a85a8' : 'color: #8c8c8f'"
+							placeholder-style="color: var(--faint)"
 							@confirm="searchFocus = false"
 							@blur="searchFocus = false"
 						/>
@@ -61,25 +61,46 @@
 					{{ searching ? '全库搜索 · ' : '' }}{{ filtered.length }} 条笔记
 				</text>
 				<view class="library-actions">
-					<button class="batch-button" :disabled="importing" @click="batchImport">批量导入文件</button>
+					<button class="batch-button" :disabled="importing" :aria-expanded="importChooser" @click="importChooser = !importChooser">批量导入 ▾</button>
 					<button class="batch-button" @click="showCodeSplitter = !showCodeSplitter">代码分割</button>
 					<text class="list-create" @click="create">＋ 新建</text>
 				</view>
 			</view>
-			<view v-if="importing || importResults.length || importError" class="batch-panel" role="status" aria-live="polite">
+			<view v-if="importChooser" class="batch-choices" role="group" aria-label="批量导入方式">
+				<button class="batch-button" @click="batchImport('folder')">选择文件夹</button>
+				<button class="batch-button" @click="batchImport()">选择文件</button>
+				<button class="batch-button" @click="batchImport('package')">导入预处理包</button>
+			</view>
+			<view v-if="importing || importResults.length || importReport.length || importError || importNotice" class="batch-panel" role="status" aria-live="polite">
 				<text>{{ importing ? `正在导入 ${importProgress.completed}/${importProgress.total} · ${importProgress.name}` : importSummary }}</text>
 				<text class="batch-hint">MD / PDF / PNG / JPG；每个文件单独建立私有笔记，云账号下先保存到本机再排队同步。</text>
+				<text class="batch-hint">预处理包：最多 8 MB、100 个 MD；重复内容保留为独立文件，并显示处理记录。</text>
+				<text v-if="importNotice" class="batch-hint">{{ importNotice }}</text>
 				<button v-if="importing" class="batch-button" @click="cancelImport">取消剩余导入</button>
 				<text v-if="importError">{{ importError }}</text>
+				<scroll-view v-if="importReport.length" scroll-y class="batch-results">
+					<view v-for="item in importReport" :key="item.relativePath" class="batch-result">
+						<text>{{ item.relativePath }} · {{ item.status === 'rejected' ? `预处理未收录：${item.message || item.code}` : item.duplicateOf ? `重复内容保留，与 ${item.duplicateOf} 相同` : '预处理校验通过' }}</text>
+					</view>
+				</scroll-view>
 				<scroll-view v-if="importResults.length" scroll-y class="batch-results">
 					<view v-for="(result, index) in importResults" :key="index" class="batch-result">
-						<text>{{ result.name }} · {{ result.status === 'saved' ? '已保存' : result.status === 'failed' ? result.error : '未导入 / 已取消' }}</text>
+						<text>{{ result.relativePath || result.name }} · {{ result.status === 'saved' ? '已保存' : result.status === 'failed' ? result.error : '未导入 / 已取消' }}</text>
 						<button v-if="result.status === 'saved'" class="batch-button" @click="detail(result.id)">打开</button>
 					</view>
 				</scroll-view>
 			</view>
 
 			<code-segmenter v-if="showCodeSplitter" />
+			<view v-if="hasImportFolders" class="folder-panel">
+				<view class="folder-head"><text>分类与文件夹目录</text><button class="batch-button" :class="{ 'is-active': !currentFolder }" @click="selectFolder('')">全部目录</button></view>
+				<scroll-view scroll-y class="folder-list">
+					<button v-for="folder in folderRows" :key="folder.path" class="folder-row" :class="{ 'is-active': currentFolder === folder.path }" :style="{ paddingLeft: 12 + folder.depth * 18 + 'px' }" :aria-pressed="currentFolder === folder.path" @click="selectFolder(folder.path)">
+						<text class="folder-name">▸ {{ folder.name }}</text><text class="folder-count">{{ folder.count }}</text>
+					</button>
+				</scroll-view>
+				<text v-if="currentFolder" class="batch-hint">{{ currentFolder }} · 包含子文件夹，按目录和文件名排列</text>
+			</view>
 			<!-- 笔记卡片 -->
 			<view class="note-grid" v-if="filtered.length > 0">
 				<view class="note-card" v-for="(row, index) in searchRows" :key="row.note.id" @click="detail(row.note.id)" @contextmenu.prevent="requestNoteDelete(row.note)">
@@ -145,8 +166,10 @@ import { ensureNotesLoaded, openNewNote, saveNote, createNoteId, storeState, vis
 import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import { currentAuthorName } from '../../src/core/permissions.js'
-import { pickFiles } from '../../src/core/fileImport.js'
+import { pickFile, pickFiles } from '../../src/core/fileImport.js'
 import { importFilesAsNotes } from '../../src/core/batchImport.js'
+import { readMarkdownImportPackage } from '../../src/core/markdownImportPackage.js'
+import { prepareDirectorySelection, buildImportFolderRows, compareImportPaths, noteInImportFolder } from '../../src/core/importFolders.js'
 import { DEFAULT_CATEGORIES } from '../../src/core/categories.js'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import { consumeSearchFocus, searchNotes, searchTextParts, searchNotePreview } from '../../src/core/search.js'
@@ -163,6 +186,10 @@ const showCodeSplitter = ref(false)
 const keyword = ref('')
 const searchFocus = ref(false)
 const importing = ref(false), importResults = ref([]), importError = ref('')
+const importReport = ref([])
+const importChooser = ref(false), importNotice = ref(''), currentFolder = ref('')
+const folderRows = computed(() => buildImportFolderRows(notes))
+const hasImportFolders = computed(() => folderRows.value.some(folder => folder.depth > 0))
 const importProgress = ref({ completed: 0, total: 0, name: '' })
 const importSummary = computed(() => {
 	const count = status => importResults.value.filter(result => result.status === status).length
@@ -173,15 +200,32 @@ const importIdentity = () => `${user.cloud}:${user.loggedIn}:${user.id || ''}`
 function cancelImport() { importController?.abort() }
 onHide(cancelImport)
 onBeforeUnmount(cancelImport)
-watch(importIdentity, () => { cancelImport(); importResults.value = []; importError.value = '' }, { flush: 'sync' })
-async function batchImport() {
+watch(importIdentity, () => { cancelImport(); importResults.value = []; importReport.value = []; importError.value = ''; importNotice.value = ''; importChooser.value = false; currentFolder.value = '' }, { flush: 'sync' })
+async function batchImport(source = 'files') {
 	if (importing.value) return
+	importChooser.value = false
 	ensureUserLoaded()
 	const identity = importIdentity()
 	importing.value = true; importResults.value = []; importError.value = ''
+	importReport.value = []; importNotice.value = ''; importProgress.value = { completed: 0, total: 0, name: '' }
 	importController = new AbortController()
 	try {
-		const files = await pickFiles({ signal: importController.signal })
+		let files
+		if (source === 'package') {
+			const selected = await pickFile({ accept: '.json', signal: importController.signal })
+			if (!selected || importController.signal.aborted || importIdentity() !== identity) return
+			const pack = await readMarkdownImportPackage(selected, { signal: importController.signal })
+			if (importController.signal.aborted || importIdentity() !== identity) return
+			files = pack.files; importReport.value = pack.results
+			if (!files.length) { importError.value = '包中没有可导入的 Markdown，请查看预处理记录'; return }
+		} else if (source === 'folder') {
+			const selection = await pickFiles({ signal: importController.signal, directory: true })
+			if (importController.signal.aborted || importIdentity() !== identity) return
+			const folder = prepareDirectorySelection(selection)
+			files = folder.files
+			importNotice.value = '按原目录层级导入，支持 MD / PDF / PNG / JPG；' + (folder.ignored ? `${folder.ignored} 个其他格式文件未导入。` : '导入后在目录中浏览。')
+			if (selection.length && !files.length) { importError.value = '文件夹中没有支持的笔记文件'; return }
+		} else files = await pickFiles({ signal: importController.signal })
 		if (!files.length || importController.signal.aborted || importIdentity() !== identity) return
 		await ensureNotesLoaded()
 		if (importController.signal.aborted || importIdentity() !== identity) return
@@ -227,9 +271,11 @@ const searching = computed(() => keyword.value.trim().length > 0)
 const filtered = computed(() => {
 	if (searching.value) return searchNotes(notes, keyword.value)
 
-	return current.value === '全部'
+	const list = current.value === '全部'
 		? notes.slice()
 		: notes.filter(note => note.category === current.value)
+	const scoped = list.filter(note => noteInImportFolder(note, currentFolder.value))
+	return hasImportFolders.value ? scoped.sort((a, b) => compareImportPaths(a.category || '未分类', b.category || '未分类') || compareImportPaths(a.title, b.title)) : scoped
 })
 
 const searchRows = computed(() => filtered.value.map(note => ({
@@ -242,9 +288,14 @@ const searchRows = computed(() => filtered.value.map(note => ({
 })))
 
 function selectCategory(category) {
+	currentFolder.value = ''
 	current.value = category
 	keyword.value = ''
 	searchFocus.value = false
+}
+
+function selectFolder(path) {
+	currentFolder.value = path; current.value = '全部'; keyword.value = ''; searchFocus.value = false
 }
 
 function clearSearch() {
@@ -271,6 +322,15 @@ function ai() {
 
 <style scoped>
 .library-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.batch-choices { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; margin-bottom: 14px; border: 1px solid var(--frame); border-radius: var(--r-md); background: var(--card); box-shadow: var(--shadow-sm); }
+.folder-panel { display: grid; gap: 10px; margin: 18px 0; padding: 16px; border: 1px solid var(--frame); border-radius: var(--r-md); background: var(--card); }
+.folder-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--ink); }
+.folder-list { max-height: 260px; }
+.folder-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 36px; padding: 7px 12px; border-radius: var(--r-sm); color: var(--ink-2); font-size: 12px; text-align: left; cursor: pointer; }
+.folder-name { min-width: 0; overflow-wrap: anywhere; }
+.folder-count { color: var(--faint); font-family: var(--font-mono); }
+.folder-row.is-active, .batch-button.is-active { background: var(--blue-wash); color: var(--blue); }
+@media (hover: hover) { .folder-row:hover, .batch-choices .batch-button:hover { background: var(--blue-wash); color: var(--blue); } }
 .batch-button { margin: 0; padding: 5px 10px; font-size: 12px; line-height: 1.7; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .batch-panel { display: grid; gap: 10px; padding: 16px; margin: 16px 0; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 13px; }
 .batch-hint { font-size: 12px; color: var(--muted); line-height: 1.7; }
@@ -401,7 +461,7 @@ function ai() {
 		inset 0 1px 0 rgba(255, 255, 255, 0.14),
 		0 2px 6px rgba(0, 0, 0, 0.4),
 		0 10px 22px -12px var(--blue-glow);
-	color: #ffffff;
+	color: var(--on-dark);
 }
 
 /* 列表标题 */
@@ -423,17 +483,17 @@ function ai() {
 .local-warning {
 	margin-top: 22px;
 	padding: 12px 14px;
-	border: 1px solid rgba(254, 40, 87, 0.24);
+	border: 1px solid var(--danger-line);
 	border-radius: var(--r-sm);
-	background: rgba(254, 40, 87, 0.06);
+	background: var(--danger-wash);
 	color: var(--clay);
 	font-size: 11px;
 	line-height: 1.7;
 }
 
 .recovery-note {
-	border-color: rgba(0, 125, 254, 0.24);
-	background: rgba(0, 125, 254, 0.06);
+	border-color: var(--blue-line);
+	background: var(--blue-wash);
 	color: var(--blue);
 }
 

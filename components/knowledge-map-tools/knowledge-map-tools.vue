@@ -243,7 +243,7 @@ defineExpose({
 	pointer-events: none;
 }
 .map-tools > * { pointer-events: auto; }
-.map-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.18); touch-action: none; }
+.map-backdrop { position: absolute; inset: 0; background: var(--overlay); touch-action: none; }
 .map-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .map-button { margin: 0; min-height: 36px; padding: 7px 12px; font-size: 12px; line-height: 1.6; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; }
 .map-button.is-active, .map-swatch.is-active { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-wash); }
@@ -271,7 +271,7 @@ defineExpose({
 .map-field { display: grid; gap: 6px; flex: 1; min-width: 140px; color: var(--muted); font-size: 12px; }
 .map-select { width: 100%; min-width: 0; height: 40px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
 .map-width-choice { min-width: 36px; padding: 6px; }
-.map-primary { background: var(--blue); color: var(--onfill); border-color: var(--blue); }
+.map-primary { background: var(--blue); color: var(--on-accent); border-color: var(--blue); }
 .map-preview { padding: 14px 12px; }
 .map-preview-line { position: relative; width: 100%; border-top-color: currentColor; }
 .map-preview-arrow { position: absolute; right: -1px; top: -6px; border-left: 10px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
