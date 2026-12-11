@@ -1,212 +1,48 @@
 <template>
-	<view class="page segplus-page" :class="[{ 'theme-dark': isDarkMode }, paletteClass]">
-		<app-header :back="true" />
-
-		<view class="segplus-stage login-stage">
-			<view class="login-shell">
-		<view class="card">
-			<text class="logo">Segplus</text>
-			<text class="subtitle">登录后可以把源码保存到云端，并生成只读分享链接</text>
-
-			<view v-if="!cloudReady" class="notice">
-				<text class="notice-text">当前环境未连接云服务空间。请在 HBuilderX 中「运行到浏览器」并关联 uniCloud 空间后再试；命令行构建的静态包不包含服务空间。</text>
-			</view>
-
-			<view v-if="!session && linking" class="notice">
-				<text class="notice-text">正在使用知序账号登录 Segplus…</text>
-			</view>
-			<view v-else-if="!session && zhixuLinked && cloudReady" class="notice">
-				<text class="notice-text">检测到知序已登录，但自动关联失败：可能云端还没更新 segplus-auth，或 segplus-auth 与 zhixu-* 的 ZHIXU_TOKEN_SECRET 不一致。可先手动登录，或回知序重新登录后再试。</text>
-			</view>
-
-			<template v-if="session">
-				<view class="who">
-					<text class="who-name">{{ session.user.nickname }}</text>
-					<text class="who-meta">@{{ session.user.username }}</text>
-				</view>
-				<text class="hint">
-					{{ session.zhixuUid ? '当前 Segplus 会话由知序账号自动关联，不需单独登录；退不退出由知序主应用决定。' : '登录状态已保存在本机浏览器，token 有效期 7 天。' }}
-				</text>
-				<view class="actions">
-					<view class="btn primary" @click="goHome"><text class="btn-text primary-text">回到阅读器</text></view>
-					<view v-if="!session.zhixuUid" class="btn" @click="logout"><text class="btn-text">退出登录</text></view>
-				</view>
-			</template>
-
-			<template v-else>
-				<view class="tabs">
-					<view class="tab" :class="{ active: mode === 'login' }" @click="mode = 'login'">
-						<text class="tab-text" :class="{ active: mode === 'login' }">登录</text>
-					</view>
-					<view class="tab" :class="{ active: mode === 'register' }" @click="mode = 'register'">
-						<text class="tab-text" :class="{ active: mode === 'register' }">注册</text>
-					</view>
-				</view>
-
-				<input
-					v-model="form.username"
-					class="field"
-					:maxlength="32"
-					placeholder="账号（3–32 位字母、数字或 _ @ . + -）"
-					placeholder-class="field-ph"
-				/>
-				<input
-					v-model="form.password"
-					class="field"
-					type="password"
-					:maxlength="64"
-					placeholder="密码（6–64 位）"
-					placeholder-class="field-ph"
-				/>
-				<input
-					v-if="mode === 'register'"
-					v-model="form.nickname"
-					class="field"
-					:maxlength="20"
-					placeholder="昵称（可选，默认用账号）"
-					placeholder-class="field-ph"
-				/>
-
-				<text v-if="error" class="error">{{ error }}</text>
-
-				<view class="actions">
-					<view class="btn primary" :class="{ disabled: busy }" @click="submit">
-						<text class="btn-text primary-text">{{ busy ? '请稍候…' : (mode === 'login' ? '登录' : '注册并登录') }}</text>
-					</view>
-					<view class="btn" @click="goHome"><text class="btn-text">返回</text></view>
-				</view>
-
-				<text class="hint">已登录知序主应用时会自动关联，无需在这里登录；下面只用于独立的 Segplus 账号。密码只存 scrypt 哈希，不存明文。</text>
-			</template>
-			</view>
-			</view>
-		</view>
-
-		<app-footer />
-	</view>
+  <view class="page segplus-page" :class="[{ 'theme-dark': isDark }, paletteClass]">
+    <app-header :back="true" />
+    <view class="segplus-stage login-stage"><view class="login-shell"><view class="card">
+      <text class="logo">Segplus</text>
+      <text class="subtitle">与知序共用账号，登录、退出和资料修改同步生效。</text>
+      <view v-if="user.cloud" class="who"><text class="who-name">{{ user.name }}</text><text class="who-meta">@{{ user.username }} · 知序账号</text></view>
+      <text class="hint">{{ linking ? '正在同步账号…' : session ? '账号已同步，可以使用云端代码库。' : user.cloud ? '账号已登录，云端代码库暂未连接。检查网络后可重试。' : '登录知序账号后，即可使用 Segplus 云端代码库。' }}</text>
+      <view class="actions">
+        <button class="btn primary" @click="manageAccount">{{ user.cloud ? '管理知序账号' : '登录知序账号' }}</button>
+        <button v-if="user.cloud && !session" class="btn" :disabled="linking" @click="syncSession">重新同步</button>
+        <button class="btn" @click="goHome">回到阅读器</button>
+      </view>
+    </view></view></view>
+    <app-footer />
+  </view>
 </template>
-
-<script>
-	import {
-		CloudError,
-		cloudLogin,
-		cloudLogout,
-		cloudRegister,
-		ensureCloudSession,
-		hasZhixuSession,
-		isCloudAvailable,
-		readCloudSession
-	} from '../../common/cloud.js'
-	import AppHeader from '../../../components/app-header/app-header.vue'
-	import AppFooter from '../../../components/app-footer/app-footer.vue'
-	import { isDark } from '../../../src/theme.js'
-	import { paletteClass as paletteClassRef } from '../../../src/core/palette.js'
-
-	export default {
-		components: { AppHeader, AppFooter },
-		data() {
-			return {
-				cloudReady: false,
-				session: null,
-				zhixuLinked: false,
-				linking: false,
-				mode: 'login',
-				busy: false,
-				error: '',
-				form: {
-					username: '',
-					password: '',
-					nickname: ''
-				}
-			}
-		},
-		computed: {
-			isDarkMode() {
-				return isDark.value
-			},
-			paletteClass() {
-				return paletteClassRef.value
-			}
-		},
-		onLoad() {
-			this.syncSession()
-		},
-		onShow() {
-			this.syncSession()
-		},
-		methods: {
-			async syncSession() {
-				this.cloudReady = isCloudAvailable()
-				this.zhixuLinked = hasZhixuSession()
-
-				const cached = readCloudSession()
-				if (cached) {
-					this.session = cached
-					return
-				}
-
-				// 知序已登录时静默换一个 Segplus 会话，成功后直接显示已登录状态
-				this.linking = this.cloudReady && this.zhixuLinked
-				this.session = await ensureCloudSession()
-				this.linking = false
-			},
-			goHome() {
-				const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
-				if (pages.length > 1) {
-					uni.navigateBack()
-				} else {
-					uni.reLaunch({ url: '/segplus-app/pages/index/index' })
-				}
-			},
-			async submit() {
-				if (this.busy) return
-
-				const username = String(this.form.username || '').trim()
-				const password = String(this.form.password || '')
-				const nickname = String(this.form.nickname || '').trim()
-
-				if (!username || !password) {
-					this.error = '请输入账号和密码'
-					return
-				}
-				if (this.mode === 'register' && password.length < 6) {
-					this.error = '密码至少 6 位'
-					return
-				}
-
-				this.busy = true
-				this.error = ''
-				try {
-					if (this.mode === 'login') {
-						await cloudLogin({ username, password })
-					} else {
-						await cloudRegister({ username, password, nickname })
-					}
-					this.session = readCloudSession()
-					uni.showToast({ title: this.mode === 'login' ? '已登录' : '注册成功', icon: 'none' })
-					this.goHome()
-				} catch (err) {
-					this.error = err instanceof CloudError ? err.message : '登录失败，请稍后再试'
-				} finally {
-					this.busy = false
-				}
-			},
-			async logout() {
-				if (this.busy) return
-				this.busy = true
-				try {
-					await cloudLogout()
-					this.session = null
-					this.form.password = ''
-					uni.showToast({ title: '已退出登录', icon: 'none' })
-				} finally {
-					this.busy = false
-				}
-			}
-		}
-	}
+<script setup>
+import { onBeforeUnmount, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { ensureCloudSession, subscribeCloudSession } from '../../common/cloud.js'
+import { user, ensureUserLoaded } from '../../../src/core/userStore.js'
+import { isDark } from '../../../src/theme.js'
+import { paletteClass } from '../../../src/core/palette.js'
+import AppHeader from '../../../components/app-header/app-header.vue'
+import AppFooter from '../../../components/app-footer/app-footer.vue'
+const session = ref(null), linking = ref(false)
+let sequence = 0
+async function syncSession() {
+  ensureUserLoaded()
+  const run = ++sequence
+  linking.value = true
+  const linked = await ensureCloudSession()
+  if (run === sequence) { session.value = linked; linking.value = false }
+}
+const unsubscribe = subscribeCloudSession(linked => { session.value = linked })
+onShow(syncSession)
+onBeforeUnmount(() => { sequence++; unsubscribe() })
+function manageAccount() { uni.navigateTo({ url: '/pages/login/login?mode=cloud' }) }
+function goHome() {
+  const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+  if (pages.length > 1) uni.navigateBack()
+  else uni.reLaunch({ url: '/segplus-app/pages/index/index' })
+}
 </script>
-
 <style scoped>
 	.segplus-page {
 		--sp-bg: var(--page);

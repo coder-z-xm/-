@@ -159,6 +159,7 @@ import { cloudGetNote } from '../../src/core/cloud.js'
 import { fromCloudNote } from '../../src/core/cloudModel.js'
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import { canEditNote, canReadNote } from '../../src/core/permissions.js'
+import { getSharedSample } from '../../src/data/sharedSamples.js'
 import {
 	ensureSocialLoaded,
 	isFavorite,
@@ -252,7 +253,7 @@ function safeDecode(value) {
 	}
 }
 
-const localNote = computed(() => notes.find(item => item.id === id.value))
+const localNote = computed(() => notes.find(item => item.id === id.value) || getSharedSample(id.value))
 const note = computed(() => localNote.value || (canReadNote(remoteNote.value) || user.cloud && user.loggedIn && sharedFor.value === user.id ? remoteNote.value : null))
 
 /**
@@ -266,7 +267,7 @@ async function loadRemoteIfNeeded() {
 	}
 
 	const raw = getNoteById(id.value)
-	if (raw && !Number(raw.cloudVersion)) return
+	if (getSharedSample(id.value) || raw && !Number(raw.cloudVersion)) return
 
 	loadingRemote.value = true
 	remoteError.value = ''

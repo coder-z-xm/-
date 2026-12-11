@@ -1,4 +1,4 @@
-import { normalizeFormulaCard, normalizeFormulaCards } from './formulaCards.js'
+import { normalizeFormulaCard, normalizeFormulaCards, getFormulaTemplate } from './formulaCards.js'
 
 export const cardMarker = id => `:::zhixu-card ${id}`
 
@@ -38,6 +38,31 @@ export function splitNoteDocument(content, inputCards, { appendUnplaced = true }
 
 export function removeCardReference(content, id) {
 	return documentLines(content).filter(line => line.cardId !== id).map(line => line.text).join('')
+}
+
+/** Exact editable ranges; formula references stay in storage, outside text inputs. */
+export function editorDocumentBlocks(content, inputCards) {
+	const source = String(content || ''), cards = normalizeFormulaCards(inputCards)
+	const byId = new Map(cards.map(card => [card.id, card])), used = new Set(), blocks = []
+	let start = 0, key = 'start'
+	for (const line of documentLines(source)) {
+		if (!byId.has(line.cardId) || used.has(line.cardId)) continue
+		blocks.push({ kind: 'text', key, start, end: line.start, text: source.slice(start, line.start) })
+		blocks.push({ kind: 'card', key: line.cardId, card: byId.get(line.cardId), inline: true })
+		used.add(line.cardId); start = line.end; key = 'after-' + line.cardId
+	}
+	blocks.push({ kind: 'text', key, start, end: source.length, text: source.slice(start) })
+	for (const card of cards) if (!used.has(card.id)) blocks.push({ kind: 'card', key: card.id, card, inline: false })
+	return blocks
+}
+
+export function notePreviewText(note, limit = 150) {
+	const cards = normalizeFormulaCards(note?.cards), byId = new Map(cards.map(card => [card.id, card]))
+	const text = documentLines(note?.content || note?.summary || '').map(line => {
+		if (!byId.has(line.cardId)) return line.text
+		return ` 公式：${getFormulaTemplate(byId.get(line.cardId)).name} `
+	}).join('').replace(/\s+/g, ' ').trim()
+	return text.slice(0, limit)
 }
 
 export function insertCardReference(content, card, cursor) {

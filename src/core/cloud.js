@@ -11,6 +11,28 @@ const SESSION_KEY = 'zhixu:cloud-session:v1'
 
 // localStorage 不可用（隐私模式 / 配额满）时，至少让当前页面会话可用
 let memorySession = null
+let sessionKnown = false
+const sessionListeners = new Set()
+export function subscribeCloudSession(listener) {
+	sessionListeners.add(listener)
+	return () => sessionListeners.delete(listener)
+}
+function notifySession() {
+	for (const listener of sessionListeners) listener(readCloudSession())
+}
+if (typeof window !== 'undefined') window.addEventListener('storage', event => {
+	if (event.key === SESSION_KEY || event.key === null) {
+		memorySession = null
+		sessionKnown = false
+		notifySession()
+	}
+})
+function assertSession(session) {
+	const current = readCloudSession()
+	if (current?.token !== session.token || current?.user.uid !== session.user.uid) {
+		throw new CloudError('SESSION_CHANGED', '账号已变化，请重新操作')
+	}
+}
 
 export class CloudError extends Error {
 	constructor(code, message, detail) {
@@ -57,7 +79,7 @@ function normalizeSession(parsed) {
 }
 
 export function readCloudSession() {
-	if (memorySession) return memorySession
+	if (sessionKnown) return memorySession
 
 	const storage = getStorage()
 	if (!storage) return null
@@ -77,28 +99,28 @@ export function saveCloudSession(session) {
 	if (!normalized) return
 
 	memorySession = normalized
+	sessionKnown = true
 
 	const storage = getStorage()
-	if (!storage) return
-
 	try {
-		storage.setItem(SESSION_KEY, JSON.stringify(normalized))
+		storage?.setItem(SESSION_KEY, JSON.stringify(normalized))
 	} catch (error) {
 		console.warn('[cloud] 保存登录状态失败', error)
 	}
+	notifySession()
 }
 
 export function clearCloudSession() {
 	memorySession = null
+	sessionKnown = true
 
 	const storage = getStorage()
-	if (!storage) return
-
 	try {
-		storage.removeItem(SESSION_KEY)
+		storage?.removeItem(SESSION_KEY)
 	} catch (error) {
 		// 忽略：内存态已清空
 	}
+	notifySession()
 }
 
 export function hasCloudSession() {
@@ -179,6 +201,7 @@ export async function cloudLogin({ username, password }) {
 export async function cloudMe() {
 	const session = requireSession()
 	const result = await invoke(getAuth(), 'me', { token: session.token })
+	assertSession(session)
 	saveCloudSession({ token: session.token, user: result.user })
 	return result.user
 }
@@ -190,6 +213,7 @@ export async function cloudUpdateProfile({ nickname, bio }) {
 		nickname,
 		bio
 	})
+	assertSession(session)
 	saveCloudSession({ token: session.token, user: result.user })
 	return result.user
 }

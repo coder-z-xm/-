@@ -3,7 +3,7 @@
 		<template v-for="(block, index) in blocks" :key="block.kind === 'card' ? block.card.id : 'text-' + index">
 			<note-markdown v-if="block.kind === 'markdown'" :content="block.content" />
 			<view v-else class="document-card">
-				<formula-card :model-value="cardDrafts[block.card.id] || block.card" :saveable="saveable" @update:model-value="$emit('update-card', $event)" @save="$emit('save-card', $event)" />
+				<inline-formula :model-value="cardDrafts[block.card.id] || block.card" :saveable="saveable" @update:model-value="$emit('update-card', $event)" @save="$emit('save-card', $event)" />
 				<slot name="card-actions" :card="block.card" :inline="block.inline" />
 			</view>
 		</template>
@@ -15,7 +15,7 @@
 import { computed } from 'vue'
 import { splitNoteDocument } from '../../src/core/noteDocument.js'
 import NoteMarkdown from '../note-markdown/note-markdown.vue'
-import FormulaCard from '../formula-card/formula-card.vue'
+import InlineFormula from '../inline-formula/inline-formula.vue'
 const props = defineProps({
 	content: { type: String, default: '' },
 	cards: { type: Array, default: () => [] },

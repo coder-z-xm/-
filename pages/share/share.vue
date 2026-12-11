@@ -55,7 +55,7 @@
 					</view>
 
 					<text class="post-title">{{ note.title }}</text>
-					<text class="post-desc">{{ note.summary }}</text>
+					<text class="post-desc">{{ notePreviewText(note) }}</text>
 					<note-metrics :note="note" />
 
 					<view class="chips">
@@ -118,6 +118,9 @@ import { sortPublicNotes } from '../../src/core/socialModel.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import { communityNotes } from '../../src/data/sharedSamples.js'
+import { notePreviewText } from '../../src/core/noteDocument.js'
+import { user } from '../../src/core/userStore.js'
 
 onShow(() => {
 	ensureSocialLoaded()
@@ -131,7 +134,7 @@ const sortOptions = [
 	{ id: 'popular', label: '热门' }
 ]
 const sortHint = computed(() => ({ recommended: '优先关注作者', latest: '按最近更新', popular: socialSyncState.lastSyncedAt ? '按云端点赞' : '按本机点赞' })[sortMode.value])
-const sharedNotes = computed(() => sortPublicNotes(notes, sortMode.value, { likeCount, isFollowing }))
+const sharedNotes = computed(() => sortPublicNotes(communityNotes(notes, user.id), sortMode.value, { likeCount, isFollowing }))
 
 function pad(value) {
 	return value < 10 ? '0' + value : String(value)

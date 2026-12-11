@@ -17,7 +17,8 @@ import {
 	cloudRegister as requestCloudRegister,
 	cloudUpdateProfile,
 	isCloudAvailable,
-	readCloudSession
+	readCloudSession,
+	subscribeCloudSession
 } from './cloud.js'
 
 const STORAGE_KEY = 'zhixu:user:v1'
@@ -37,6 +38,13 @@ export const user = reactive(emptyUser())
 
 let loaded = false
 let refreshing = false
+// 统一登录入口、Segplus 和跨标签页会话变化都更新同一份身份。
+subscribeCloudSession(session => {
+	if (session) {
+		applyCloudSession(session)
+		removeLocalIdentity()
+	} else if (user.cloud) resetUser()
+})
 
 export function ensureUserLoaded() {
 	if (loaded) return user
@@ -95,18 +103,20 @@ function applyCloudSession(session) {
 async function refreshCloudUser() {
 	if (refreshing) return
 	refreshing = true
+	const original = readCloudSession()
+	const unchanged = () => readCloudSession()?.token === original?.token && readCloudSession()?.user.uid === original?.user.uid
 
 	try {
 		const remote = await cloudMe()
 		const session = readCloudSession()
-		if (session) applyCloudSession({ ...session, user: remote })
+		if (session && unchanged()) applyCloudSession({ ...session, user: remote })
 	} catch (error) {
-		if (
+		if (unchanged() && (
 			error?.code === 'TOKEN_INVALID' ||
 			error?.code === 'TOKEN_EXPIRED' ||
 			error?.code === 'NO_SESSION' ||
 			error?.code === 'ACCOUNT_NOT_FOUND'
-		) {
+		)) {
 			clearCloudSession()
 			resetUser()
 			showToast('云端登录已过期，请重新登录')

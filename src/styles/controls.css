@@ -84,6 +84,12 @@ body .uni-picker-view-indicator:after {
 }
 
 /* 所有页面与移到 body 下的弹层共用；颜色仅从现有四套皮肤派生。 */
+/* 带操作按钮的卡片保持位置稳定，防止 hover 位移改变按下与松开的命中区域。 */
+.page .note-card:has(.note-actions),
+.page .post:has(.note-actions) {
+	transform: none;
+}
+
 :root,
 .page {
 	--on-accent: var(--on-dark);

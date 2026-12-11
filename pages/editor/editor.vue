@@ -16,7 +16,9 @@
 					<button class="edit-tool" :disabled="!canUndo" @click="undoEdit">↶ 撤销</button>
 					<button class="edit-tool" :disabled="!canRedo" @click="redoEdit">↷ 重做</button>
 					<button class="edit-tool" @click="previewMarkdown = !previewMarkdown">{{ previewMarkdown ? '继续编辑' : '预览 Markdown' }}</button>
-					<picker :range="cardNames" @change="addSelectedCard"><view class="edit-tool">＋ 交互卡片</view></picker>
+					<picker :range="cardNames" :disabled="!loaded" @change="addSelectedCard"><view class="edit-tool">＋ 公式</view></picker>
+					<button class="edit-tool" :disabled="!loaded" @click="symbolsOpen = true">＋ 字符</button>
+					<button class="edit-tool" @click="sourceMode = !sourceMode; previewMarkdown = false">{{ sourceMode ? '排版编辑' : 'Markdown 源码' }}</button>
 				</view>
 				<view class="field">
 					<text class="label">标题 / Title</text>
@@ -62,10 +64,11 @@
 				<view class="field field-body">
 					<view class="label-row">
 						<text class="label">正文 / Body</text>
-						<text class="counter">{{ content.length }} 字</text>
+					<text class="counter">{{ visibleLength }} 字{{ cards.length ? ' · ' + cards.length + ' 个公式' : '' }}</text>
 					</view>
 
 					<note-document v-if="previewMarkdown" :content="content" :cards="cards" @update-card="updateCardById" />
+					<note-body-editor v-else-if="!sourceMode" v-model="content" :cards="cards" :disabled="!loaded" @cursor="rememberCursor" @blur="flushSave" @update-card="updateCardById" @remove-card="removeCardById" @place-card="placeCard" />
 					<textarea
 						v-else
 						class="textarea"
@@ -77,16 +80,9 @@
 						@input="rememberCursor"
 						@blur="bodyBlur"
 					/>
-					<text class="attach-hint">把光标放在正文中，再点「＋ 交互卡片」，卡片会插入该位置。预览中可直接调节参数。</text>
+					<text class="attach-hint">把光标放在正文中，点击「＋ 公式」或「＋ 字符」插入。公式上悬停或聚焦可查看图像、调节参数。</text>
 				</view>
 
-				<view v-if="cards.length && !previewMarkdown" class="field note-card-list">
-					<view v-for="(card, index) in cards" :key="card.id" class="note-card-item">
-						<formula-card :model-value="card" :image-toggle="true" @update:model-value="updateCard(index, $event)" />
-						<button class="edit-tool" @click="placeCard(card)">放到正文光标处</button>
-						<button class="edit-tool card-remove" @click="removeCard(index)">移除这张卡片</button>
-					</view>
-				</view>
 
 				<view class="field field-attach">
 					<view class="label-row">
@@ -171,6 +167,7 @@
 				>{{ storeState.recoveryNotice }}（点击关闭）</text>
 			</view>
 		</view>
+		<symbol-picker v-if="symbolsOpen" @close="symbolsOpen = false" @insert="insertSymbol" />
 		<app-footer />
 	</view>
 </template>
@@ -182,9 +179,11 @@ import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'
 import { currentAccent, paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
-import FormulaCard from '../../components/formula-card/formula-card.vue'
+import NoteBodyEditor from '../../components/note-body-editor/note-body-editor.vue'
+import SymbolPicker from '../../components/symbol-picker/symbol-picker.vue'
+import { insertCharacter } from '../../src/core/symbols.js'
 import NoteDocument from '../../components/note-document/note-document.vue'
-import { insertCardReference, removeCardReference, mergeImportedDocument } from '../../src/core/noteDocument.js'
+import { insertCardReference, removeCardReference, mergeImportedDocument, editorDocumentBlocks } from '../../src/core/noteDocument.js'
 import NoteAttachments from '../../components/note-attachments/note-attachments.vue'
 import { linkCloudAttachment, unlinkCloudAttachment } from '../../src/core/attachmentLinks.js'
 import { createEditHistory } from '../../src/core/editHistory.js'
@@ -220,6 +219,8 @@ const published = ref(false)
 const attachments = ref([])
 const cards = ref([])
 const previewMarkdown = ref(false)
+const sourceMode = ref(false), symbolsOpen = ref(false)
+const visibleLength = computed(() => editorDocumentBlocks(content.value, cards.value).filter(block => block.kind === 'text').reduce((sum, block) => sum + block.text.length, 0))
 let bodyCursor = null
 const cardOptions = formulaTemplates()
 const cardNames = cardOptions.map(item => `${item.category} · ${item.name}`)
@@ -430,7 +431,13 @@ function addSelectedCard(event) {
 		const card = createFormulaCard(template.id)
 		if (!placeCard(card)) return
 		cards.value = [...cards.value, card]
+		if (!title.value.trim()) title.value = template.name.slice(0, 60)
 	}
+}
+function insertSymbol(character) {
+	if (!loaded.value) return
+	const inserted = insertCharacter(content.value, character, bodyCursor)
+	content.value = inserted.content; bodyCursor = inserted.cursor
 }
 function rememberCursor(event) {
 	const cursor = event?.detail?.cursor
@@ -445,10 +452,10 @@ function placeCard(card) {
 	} catch (error) { uni.showToast({ title: error.message, icon: 'none' }); return false }
 }
 function updateCardById(card) { cards.value = cards.value.map(item => item.id === card.id ? card : item) }
-function updateCard(index, card) { cards.value = cards.value.map((item, i) => i === index ? card : item) }
-function removeCard(index) {
-	content.value = removeCardReference(content.value, cards.value[index].id)
-	cards.value = cards.value.filter((_, i) => i !== index)
+function removeCardById(id) {
+	content.value = removeCardReference(content.value, id)
+	cards.value = cards.value.filter(card => card.id !== id)
+	bodyCursor = null
 }
 
 function markDirty() {

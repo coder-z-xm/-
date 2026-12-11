@@ -87,7 +87,7 @@ test('知序已登录时自动换出 Segplus 会话并记住关联账号', async
 	assert.equal(hasZhixuSession(), true)
 })
 
-test('手动登录的 Segplus 会话优先，不会被知序账号替换', async () => {
+test('旧的独立 Segplus 会话不能覆盖知序身份', async () => {
 	saveCloudSession({
 		token: 'manual-token',
 		user: { uid: 'u_manual', username: 'm', nickname: '手动账号' }
@@ -96,9 +96,9 @@ test('手动登录的 Segplus 会话优先，不会被知序账号替换', async
 
 	const session = await ensureCloudSession()
 
-	assert.equal(session.token, 'manual-token')
-	assert.equal(session.zhixuUid, '')
-	assert.equal(calls.length, 0)
+	assert.equal(session.token, 'sp:zt:' + UID_A)
+	assert.equal(session.zhixuUid, UID_A)
+	assert.equal(calls.length, 1)
 })
 
 test('知序换成另一个账号时作废旧会话并重新关联', async () => {
@@ -133,7 +133,7 @@ test('知序退出后，由知序关联出的 Segplus 会话一并失效', async
 	assert.equal(calls.length, 0)
 })
 
-test('换会话失败时只返回 null，不抛异常，也不阻塞手动登录', async () => {
+test('换会话失败时返回 null，绝不回退到其他独立账号', async () => {
 	loginZhixu(UID_A, 'zt:' + UID_A)
 	authBehavior = async () => ({ ok: false, code: 'TOKEN_EXPIRED', message: '知序登录已过期' })
 
@@ -141,6 +141,42 @@ test('换会话失败时只返回 null，不抛异常，也不阻塞手动登录
 
 	assert.equal(session, null)
 	assert.equal(readCloudSession(), null)
+})
+
+test('账号切换时旧的异步关联结果不能覆盖新账号', async () => {
+	loginZhixu(UID_A, 'zt:' + UID_A)
+	let finishA
+	authBehavior = payload => payload.token.endsWith(UID_A) ? new Promise(resolve => { finishA = resolve }) : linkResult(payload, UID_B)
+	const pending = ensureCloudSession()
+	loginZhixu(UID_B, 'zt:' + UID_B)
+	const current = await ensureCloudSession()
+	finishA(linkResult({ token: 'zt:' + UID_A }, UID_A))
+	assert.equal(await pending, null)
+	assert.equal(current.zhixuUid, UID_B)
+	assert.equal(readCloudSession().zhixuUid, UID_B)
+})
+
+test('退出后未完成的关联结果不能恢复登录', async () => {
+	loginZhixu(UID_A, 'zt:' + UID_A)
+	let finish
+	authBehavior = () => new Promise(resolve => { finish = resolve })
+	const pending = ensureCloudSession()
+	clearZhixuSession()
+	finish(linkResult({ token: 'zt:' + UID_A }, UID_A))
+	assert.equal(await pending, null)
+	assert.equal(readCloudSession(), null)
+})
+
+test('知序昵称变化后重新同步资料，仍保留关联 UID', async () => {
+	loginZhixu(UID_A, 'zt:' + UID_A)
+	await ensureCloudSession()
+	loginZhixu(UID_A, 'zt:' + UID_A, '新昵称')
+	assert.equal(readCloudSession(), null)
+	authBehavior = payload => linkResult(payload, UID_A, '新昵称')
+	const session = await ensureCloudSession()
+	assert.equal(session.user.nickname, '新昵称')
+	assert.equal(session.zhixuUid, UID_A)
+	assert.equal(calls.length, 2)
 })
 
 test('并发调用只发起一次关联请求', async () => {

@@ -164,6 +164,7 @@ import { computed, ref, onBeforeUnmount, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, openNewNote, saveNote, createNoteId, storeState, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { requestNoteDelete } from '../../src/core/noteActions.js'
+import { notePreviewText } from '../../src/core/noteDocument.js'
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
 import { currentAuthorName } from '../../src/core/permissions.js'
 import { pickFile, pickFiles } from '../../src/core/fileImport.js'
@@ -284,7 +285,7 @@ const searchRows = computed(() => filtered.value.map(note => ({
 	category: searchTextParts(note.category, keyword.value),
 	tags: searchTextParts((note.tags || []).map(tag => '#' + tag).join('　'), keyword.value),
 	author: searchTextParts(note.author, keyword.value),
-	preview: searching.value ? searchNotePreview(note, keyword.value) : { source: 'summary', parts: [{ text: note.summary || '', match: false }] }
+	preview: searching.value ? searchNotePreview(note, keyword.value) : { source: 'summary', parts: [{ text: notePreviewText(note), match: false }] }
 })))
 
 function selectCategory(category) {

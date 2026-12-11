@@ -226,13 +226,13 @@ const pageDesc = computed(() => {
 		: '创建一个本机身份，开始整理你的笔记。'
 })
 
-onLoad(() => {
+onLoad((query = {}) => {
 	ensureUserLoaded()
 	cloudReady.value = cloudAvailable()
 
 	// 新用户优先云端；已有本机身份时停在「本机身份」，避免一进来就被换成云端表单
 	const hasLocalIdentity = user.loggedIn && !user.cloud
-	mode.value = cloudReady.value && !hasLocalIdentity ? 'cloud' : 'local'
+	mode.value = query.mode === 'cloud' || cloudReady.value && !hasLocalIdentity ? 'cloud' : 'local'
 
 	if (user.loggedIn) {
 		name.value = user.name || ''

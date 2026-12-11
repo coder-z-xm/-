@@ -9,6 +9,7 @@ function harness({ editable = true, local = true, note = { id: 'note_1', title: 
 	const script = source.match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '')
 	const calls = []
 	const context = {
+		ref: value => ({ value }),
 		computed: fn => ({ get value() { return fn() } }),
 		defineProps: () => ({ note, compact: false }),
 		canEditNote: () => editable,

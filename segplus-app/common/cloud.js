@@ -8,12 +8,33 @@
  * - 知序主应用已登录时，自动换取 Segplus 会话，不再要求单独注册 / 登录。
  */
 
-import { readCloudSession as readZhixuSession } from '../../src/core/cloud.js'
+import {
+	readCloudSession as readZhixuSession, subscribeCloudSession as subscribeZhixuSession,
+	cloudLogin as zhixuLogin, cloudRegister as zhixuRegister,
+	cloudLogout as zhixuLogout, cloudUpdateProfile as zhixuUpdateProfile
+} from '../../src/core/cloud.js'
 
 const SESSION_KEY = 'segplus:cloud-session:v1'
 
 // localStorage 不可用（隐私模式 / 配额满）时，至少让当前页面会话可用
 let memorySession = null
+let sessionKnown = false
+let linkedSignature = ''
+const sessionListeners = new Set()
+const signature = () => {
+	const session = readZhixuSession()
+	return session ? JSON.stringify([session.user.uid, session.token, session.user.nickname, session.user.bio]) : ''
+}
+export function subscribeCloudSession(listener) {
+	sessionListeners.add(listener)
+	return () => sessionListeners.delete(listener)
+}
+function notifySession() {
+	for (const listener of sessionListeners) listener(readCloudSession())
+}
+subscribeZhixuSession(() => {
+	if (linkedSignature !== signature()) clearCloudSession()
+})
 
 export class CloudError extends Error {
 	constructor(code, message, detail) {
@@ -60,7 +81,7 @@ function normalizeSession(parsed) {
 
 	return {
 		token: String(parsed.token),
-		// 记录这个 Segplus 会话是从哪个知序账号换来的；手动登录的账号为空
+		// 只允许与当前知序账号关联的会话；旧独立登录缓存不能继续使用。
 		zhixuUid: parsed.zhixuUid ? String(parsed.zhixuUid) : '',
 		user: {
 			uid: String(parsed.user.uid),
@@ -73,7 +94,9 @@ function normalizeSession(parsed) {
 }
 
 export function readCloudSession() {
-	if (memorySession) return memorySession
+	const zhixu = readZhixuSession()
+	const usable = session => session?.zhixuUid && session.zhixuUid === zhixu?.user.uid ? session : null
+	if (sessionKnown) return usable(memorySession)
 
 	const storage = getStorage()
 	if (!storage) return null
@@ -83,7 +106,7 @@ export function readCloudSession() {
 		if (!raw) return null
 
 		memorySession = normalizeSession(JSON.parse(raw))
-		return memorySession
+		return usable(memorySession)
 	} catch (error) {
 		return null
 	}
@@ -94,28 +117,30 @@ export function saveCloudSession(session) {
 	if (!normalized) return
 
 	memorySession = normalized
+	sessionKnown = true
+	linkedSignature = signature()
 
 	const storage = getStorage()
-	if (!storage) return
-
 	try {
-		storage.setItem(SESSION_KEY, JSON.stringify(normalized))
+		storage?.setItem(SESSION_KEY, JSON.stringify(normalized))
 	} catch (error) {
 		console.warn('[segplus cloud] 保存登录状态失败', error)
 	}
+	notifySession()
 }
 
 export function clearCloudSession() {
 	memorySession = null
+	sessionKnown = true
+	linkedSignature = ''
 
 	const storage = getStorage()
-	if (!storage) return
-
 	try {
-		storage.removeItem(SESSION_KEY)
+		storage?.removeItem(SESSION_KEY)
 	} catch (error) {
 		// 忽略：内存态已清空
 	}
+	notifySession()
 }
 
 /* ---------------- 知序账号联动 ---------------- */
@@ -128,41 +153,38 @@ export function hasZhixuSession() {
 
 // 并发调用只发起一次「知序 token 换 Segplus 会话」请求
 let attachPromise = null
+let attachSignature = ''
 
 /**
  * 确保有可用的 Segplus 会话：
- * 1. 已有会话直接用；来自知序的会话在知序退出 / 换账号后作废；
- * 2. 没有会话时，用知序主应用的 token 换一个；
- * 3. 换取失败（云对象未更新、密钥不一致、断网）只返回 null，不阻塞手动登录。
+ * 知序是唯一身份来源。旧独立缓存不再使用；换号、退出或资料修改后重新关联。
+ * 每次异步交换校验发起时的账号，失败返回 null，不回退到其他账号。
  */
 export async function ensureCloudSession() {
 	const current = readCloudSession()
 	const zhixu = readZhixuSession()
 	const zhixuUid = zhixu && zhixu.user && zhixu.user.uid ? String(zhixu.user.uid) : ''
 
-	if (current) {
-		// 手动登录的 Segplus 账号没有 zhixuUid，保持原样
-		if (!current.zhixuUid) return current
-		if (zhixuUid && current.zhixuUid === zhixuUid) return current
-
-		// 知序已退出或换成另一个账号：旧会话不能继续沿用
-		clearCloudSession()
-	}
-
+	const key = signature()
+	if (current && linkedSignature === key) return current
+	if (current || memorySession) clearCloudSession()
 	if (!zhixuUid || !zhixu.token) return null
-
-	if (!attachPromise) {
-		attachPromise = (async () => {
+	if (!attachPromise || attachSignature !== key) {
+		attachSignature = key
+		const pending = (async () => {
 			try {
 				const result = await invoke(getAuth(), 'loginWithZhixu', { token: zhixu.token })
+				if (signature() !== key) return null
+				if (!result.token || result.user?.uid !== 'zx_' + zhixuUid) return null
 				saveCloudSession({ token: result.token, user: result.user, zhixuUid })
 				return readCloudSession()
 			} catch (error) {
 				return null
 			} finally {
-				attachPromise = null
+				if (attachSignature === key) attachPromise = null
 			}
 		})()
+		attachPromise = pending
 	}
 
 	return attachPromise
@@ -211,6 +233,7 @@ function getShare() {
 
 async function invoke(instance, method, payload) {
 	let result
+	const identity = signature()
 
 	try {
 		result = await instance[method](payload || {})
@@ -221,9 +244,10 @@ async function invoke(instance, method, payload) {
 			(error && error.message) || '云端请求失败，请检查网络或云对象是否已部署'
 		)
 	}
+	if (payload?.token && signature() !== identity) throw new CloudError('SESSION_CHANGED', '知序账号已变化，请重新操作')
 
 	if (!result || result.ok !== true) {
-		if (result && (result.code === 'TOKEN_INVALID' || result.code === 'TOKEN_EXPIRED')) {
+		if (payload?.token === readCloudSession()?.token && result && (result.code === 'TOKEN_INVALID' || result.code === 'TOKEN_EXPIRED')) {
 			clearCloudSession()
 		}
 		throw new CloudError(
@@ -238,7 +262,7 @@ async function invoke(instance, method, payload) {
 
 async function requireSession() {
 	const session = await ensureCloudSession()
-	if (!session) throw new CloudError('NO_SESSION', '请先在知序主应用登录，或使用 Segplus 账号登录')
+	if (!session) throw new CloudError('NO_SESSION', hasZhixuSession() ? '账号同步失败，请检查连接后重试' : '请先登录知序账号')
 
 	return session
 }
@@ -246,48 +270,42 @@ async function requireSession() {
 /* ---------------- 账号 ---------------- */
 
 export async function cloudRegister({ username, password, nickname }) {
-	const result = await invoke(getAuth(), 'register', { username, password, nickname })
-	saveCloudSession({ token: result.token, user: result.user })
-	return result.user
+	await zhixuRegister({ username, password, nickname })
+	return (await requireSession()).user
 }
 
 export async function cloudLogin({ username, password }) {
-	const result = await invoke(getAuth(), 'login', { username, password })
-	saveCloudSession({ token: result.token, user: result.user })
-	return result.user
+	await zhixuLogin({ username, password })
+	return (await requireSession()).user
 }
 
 /** 用本地 token 换最新资料，顺便验证 token 是否仍有效 */
 export async function cloudMe() {
 	const session = await requireSession()
 	const result = await invoke(getAuth(), 'me', { token: session.token })
-	saveCloudSession({ token: session.token, user: result.user })
+	saveCloudSession({ ...session, user: result.user })
 	return result.user
 }
 
 export async function cloudUpdateProfile({ nickname, bio }) {
-	const session = await requireSession()
-	const result = await invoke(getAuth(), 'updateProfile', {
-		token: session.token,
-		nickname,
-		bio
-	})
-	saveCloudSession({ token: session.token, user: result.user })
-	return result.user
+	await zhixuUpdateProfile({ nickname, bio })
+	return (await requireSession()).user
 }
 
 /** 先清本地 token 再尽力通知服务端；断网也不影响退出 */
 export async function cloudLogout() {
 	const session = readCloudSession()
 	clearCloudSession()
+	const logout = zhixuLogout()
 
-	if (!session) return
+	if (!session) return logout
 
 	try {
 		await invoke(getAuth(), 'logout', { token: session.token })
 	} catch (error) {
 		// 退出以本地为准，服务端失败不阻塞
 	}
+	await logout
 }
 
 /* ---------------- 云端代码库 ---------------- */
