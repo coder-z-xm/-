@@ -5,8 +5,8 @@
 		<view class="shell">
 			<!-- 页头 -->
 			<view class="page-head">
-				<text class="eyebrow">Profile · Since 2026</text>
 				<text class="page-title">我的</text>
+				<text class="title-english" lang="en">Profile · Since 2026</text>
 				<text class="page-desc">记录生活，也记录成长。</text>
 			</view>
 
@@ -435,6 +435,16 @@ function tip(name) {
 </script>
 
 <style scoped>
+.page-mine {
+	--account-card-bg: #ffffff;
+	--account-frame: color-mix(in srgb, var(--blue) 70%, transparent);
+	--account-frame-hover: var(--blue);
+}
+
+.page-mine.theme-dark {
+	--account-card-bg: #000000;
+}
+
 /* 页头 */
 .page-head {
 	padding: 48px 0 28px;
@@ -444,17 +454,20 @@ function tip(name) {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
 	display: block;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 14px;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 /* 资料卡 */
@@ -463,22 +476,27 @@ function tip(name) {
 	isolation: isolate;
 	overflow: hidden;
 	padding: 26px;
-	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
-	border: 1px solid var(--surface-border);
-	border-radius: var(--r-md);
-	box-shadow: var(--shadow-md), var(--edge-highlight);
+	background: var(--account-card-bg);
+	border: 1px solid var(--account-frame);
+	border-radius: 8px;
+	outline: none;
+	box-shadow: none;
+	transition: border-color .1s ease, box-shadow .1s ease;
 }
 
-.profile::before {
-	content: "";
-	position: absolute;
-	top: -90px;
-	right: -50px;
-	width: 280px;
-	height: 280px;
-	border-radius: 50%;
-	background: radial-gradient(circle, var(--orb), rgba(0, 0, 0, 0) 66%);
-	pointer-events: none;
+.profile:focus-within,
+.group-card:focus-within {
+	border-color: var(--account-frame-hover);
+	box-shadow: inset 0 0 0 1px var(--account-frame-hover);
+}
+@media (hover: hover) {
+	.profile:hover, .group-card:hover {
+		border-color: var(--account-frame-hover);
+		box-shadow: inset 0 0 0 1px var(--account-frame-hover);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.page-mine .profile, .page-mine .group-card { transition: none; }
 }
 
 .profile-main {
@@ -514,22 +532,28 @@ function tip(name) {
 }
 
 .profile-name {
-	font-size: 18px;
-	font-weight: 600;
-	letter-spacing: 0.02em;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	letter-spacing: var(--type-h4-track);
+	line-height: var(--type-h4-line);
 }
 
 .profile-hint {
 	color: var(--muted);
-	font-size: 11px;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .profile-id {
 	margin-top: 3px;
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.1em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
 	color: var(--faint);
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .profile-edit {
@@ -541,9 +565,12 @@ function tip(name) {
 	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
 	box-shadow: var(--shadow-xs), var(--edge-highlight);
 	color: var(--muted);
-	font-size: 10px;
+	font-size: var(--type-p2-size);
 	cursor: pointer;
 	transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 /* 统计 */
@@ -570,17 +597,19 @@ function tip(name) {
 
 .stat-value {
 	font-family: var(--font-display);
-	font-size: 26px;
-	font-weight: 600;
-	line-height: 1;
-	letter-spacing: -0.02em;
+	font-size: var(--type-h3-size);
+	font-weight: var(--type-h3-weight);
+	line-height: var(--type-h3-line);
+	letter-spacing: var(--type-h3-track);
 }
 
 .stat-label {
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	color: var(--faint);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 /* 分组 */
@@ -594,10 +623,12 @@ function tip(name) {
 
 .group-card {
 	overflow: hidden;
-	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
-	border: 1px solid var(--surface-border);
-	border-radius: var(--r-md);
-	box-shadow: var(--shadow-sm), var(--edge-highlight);
+	background: var(--account-card-bg);
+	border: 1px solid var(--account-frame);
+	border-radius: 8px;
+	outline: none;
+	box-shadow: none;
+	transition: border-color .1s ease, box-shadow .1s ease;
 }
 
 /* 知识换肤 */
@@ -615,9 +646,11 @@ function tip(name) {
 .palette-current {
 	flex-shrink: 0;
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
 	color: var(--blue);
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .palette-options {
@@ -637,9 +670,12 @@ function tip(name) {
 	border-radius: var(--r-sm);
 	box-shadow: var(--shadow-xs), var(--edge-highlight);
 	color: var(--muted);
-	font-size: 11px;
+	font-size: var(--type-meta-size);
 	cursor: pointer;
 	transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .palette-chip.is-active {
@@ -678,8 +714,10 @@ function tip(name) {
 	flex-shrink: 0;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.05em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .palette-preview-bar {
@@ -708,8 +746,11 @@ function tip(name) {
 	width: 22px;
 	flex-shrink: 0;
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-meta-size);
 	color: var(--faint);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .row-copy {
@@ -721,21 +762,28 @@ function tip(name) {
 }
 
 .row-title {
-	font-size: 14px;
-	font-weight: 500;
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .row-desc {
 	color: var(--muted);
-	font-size: 11px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .row-action {
 	flex-shrink: 0;
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-cta-size);
+	letter-spacing: var(--type-cta-track);
 	color: var(--faint);
+	line-height: var(--type-cta-line);
+	font-weight: var(--type-cta-weight);
 }
 
 .row-arrow {
@@ -752,8 +800,10 @@ function tip(name) {
 	text-align: center;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.1em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 @media (hover: hover) {

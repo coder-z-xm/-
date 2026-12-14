@@ -34,6 +34,6 @@ async function recordDownload() {
 defineExpose({ recordDownload })
 </script>
 <style scoped>
-.note-metrics { display: grid; gap: 4px; font-size: 12px; line-height: 1.7; color: var(--muted); margin: 10px 0; }
-.metrics-hint { font-size: 11px; }
+.note-metrics { display: grid; gap: 4px; font-size: var(--type-p2-size); line-height: var(--type-p2-line); color: var(--muted); margin: 10px 0; letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
+.metrics-hint { font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 </style>

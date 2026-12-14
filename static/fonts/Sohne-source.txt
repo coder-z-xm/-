@@ -1,0 +1,13 @@
+字体：Söhne（by Klim Type Foundry）
+来源：https://stripesessions.com/fonts/Sohne.woff2
+      https://stripesessions.com/fonts/Sohne-BuchKursiv.woff2
+
+文件：
+  Sohne.woff2                可变字体（wght 轴 1–1000，默认 280.8 = Buch），版本 2.002
+  Sohne-BuchKursiv.woff2     斜体（400 italic），upem 2048
+  preview.html               浏览器打开的字体预览页
+
+注意（来自字体文件自带元数据）：
+  "Not Licensed for Desktop Use"
+  "Webfont sold by Klim Type Foundry, for use of the licensee only."
+  这是商业授权字体，网页嵌入授权仅限 Stripe 站点使用；如需在桌面软件中安装或商用，请向 Klim Type Foundry 购买相应授权（https://klim.co.nz）。

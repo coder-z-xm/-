@@ -27,7 +27,10 @@ body .uni-picker-container .uni-picker-header:after {
 
 body .uni-picker-container .uni-picker-action {
 	font-family: inherit;
-	font-size: 14px;
+	font-size: var(--type-cta-size);
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 body .uni-picker-container .uni-picker-action.uni-picker-action-cancel {
@@ -36,7 +39,7 @@ body .uni-picker-container .uni-picker-action.uni-picker-action-cancel {
 
 body .uni-picker-container .uni-picker-action.uni-picker-action-confirm {
 	color: var(--blue, #6b57ff);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 body .uni-picker-container .uni-picker-item {
@@ -54,11 +57,13 @@ body .uni-selector-select .uni-picker-select {
 
 body .uni-selector-select .uni-picker-select .uni-picker-item {
 	height: 36px;
-	line-height: 36px;
+	line-height: var(--type-p2-line);
 	padding: 0 12px;
 	border-radius: var(--r-sm, 8px);
 	color: var(--ink-2, #3a3a40);
-	font-size: 13px;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 body .uni-selector-select .uni-picker-select .uni-picker-item:hover {
@@ -69,7 +74,7 @@ body .uni-selector-select .uni-picker-select .uni-picker-item:hover {
 body .uni-selector-select .uni-picker-select .uni-picker-item.selected {
 	background: var(--blue-wash, #efecff);
 	color: var(--blue, #6b57ff);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 body .uni-picker-view-mask {
@@ -84,9 +89,9 @@ body .uni-picker-view-indicator:after {
 }
 
 /* 所有页面与移到 body 下的弹层共用；颜色仅从现有四套皮肤派生。 */
-/* 带操作按钮的卡片保持位置稳定，防止 hover 位移改变按下与松开的命中区域。 */
-.page .note-card:has(.note-actions),
-.page .post:has(.note-actions) {
+/* 默认保持操作卡片稳定；card-depth 是页面明确启用的立体悬停。 */
+.page .note-card:not(.card-depth):has(.note-actions),
+.page .post:not(.card-depth):has(.note-actions) {
 	transform: none;
 }
 
@@ -173,9 +178,11 @@ select {
 	border: 1px solid var(--line-strong);
 	border-radius: var(--r-sm);
 	background-color: var(--paper);
-	font-size: 13px;
-	line-height: 1.5;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	color-scheme: inherit;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 select option,
@@ -290,13 +297,33 @@ body .uni-actionsheet__title {
 	color: var(--muted);
 }
 
-body uni-toast .uni-simple-toast__text,
+body uni-toast .uni-sample-toast,
 body uni-toast .uni-toast {
 	background: var(--card);
 	border: 1px solid var(--line-strong);
 	border-radius: var(--r-md);
 	color: var(--ink);
 	box-shadow: var(--shadow-md);
+}
+
+body uni-toast .uni-sample-toast {
+	padding: 10px 16px;
+	max-width: calc(100vw - 40px);
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
+}
+
+body uni-toast .uni-simple-toast__text {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
 }
 
 body uni-toast .uni-toast__content,

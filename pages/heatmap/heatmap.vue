@@ -4,8 +4,8 @@
 
 		<view class="shell">
 			<view class="page-head">
-				<text class="eyebrow">Knowledge Heatmap · 知识热力图</text>
 				<text class="page-title">知识，长成一片星云。</text>
+				<text class="title-english" lang="en">Knowledge Heatmap</text>
 				<text class="page-desc">
 					上方是你过去一年的记录日历，方格越亮代表当天留下的记录越多；下方是知识点气泡图，圆圈越大，关联的笔记越多。点击方格查看当天，点击圆圈查看知识点。
 				</text>
@@ -46,7 +46,7 @@
 							</text>
 						</view>
 
-						<view class="calendar-grid" @mouseleave="hideTip">
+						<view class="calendar-grid" :style="{ '--calendar-weeks': calendar.weeks.length }" @mouseleave="hideTip">
 							<view v-for="(week, wi) in calendar.weeks" :key="wi" class="calendar-week">
 								<view
 									v-for="day in week"
@@ -158,7 +158,7 @@
 
 			<view v-if="selectedNode" class="related-card">
 				<view class="related-head">
-					<text class="related-title">{{ selectedNode.label }} · 关联笔记</text>
+					<view><text class="related-title">{{ selectedNode.label }} · 关联笔记</text><text class="heading-english" lang="en">Related Notes</text></view>
 					<text class="related-count">{{ relatedNotes.length }} 篇</text>
 				</view>
 				<view v-for="note in relatedNotes" :key="note.id" class="related-note" @click="openNote(note.id)" @contextmenu.prevent="requestNoteDelete(note)">
@@ -166,7 +166,7 @@
 						<text class="related-note-title">{{ note.title || '未命名笔记' }}</text>
 						<text class="related-summary">{{ note.summary || note.category || '查看笔记' }}</text>
 					</view>
-					<note-actions :note="note" compact />
+					<view class="related-actions"><note-actions :note="note" compact /></view>
 					<text class="related-arrow">↗</text>
 				</view>
 			</view>
@@ -1342,10 +1342,10 @@ function nodeStyle(node, index) {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
@@ -1353,8 +1353,10 @@ function nodeStyle(node, index) {
 	max-width: 680px;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 14px;
-	line-height: 1.8;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 /* 过去一年记录日历：深色靛蓝卡片 + 力扣式靛蓝方格 */
@@ -1383,22 +1385,27 @@ function nodeStyle(node, index) {
 
 .calendar-title {
 	color: var(--hm-ink-soft);
-	font-size: 15px;
-	line-height: 1.2;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .calendar-total {
 	color: var(--hm-ink);
 	font-family: var(--font-display);
-	font-size: 28px;
-	font-weight: 600;
-	line-height: 1;
-	letter-spacing: -0.02em;
+	font-size: var(--type-h3-size);
+	font-weight: var(--type-h3-weight);
+	line-height: var(--type-h3-line);
+	letter-spacing: var(--type-h3-track);
 }
 
 .calendar-unit {
 	color: var(--muted);
-	font-size: 12px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 
@@ -1408,19 +1415,21 @@ function nodeStyle(node, index) {
 	flex-wrap: wrap;
 	gap: 6px 18px;
 	color: var(--hm-ink-muted);
-	font-size: 11px;
-	line-height: 1.4;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .calendar-stat-num {
 	color: var(--hm-accent-bright);
 	font-family: var(--font-mono);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .calendar-scroll {
 	margin-top: 18px;
-	padding: 2px 0 6px;
+	padding: 2px 2px 6px;
 	overflow-x: auto;
 	overflow-y: hidden;
 	scrollbar-width: none;
@@ -1431,6 +1440,7 @@ function nodeStyle(node, index) {
 }
 
 .calendar-inner {
+	width: 100%;
 	min-width: 660px;
 }
 
@@ -1445,20 +1455,22 @@ function nodeStyle(node, index) {
 	top: 0;
 	color: var(--hm-ink-muted);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	line-height: 1;
-	letter-spacing: 0.04em;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
 	white-space: nowrap;
+	font-weight: var(--type-meta-weight);
 }
 
 .calendar-grid {
-	display: flex;
+	display: grid;
+	grid-template-columns: repeat(var(--calendar-weeks, 53), minmax(0, 1fr));
 	gap: 3px;
 }
 
 .calendar-week {
 	display: flex;
-	flex: 1;
+	min-width: 0;
 	flex-direction: column;
 	gap: 3px;
 }
@@ -1512,14 +1524,15 @@ function nodeStyle(node, index) {
 .calendar-hint {
 	color: var(--hm-ink-muted);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	line-height: 1.4;
-	letter-spacing: 0.06em;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .calendar-hints { display: grid; gap: 5px; }
-.calendar-demo-hint { color: var(--hm-ink-faint); font-size: 10px; line-height: 1.5; }
-.day-demo-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; color: var(--hm-ink-muted); font-size: 11px; line-height: 1.6; }
+.calendar-demo-hint { color: var(--hm-ink-faint); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
+.day-demo-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; color: var(--hm-ink-muted); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 .day-demo-badge { padding: 3px 8px; border: 1px solid var(--hm-line); border-radius: 6px; color: var(--hm-accent-bright); background: var(--blue-wash); }
 
 .calendar-legend {
@@ -1531,8 +1544,10 @@ function nodeStyle(node, index) {
 
 .calendar-legend-text {
 	color: var(--hm-ink-faint);
-	font-size: 9px;
-	line-height: 1;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .calendar-legend-cells {
@@ -1563,12 +1578,14 @@ function nodeStyle(node, index) {
 		0 1px 3px rgba(0, 0, 0, 0.1),
 		0 1px 2px -1px rgba(0, 0, 0, 0.1);
 	color: var(--hm-ink);
-	font-size: 12px;
-	line-height: 16px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	white-space: nowrap;
 	pointer-events: none;
 	transform: translate(-50%, -100%);
 	animation: tip-in-above 0.15s ease-out;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .hm-tooltip.is-below {
@@ -1589,15 +1606,18 @@ function nodeStyle(node, index) {
 }
 
 .hm-tooltip.has-arrow .hm-tooltip-line:first-child {
-	font-size: 14px;
-	font-weight: 600;
-	line-height: 20px;
+	font-size: var(--type-p2-size);
+	font-weight: var(--type-p2-weight);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
 }
 
 .hm-tooltip-line.is-sub {
 	color: var(--hm-sub);
-	font-size: 11px;
-	line-height: 15px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .hm-tooltip-arrow {
@@ -1715,8 +1735,10 @@ function nodeStyle(node, index) {
 
 .zoom-title {
 	color: var(--hm-sub);
-	font-size: 12px;
-	line-height: 1;
+	font-size: var(--type-h5-size);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
+	font-weight: var(--type-h5-weight);
 }
 
 .zoom-close {
@@ -1763,7 +1785,10 @@ function nodeStyle(node, index) {
 }
 
 .zoom-map .heat-label {
-	font-size: clamp(11px, calc(var(--size) * 0.11), 16px);
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .day-dialog {
@@ -1776,8 +1801,8 @@ function nodeStyle(node, index) {
 .day-head { width: 100%; box-sizing: border-box; justify-content: space-between; align-items: flex-start; padding: 20px; border-bottom: 1px solid var(--hm-line); }
 .day-heading { display: grid; flex: 1; min-width: 0; gap: 7px; }
 .day-head .zoom-close { margin-left: auto; }
-.day-date { color: var(--hm-ink); font-size: 18px; font-weight: 600; line-height: 1.4; }
-.day-summary { color: var(--hm-ink-muted); font-size: 12px; line-height: 1.5; }
+.day-date { color: var(--hm-ink); font-size: var(--type-h4-size); font-weight: var(--type-h4-weight); line-height: var(--type-h4-line); letter-spacing: var(--type-h4-track); }
+.day-summary { color: var(--hm-ink-muted); font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
 
 .day-scroll {
 	width: 100%;
@@ -1803,9 +1828,10 @@ function nodeStyle(node, index) {
 	margin-bottom: 6px;
 	color: var(--hm-accent-bright);
 	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.08em;
-	line-height: 1.5;
+	font-size: var(--type-h5-size);
+	letter-spacing: var(--type-h5-track);
+	line-height: var(--type-h5-line);
+	font-weight: var(--type-h5-weight);
 }
 
 .day-item {
@@ -1826,16 +1852,20 @@ function nodeStyle(node, index) {
 
 .day-item-title {
 	color: var(--hm-ink);
-	font-size: 13px;
-	line-height: 1.5;
+	font-size: var(--type-h4-size);
+	line-height: var(--type-h4-line);
 	overflow-wrap: anywhere;
+	letter-spacing: var(--type-h4-track);
+	font-weight: var(--type-h4-weight);
 }
 
 .day-item-meta {
 	color: var(--hm-ink-muted);
 	font-family: var(--font-mono);
-	font-size: 10px;
-	line-height: 1.5;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .day-empty {
@@ -1845,12 +1875,14 @@ function nodeStyle(node, index) {
 	gap: 9px;
 	padding: 40px 10px;
 	color: var(--hm-ink-muted);
-	font-size: 12px;
-	line-height: 1.8;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	text-align: center;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
-.day-empty-title { color: var(--hm-ink-soft); font-size: 15px; }
+.day-empty-title { color: var(--hm-ink-soft); font-size: var(--type-h4-size); line-height: var(--type-h4-line); letter-spacing: var(--type-h4-track); font-weight: var(--type-h4-weight); }
 
 @keyframes zoom-fade-in {
 	from {
@@ -1905,8 +1937,10 @@ function nodeStyle(node, index) {
 .heatmap-section-hint {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-caption-size);
+	letter-spacing: var(--type-caption-track);
+	line-height: var(--type-caption-line);
+	font-weight: var(--type-caption-weight);
 }
 
 /* 深色知识气泡面板 */
@@ -1950,9 +1984,11 @@ function nodeStyle(node, index) {
 .legend-text {
 	color: var(--hm-ink-muted);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.12em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
 	text-transform: uppercase;
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .heatmap-zoom {
@@ -2152,10 +2188,10 @@ function nodeStyle(node, index) {
 	max-width: 100%;
 	color: var(--ink);
 	font-family: var(--font-sans);
-	font-size: clamp(10px, calc(var(--size) * 0.11), 15px);
-	font-weight: 500;
-	line-height: 1.4;
-	letter-spacing: 0.035em;
+	font-size: var(--type-p2-size);
+	font-weight: var(--type-p2-weight);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
 	text-align: center;
 	text-shadow: 0 1px 8px rgba(5, 10, 25, 0.6);
 	white-space: nowrap;
@@ -2168,10 +2204,11 @@ function nodeStyle(node, index) {
 .heat-count {
 	color: var(--muted);
 	font-family: var(--font-mono);
-	font-size: clamp(8px, calc(var(--size) * 0.07), 10px);
-	line-height: 1.3;
-	letter-spacing: 0.03em;
+	font-size: var(--type-xs-size);
+	line-height: var(--type-xs-line);
+	letter-spacing: var(--type-xs-track);
 	white-space: nowrap;
+	font-weight: var(--type-xs-weight);
 }
 
 .heat-node.is-minor .heat-count { display: none; }
@@ -2191,7 +2228,7 @@ function nodeStyle(node, index) {
 
 .heat-node.is-active .heat-label {
 	color: var(--ink);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .heat-node.is-active .heat-count { color: var(--ink-2); }
@@ -2212,26 +2249,31 @@ function nodeStyle(node, index) {
 .heatmap-selected {
 	color: var(--hm-water);
 	font-family: var(--font-display);
-	font-size: 18px;
-	font-weight: 600;
-	letter-spacing: 0.02em;
+	font-size: var(--type-p2-size);
+	font-weight: var(--type-p2-weight);
+	letter-spacing: var(--type-p2-track);
+	line-height: var(--type-p2-line);
 }
 
 .heatmap-meta {
 	color: var(--hm-ink-faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	text-align: right;
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .heatmap-note {
 	display: block;
 	margin-top: 14px;
 	color: var(--faint);
-	font-size: 10px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	text-align: center;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .activity-note {
@@ -2251,14 +2293,19 @@ function nodeStyle(node, index) {
 
 .empty-title {
 	color: var(--hm-ink-strong);
-	font-size: 18px;
+	font-size: var(--type-h4-size);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
+	font-weight: var(--type-h4-weight);
 }
 
 .empty-desc {
 	max-width: 360px;
 	color: var(--hm-sub);
-	font-size: 12px;
-	line-height: 1.8;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty-action {
@@ -2267,8 +2314,11 @@ function nodeStyle(node, index) {
 	border-radius: 8px;
 	background: var(--hm-wash);
 	color: var(--hm-accent-bright);
-	font-size: 12px;
+	font-size: var(--type-cta-size);
 	cursor: pointer;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .related-card {
@@ -2295,17 +2345,24 @@ function nodeStyle(node, index) {
 
 .related-title {
 	color: var(--ink);
-	font-size: 15px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .related-count,
 .related-summary {
 	color: var(--muted);
-	font-size: 11px;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .related-note {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 160px 18px;
 	padding: 15px 0;
 	border-top: 1px solid var(--line);
 	cursor: pointer;
@@ -2318,6 +2375,12 @@ function nodeStyle(node, index) {
 	gap: 6px;
 }
 
+.related-actions {
+	display: flex;
+	justify-content: flex-end;
+	min-width: 0;
+}
+
 .related-note-title,
 .related-summary {
 	display: block;
@@ -2328,10 +2391,14 @@ function nodeStyle(node, index) {
 
 .related-note-title {
 	color: var(--ink);
-	font-size: 13px;
+	font-size: var(--type-h4-size);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
+	font-weight: var(--type-h4-weight);
 }
 
 .related-arrow {
+	justify-self: end;
 	color: var(--muted);
 	font-size: 16px;
 }
@@ -2341,8 +2408,11 @@ function nodeStyle(node, index) {
 	padding: 14px 20px;
 	border-top: 1px solid var(--hm-line);
 	color: var(--hm-accent-bright);
-	font-size: 12px;
+	font-size: var(--type-p2-size);
 	cursor: pointer;
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .related-menu {
@@ -2364,9 +2434,11 @@ function nodeStyle(node, index) {
 	padding: 10px 12px;
 	border-radius: 6px;
 	color: var(--hm-ink);
-	font-size: 12px;
-	line-height: 1.4;
+	font-size: var(--type-cta-size);
+	line-height: var(--type-cta-line);
 	cursor: pointer;
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .related-menu-item:hover {
@@ -2393,18 +2465,29 @@ function nodeStyle(node, index) {
 }
 
 @media (max-width: 600px) {
+	.related-note { grid-template-columns: minmax(0, 1fr) 18px; row-gap: 10px; }
+	.related-copy { grid-column: 1; grid-row: 1; }
+	.related-actions { grid-column: 1; grid-row: 2; justify-self: start; }
+	.related-arrow { grid-column: 2; grid-row: 1 / span 2; }
+
 	.calendar-card {
 		padding: 16px 14px 14px;
 		border-radius: 18px;
 	}
 
 	.calendar-total {
-		font-size: 24px;
+		font-size: var(--type-h3-size);
+		line-height: var(--type-h3-line);
+		letter-spacing: var(--type-h3-track);
+		font-weight: var(--type-h3-weight);
 	}
 
 	.calendar-stats {
-		font-size: 10px;
+		font-size: var(--type-p2-size);
 		gap: 4px 14px;
+		line-height: var(--type-p2-line);
+		letter-spacing: var(--type-p2-track);
+		font-weight: var(--type-p2-weight);
 	}
 
 	.calendar-inner {

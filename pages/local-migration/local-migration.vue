@@ -4,8 +4,8 @@
 
 		<view class="shell">
 			<view class="page-head">
-				<text class="eyebrow">本机笔记 · {{ pad(rows.length) }} 条</text>
 				<text class="page-title">本机笔记迁移</text>
+				<text class="title-english" lang="en">Local Note Migration · {{ pad(rows.length) }} Notes</text>
 				<text class="page-desc">
 					登录云端账号后，本机笔记不会自动加入账号。需要你在这里逐条确认，把内容保存为当前账号的私有副本；
 					原本机笔记会完整保留，副本默认不公开。
@@ -333,18 +333,20 @@ function truncate(title) {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
 	display: block;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 14px;
-	line-height: 1.7;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .migrate-notice {
@@ -358,17 +360,21 @@ function truncate(title) {
 
 .notice-title {
 	display: block;
-	font-size: 13px;
-	font-weight: 600;
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
 	color: var(--ink);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .notice-desc {
 	display: block;
 	margin-top: 6px;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.7;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .migrate-card {
@@ -394,14 +400,18 @@ function truncate(title) {
 }
 
 .empty-title {
-	font-size: 16px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .empty-desc {
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty-btn {
@@ -418,14 +428,19 @@ function truncate(title) {
 
 .toolbar-count {
 	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	color: var(--faint);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .toolbar-hint {
-	font-size: 11px;
+	font-size: var(--type-caption-size);
 	color: var(--faint);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .migrate-list {
@@ -457,9 +472,11 @@ function truncate(title) {
 
 .item-cat {
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
 	color: var(--faint);
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .status-chip {
@@ -468,9 +485,11 @@ function truncate(title) {
 	border: 1px solid var(--line);
 	border-radius: 999px;
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.04em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	color: var(--muted);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .status-chip.status-none {
@@ -495,17 +514,20 @@ function truncate(title) {
 .item-title {
 	display: block;
 	margin-top: 10px;
-	font-size: 16px;
-	font-weight: 600;
-	line-height: 1.4;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .item-summary {
 	display: block;
 	margin-top: 6px;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.6;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .item-meta {
@@ -520,18 +542,23 @@ function truncate(title) {
 	border: 1px solid var(--line);
 	border-radius: var(--r-sm);
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-meta-size);
 	color: var(--faint);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .item-copy-id {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.04em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
 	color: var(--faint);
 	word-break: break-all;
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .item-actions {
@@ -546,14 +573,20 @@ function truncate(title) {
 
 .action-link {
 	color: var(--blue);
-	font-size: 12px;
+	font-size: var(--type-cta-size);
 	cursor: pointer;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .item-btn {
 	min-height: 38px;
 	padding: 0 16px;
-	font-size: 12px;
+	font-size: var(--type-cta-size);
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .item-btn.is-disabled {
@@ -570,16 +603,20 @@ function truncate(title) {
 
 .tip-title {
 	display: block;
-	font-size: 12px;
-	font-weight: 600;
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .tip-desc {
 	display: block;
 	margin-top: 6px;
 	color: var(--muted);
-	font-size: 11px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 @media (hover: hover) {

@@ -1,0 +1,13 @@
+/* Shared by the safe reader and the automatic Markdown editor. */
+.md-mark { color: var(--ink, #222); background: color-mix(in srgb, var(--gold, #b8860b) 30%, var(--paper, #fff)); border-radius: 3px; padding: 0 2px; }
+.md-u { text-decoration: underline; text-underline-offset: .2em; }
+.md-del { text-decoration: line-through; opacity: .75; }
+.md-task-item { list-style: none; position: relative; }
+.md-task-box { display: inline-block; min-width: 1.25em; color: var(--blue, #6b57ff); user-select: none; }
+.md-math { color: inherit; }
+.md-math-block { display: block; max-width: 100%; overflow-x: auto; margin: 16px 0; text-align: center; }
+.md-math .katex-display { margin: .5em 0; }
+.md-table-wrap { overflow-x: auto; margin: 14px 0; max-width: 100%; }
+.md-table { border-collapse: collapse; width: 100%; font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
+.md-table th, .md-table td { padding: 9px 12px; border: 1px solid var(--line-strong, #bbb); min-width: 80px; vertical-align: top; }
+.md-table th { background: var(--blue-wash, #efecff); font-weight: 700; }

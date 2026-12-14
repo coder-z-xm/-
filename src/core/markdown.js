@@ -18,6 +18,8 @@
  *   renderMarkdownNodes(text) -> rich-text nodes array
  */
 
+import { renderLatex } from './renderLatex.js'
+
 export const MAX_MARKDOWN_LENGTH = 100000
 export const MAX_BLOCK_DEPTH = 8
 export const MAX_INLINE_DEPTH = 10
@@ -25,11 +27,11 @@ export const ALLOWED_LINK_PROTOCOLS = Object.freeze(['http:', 'https:'])
 export const ALLOWED_IMAGE_PROTOCOLS = Object.freeze(['http:', 'https:'])
 export const SAFE_LINK_REL = 'noopener noreferrer nofollow'
 
-const PUNCTUATION = '\\`*_{}[]()#+-.!|~>'
+const PUNCTUATION = '\\`*_{}[]()#+-.!|~>$='
 const MAX_URL_LENGTH = 2048
 const MAX_TITLE_LENGTH = 200
 const PRE_STYLE = 'box-sizing:border-box;margin:12px 0;padding:12px 14px;background:var(--blue-wash,rgba(107,87,255,.08));border:1px solid var(--line,rgba(25,25,28,.08));border-radius:8px;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;'
-const CODE_STYLE = 'display:block;white-space:pre;font-family:var(--font-mono,Consolas,monospace);font-size:.9em;line-height:1.6;color:var(--ink,#19191c);tab-size:4;'
+const CODE_STYLE = 'display:block;white-space:pre;font-family:var(--font-code,Consolas,monospace);font-size:var(--type-code-snippet-size,.875rem);line-height:var(--type-code-snippet-line,1.435rem);color:var(--ink,#19191c);tab-size:4;'
 const IMG_STYLE = 'max-width:100%;height:auto;border-radius:8px;'
 
 const HTML_ESCAPES = {
@@ -128,7 +130,10 @@ function leadingWhitespace(text) {
 
 function matchListLine(line) {
 	const match = /^([ \t]*)([-+*]|\d{1,9}[.)])(?:[ \t]+(.*)|[ \t]*)$/.exec(line)
-	if (!match) return null
+	if (!match) {
+		const task = /^([ \t]*)(\[(?: |x|X)?\])(?:[ \t]+(.*)|[ \t]*)$/.exec(line)
+		return task ? { indent: indentWidth(task[1]), marker: '-', ordered: false, text: task[2] + ' ' + (task[3] || '') } : null
+	}
 	return {
 		indent: indentWidth(match[1]),
 		marker: match[2],
@@ -154,7 +159,26 @@ function isQuote(line) {
 }
 
 function isBlockStart(line) {
-	return !line.trim() || isFenceStart(line) || isHeading(line) || isThematicBreak(line) || isQuote(line) || Boolean(matchListLine(line))
+	return !line.trim() || isFenceStart(line) || isHeading(line) || isThematicBreak(line) || isQuote(line) || /^ {0,3}\$\$/.test(line) || Boolean(matchListLine(line))
+}
+
+function tableCells(line) {
+	const cells = []; let cell = '', ticks = 0, divided = false
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i]
+		if (ch === '\\' && i + 1 < line.length) { cell += ch + line[++i]; continue }
+		if (ch === '`') { let run = 1; while (line[i + run] === '`') run++; ticks = ticks === run ? 0 : ticks || run; cell += '`'.repeat(run); i += run - 1; continue }
+		if (ch === '|' && !ticks) { cells.push(cell.trim()); cell = ''; divided = true } else cell += ch
+	}
+	cells.push(cell.trim())
+	if (line.trimStart().startsWith('|')) cells.shift()
+	if (line.trimEnd().endsWith('|')) cells.pop()
+	return divided ? cells : []
+}
+function tableHeader(lines, i) {
+	if (i + 1 >= lines.length) return null
+	const cells = tableCells(lines[i]), separators = tableCells(lines[i + 1])
+	return cells.length && cells.length <= 50 && cells.length === separators.length && separators.every(cell => /^:?-{3,}:?$/.test(cell)) ? { cells, align: separators.map(cell => cell.startsWith(':') && cell.endsWith(':') ? 'center' : cell.endsWith(':') ? 'right' : 'left') } : null
 }
 
 function parseBlocks(lines, depth = 0, budget = null) {
@@ -169,6 +193,7 @@ function parseBlocks(lines, depth = 0, budget = null) {
 
 	while (i < lines.length) {
 		const line = lines[i]
+		if (budget.remaining <= 0) { blocks.push({ type: 'paragraph', inline: [{ type: 'text', value: lines.slice(i).join('\n') }] }); break }
 
 		if (!line.trim()) {
 			i++
@@ -195,6 +220,27 @@ function parseBlocks(lines, depth = 0, budget = null) {
 			}
 			blocks.push({ type: 'code', lang, text: codeLines.join('\n') })
 			continue
+		}
+
+		// 分隔线
+		const math = /^ {0,3}\$\$(.*)$/.exec(line)
+		if (math) {
+			const inline = math[1].match(/^(.+?)\$\$[ \t]*$/)
+			let end = i + 1
+			if (!inline) while (end < lines.length && !/^ {0,3}\$\$[ \t]*$/.test(lines[end]) && spend(budget, Math.max(1, lines[end].length))) end++
+			if (inline || end < lines.length && /^ {0,3}\$\$[ \t]*$/.test(lines[end])) {
+				blocks.push({ type: 'math', value: inline ? inline[1].trim() : [math[1], ...lines.slice(i + 1, end)].join('\n').trim() })
+				i = inline ? i + 1 : end + 1; continue
+			}
+		}
+
+		const table = tableHeader(lines, i)
+		if (table) {
+			const rows = []; i += 2
+			while (i < lines.length && lines[i].trim() && tableCells(lines[i]).length) {
+				const cells = tableCells(lines[i++]); rows.push(table.cells.map((_, n) => parseInline(cells[n] || '', 0, budget)))
+			}
+			blocks.push({ type: 'table', header: table.cells.map(cell => parseInline(cell, 0, budget)), align: table.align, rows }); continue
 		}
 
 		// 分隔线
@@ -236,7 +282,7 @@ function parseBlocks(lines, depth = 0, budget = null) {
 
 		// 段落：连续非空行，行内换行会渲染成 <br>。
 		const paragraphLines = []
-		while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i])) {
+		while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !tableHeader(lines, i)) {
 			paragraphLines.push(lines[i].replace(/^ {0,3}/, ''))
 			i++
 		}
@@ -326,10 +372,10 @@ function parseList(lines, startIndex, baseIndent, depth, budget) {
 			type: 'list',
 			ordered,
 			start,
-			items: items.map(item => ({
-				inline: parseInline(item.lines.join('\n'), 0, budget),
-				children: item.children
-			}))
+			items: items.map(item => {
+				const text = item.lines.join('\n'), task = /^\[( |x|X)?\](?:[ \t]+|$)/.exec(text)
+				return { inline: parseInline(task ? text.slice(task[0].length) : text, 0, budget), children: item.children, task: task ? /x/i.test(task[1] || '') : null }
+			})
 		},
 		next: i
 	}
@@ -508,6 +554,24 @@ function parseInline(text, depth = 0, budget = null) {
 			}
 		}
 
+		if (ch === '$' && text[i + 1] !== ' ' && text[i + 1] !== '\n') {
+			const delimiter = text[i + 1] === '$' ? '$$' : '$'
+			const close = findDelimiter(text, i + delimiter.length, delimiter, budget)
+			const value = close < 0 ? '' : text.slice(i + delimiter.length, close)
+			if (value.trim() && !value.includes('\n') && !/\s$/.test(value) && !/\d/.test(text[close + delimiter.length] || '')) {
+				flush(); nodes.push({ type: 'math', value, display: delimiter === '$$' }); i = close + delimiter.length; continue
+			}
+		}
+
+		if (ch === '~' || ch === '=' && text[i + 1] === '=') {
+			const delimiter = ch === '~' && text[i + 1] !== '~' ? '~' : ch + ch
+			const close = findDelimiter(text, i + delimiter.length, delimiter, budget)
+			if (close > i + delimiter.length && text.slice(i + delimiter.length, close).trim()) {
+				flush(); nodes.push({ type: delimiter === '==' ? 'mark' : delimiter === '~~' ? 'del' : 'u', children: parseInline(text.slice(i + delimiter.length, close), depth + 1, budget) })
+				i = close + delimiter.length; continue
+			}
+		}
+
 		if (ch === '[') {
 			const target = parseBracketTarget(text, i, budget)
 			if (target) {
@@ -590,7 +654,7 @@ function stripInline(nodes) {
 	let text = ''
 	for (const node of nodes) {
 		if (!node) continue
-		if (node.type === 'text' || node.type === 'code') text += node.value
+		if (node.type === 'text' || node.type === 'code' || node.type === 'math') text += node.value
 		else if (node.type === 'br') text += '\n'
 		else if (node.type === 'image') text += node.alt || ''
 		else if (node.children) text += stripInline(node.children)
@@ -602,6 +666,10 @@ function inlineToHtml(nodes) {
 	let html = ''
 	for (const node of nodes) {
 		switch (node.type) {
+			case 'math':
+				html += mathHtml(node.value, node.display); break
+			case 'mark': case 'del': case 'u':
+				html += `<${node.type} class="md-${node.type}">` + inlineToHtml(node.children) + `</${node.type}>`; break
 			case 'text':
 				html += escapeHtml(node.value)
 				break
@@ -643,6 +711,11 @@ function blocksToHtml(blocks) {
 	let html = ''
 	for (const block of blocks) {
 		switch (block.type) {
+			case 'math': html += mathHtml(block.value, true); break
+			case 'table': {
+				const row = (cells, tag) => '<tr>' + cells.map((cell, i) => `<${tag} style="text-align:${block.align[i]}">` + inlineToHtml(cell) + `</${tag}>`).join('') + '</tr>'
+				html += '<div class="md-table-wrap"><table class="md-table"><thead>' + row(block.header, 'th') + '</thead><tbody>' + block.rows.map(cells => row(cells, 'td')).join('') + '</tbody></table></div>'; break
+			}
 			case 'heading':
 				html += '<h' + block.level + ' class="md-heading md-h' + block.level + '">' + inlineToHtml(block.inline) + '</h' + block.level + '>'
 				break
@@ -665,7 +738,7 @@ function blocksToHtml(blocks) {
 				const start = block.ordered && block.start !== 1 ? ' start="' + block.start + '"' : ''
 				html += '<' + tag + ' class="md-list"' + start + '>'
 				for (const item of block.items) {
-					html += '<li class="md-li">' + inlineToHtml(item.inline) + blocksToHtml(item.children) + '</li>'
+					html += '<li class="md-li' + (item.task === null ? '' : ' md-task-item') + '">' + (item.task === null ? '' : taskHtml(item.task)) + inlineToHtml(item.inline) + blocksToHtml(item.children) + '</li>'
 				}
 				html += '</' + tag + '>'
 				break
@@ -679,10 +752,16 @@ function textNode(value) {
 	return { type: 'text', text: value }
 }
 
+function taskHtml(checked) { return `<span class="md-task-box" data-md-checked="${checked}" role="checkbox" aria-checked="${checked}">${checked ? '☑' : '☐'}</span> ` }
+function mathHtml(value, display) { return `<span class="md-math${display ? ' md-math-block' : ''}" data-md-latex="${escapeHtml(value)}" data-md-display="${Boolean(display)}">${renderLatex(value, Boolean(display))}</span>` }
+export function renderMarkdownInline(text) { return inlineToHtml(parseInline(String(text || ''))) }
+
 function inlineToNodes(nodes) {
 	const result = []
 	for (const node of nodes) {
 		switch (node.type) {
+			case 'math': result.push({ name: 'span', attrs: { class: 'md-math' }, children: [textNode(node.value)] }); break
+			case 'mark': case 'del': case 'u': result.push({ name: node.type, attrs: { class: 'md-' + node.type }, children: inlineToNodes(node.children) }); break
 			case 'text':
 				result.push(textNode(node.value))
 				break
@@ -726,6 +805,11 @@ function blocksToNodes(blocks) {
 	const result = []
 	for (const block of blocks) {
 		switch (block.type) {
+			case 'math': result.push({ name: 'div', attrs: { class: 'md-math-block' }, children: [textNode(block.value)] }); break
+			case 'table': {
+				const row = (cells, name) => ({ name: 'tr', children: cells.map((cell, i) => ({ name, attrs: { style: 'text-align:' + block.align[i] }, children: inlineToNodes(cell) })) })
+				result.push({ name: 'table', attrs: { class: 'md-table' }, children: [{ name: 'thead', children: [row(block.header, 'th')] }, { name: 'tbody', children: block.rows.map(cells => row(cells, 'td')) }] }); break
+			}
 			case 'heading':
 				result.push({ name: 'h' + block.level, attrs: { class: 'md-heading md-h' + block.level }, children: inlineToNodes(block.inline) })
 				break
@@ -752,8 +836,8 @@ function blocksToNodes(blocks) {
 					attrs,
 					children: block.items.map(item => ({
 						name: 'li',
-						attrs: { class: 'md-li' },
-						children: [...inlineToNodes(item.inline), ...blocksToNodes(item.children)]
+						attrs: { class: item.task === null ? 'md-li' : 'md-li md-task-item' },
+						children: [...(item.task === null ? [] : [textNode(item.task ? '☑ ' : '☐ ')]), ...inlineToNodes(item.inline), ...blocksToNodes(item.children)]
 					}))
 				})
 				break
@@ -766,7 +850,7 @@ function blocksToNodes(blocks) {
 function inlineToPlainText(nodes) {
 	let text = ''
 	for (const node of nodes) {
-		if (node.type === 'text' || node.type === 'code') text += node.value
+		if (node.type === 'text' || node.type === 'code' || node.type === 'math') text += node.value
 		else if (node.type === 'br') text += '\n'
 		else if (node.type === 'image') text += node.alt || ''
 		else if (node.children) text += inlineToPlainText(node.children)
@@ -777,7 +861,9 @@ function inlineToPlainText(nodes) {
 function blocksToPlainText(blocks) {
 	const parts = []
 	for (const block of blocks) {
-		if (block.type === 'heading' || block.type === 'paragraph') parts.push(inlineToPlainText(block.inline))
+		if (block.type === 'math') parts.push(block.value)
+		else if (block.type === 'table') parts.push([block.header, ...block.rows].map(row => row.map(inlineToPlainText).join('\t')).join('\n'))
+		else if (block.type === 'heading' || block.type === 'paragraph') parts.push(inlineToPlainText(block.inline))
 		else if (block.type === 'code') parts.push(block.text)
 		else if (block.type === 'quote') parts.push(blocksToPlainText(block.blocks))
 		else if (block.type === 'list') {

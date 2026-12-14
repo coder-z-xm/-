@@ -245,12 +245,12 @@ defineExpose({
 .map-tools > * { pointer-events: auto; }
 .map-backdrop { position: absolute; inset: 0; background: var(--overlay); touch-action: none; }
 .map-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.map-button { margin: 0; min-height: 36px; padding: 7px 12px; font-size: 12px; line-height: 1.6; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; }
+.map-button { margin: 0; min-height: 36px; padding: 7px 12px; font-size: var(--type-cta-size); line-height: var(--type-cta-line); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
 .map-button.is-active, .map-swatch.is-active { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue-wash); }
 .map-button.is-active { color: var(--blue); background: var(--blue-wash); }
 .map-button[disabled] { opacity: 0.45; cursor: not-allowed; }
 .map-button:focus-visible, .map-select:focus-visible, .map-swatch:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-.map-hint { color: var(--muted); font-size: 12px; line-height: 1.8; }
+.map-hint { color: var(--muted); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 .map-status {
 	position: fixed; left: 50%; bottom: 28px; z-index: 130; transform: translateX(-50%);
 	max-width: min(560px, calc(100vw - 32px)); padding: 8px 14px;
@@ -266,9 +266,9 @@ defineExpose({
 	box-shadow: var(--shadow-lg), var(--edge-highlight);
 }
 .map-panel-head, .map-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.map-panel-title { font-size: 16px; font-weight: 600; }
+.map-panel-title { font-size: var(--type-h4-size); font-weight: var(--type-h4-weight); line-height: var(--type-h4-line); letter-spacing: var(--type-h4-track); }
 .map-endpoints { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
-.map-field { display: grid; gap: 6px; flex: 1; min-width: 140px; color: var(--muted); font-size: 12px; }
+.map-field { display: grid; gap: 6px; flex: 1; min-width: 140px; color: var(--muted); font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
 .map-select { width: 100%; min-width: 0; height: 40px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
 .map-width-choice { min-width: 36px; padding: 6px; }
 .map-primary { background: var(--blue); color: var(--on-accent); border-color: var(--blue); }
@@ -278,7 +278,7 @@ defineExpose({
 .map-edge-list { display: grid; gap: 8px; max-height: 210px; overflow-y: auto; }
 .map-edge-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .map-edge-row.is-active { border-color: var(--blue); }
-.map-edge-name { flex: 1; min-width: 160px; overflow-wrap: anywhere; font-size: 12px; }
+.map-edge-name { flex: 1; min-width: 160px; overflow-wrap: anywhere; font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
 .map-defaults { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .map-input {
 	width: 100%;
@@ -291,8 +291,10 @@ defineExpose({
 	background: var(--paper);
 	color: var(--ink);
 	font-family: inherit;
-	font-size: 13px;
-	line-height: 38px;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 .map-body {
 	width: 100%;
@@ -305,9 +307,11 @@ defineExpose({
 	background: var(--paper);
 	color: var(--ink);
 	font-family: inherit;
-	font-size: 13px;
-	line-height: 1.6;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	resize: vertical;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 .map-body :deep(.uni-textarea-textarea) { padding: 9px 10px; box-sizing: border-box; }
 .map-input :deep(.uni-input-placeholder),
@@ -317,5 +321,5 @@ defineExpose({
 .color-value { max-width: 120px; }
 .map-swatch { flex: 0 0 32px; margin: 0; padding: 0; width: 32px; height: 32px; border: 2px solid transparent; border-radius: 50%; cursor: pointer; }
 .map-image { width: 100%; max-width: 500px; }
-.map-code { white-space: pre-wrap; font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.map-code { white-space: pre-wrap; font-family: var(--font-code); font-size: var(--type-code-snippet-size); overflow-wrap: anywhere; line-height: var(--type-code-snippet-line); letter-spacing: var(--type-code-snippet-track); font-weight: var(--type-code-snippet-weight); }
 </style>

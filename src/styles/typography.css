@@ -1,0 +1,134 @@
+/* 字号来源：用户提供的 Desktop/openai字效/字号/字号变量.css（2026-12-14）。
+ * 保留原响应式 size / line / track / weight；字体族由 App.vue 统一管理。
+ * 1rem = 16px；矢量字标、图标和数学字形不作为正文缩放。 */
+:root {
+  font-size: 16px;
+  --type-xl-size: clamp(4rem, calc(4rem + 3 * ((100vw - 23.4375rem) / 66.5625)), 7rem);
+  --type-xl-line: 1.05;
+  --type-xl-track: -.02em;
+  --type-xl-weight: 500;
+  --type-h1-size: clamp(2rem, calc(2rem + 2 * ((100vw - 23.4375rem) / 66.5625)), 4rem);
+  --type-h1-line: clamp(2.28rem, calc(2.28rem + 1.72 * ((100vw - 23.4375rem) / 66.5625)), 4rem);
+  --type-h1-track: -.03em;
+  --type-h1-weight: 500;
+  --type-h2-size: clamp(2rem, calc(2rem + 1 * ((100vw - 23.4375rem) / 66.5625)), 3rem);
+  --type-h2-line: clamp(2.28rem, calc(2.28rem + 1.2 * ((100vw - 23.4375rem) / 66.5625)), 3.48rem);
+  --type-h2-track: clamp(-.03em, calc(-.03em + .02 * ((90rem - 100vw) / 66.5625)), -.01em);
+  --type-h2-weight: 500;
+  --type-h2-5-size: clamp(1.5rem, calc(1.5rem + .88 * ((100vw - 23.4375rem) / 66.5625)), 2.38rem);
+  --type-h2-5-line: clamp(1.725rem, calc(1.725rem + 1.012 * ((100vw - 23.4375rem) / 66.5625)), 2.737rem);
+  --type-h2-5-track: -.02em;
+  --type-h2-5-weight: 500;
+  --type-h3-size: clamp(1.5rem, calc(1.5rem + .375 * ((100vw - 23.4375rem) / 66.5625)), 1.875rem);
+  --type-h3-line: clamp(1.98rem, calc(1.98rem + .495 * ((100vw - 23.4375rem) / 66.5625)), 2.475rem);
+  --type-h3-track: -.01em;
+  --type-h3-weight: 500;
+  --type-h4-size: clamp(1.25rem, calc(1.25rem + .125 * ((100vw - 23.4375rem) / 66.5625)), 1.375rem);
+  --type-h4-line: clamp(1.5rem, calc(1.5rem + .2325 * ((100vw - 23.4375rem) / 66.5625)), 1.7325rem);
+  --type-h4-track: -.01em;
+  --type-h4-weight: 500;
+  --type-h5-size: clamp(1rem, calc(1rem + .125 * ((100vw - 23.4375rem) / 66.5625)), 1.125rem);
+  --type-h5-line: clamp(1.25rem, calc(1.25rem + .235 * ((100vw - 23.4375rem) / 66.5625)), 1.485rem);
+  --type-h5-track: -.01em;
+  --type-h5-weight: 500;
+  --type-h6-size: clamp(1rem, calc(1rem + .125 * ((100vw - 23.4375rem) / 66.5625)), 1.125rem);
+  --type-h6-line: clamp(1.25rem, calc(1.25rem + .235 * ((100vw - 23.4375rem) / 66.5625)), 1.485rem);
+  --type-h6-track: -.01em;
+  --type-h6-weight: 500;
+  --type-p1-size: 1.0625rem;
+  --type-p1-line: 1.74994rem;
+  --type-p1-track: -.01em;
+  --type-p1-weight: 400;
+  --type-p2-size: .875rem;
+  --type-p2-line: 1.435rem;
+  --type-p2-track: -.01em;
+  --type-p2-weight: 400;
+  --type-meta-size: .875rem;
+  --type-meta-line: 1.225rem;
+  --type-meta-track: 0em;
+  --type-meta-weight: 500;
+  --type-cta-size: .875rem;
+  --type-cta-line: .875rem;
+  --type-cta-track: 0em;
+  --type-cta-weight: 500;
+  --type-caption-size: .875rem;
+  --type-caption-line: 1.435rem;
+  --type-caption-track: 0em;
+  --type-caption-weight: 400;
+  --type-nav-size: clamp(.875rem, calc(.875rem + .125 * ((90rem - 100vw) / 66.5625)), 1rem);
+  --type-nav-line: clamp(1.25rem, calc(1.25rem + .185 * ((100vw - 23.4375rem) / 66.5625)), 1.435rem);
+  --type-nav-track: 0em;
+  --type-nav-weight: 500;
+  --type-nav-desktop-size: .875rem;
+  --type-nav-desktop-line: 1.435rem;
+  --type-nav-desktop-track: 0em;
+  --type-nav-desktop-weight: 500;
+  --type-nav-mobile-size: 1rem;
+  --type-nav-mobile-line: 1.25rem;
+  --type-nav-mobile-track: 0em;
+  --type-nav-mobile-weight: 500;
+  --type-nav-header-size: .8125rem;
+  --type-nav-header-line: 1.23rem;
+  --type-nav-header-track: 0em;
+  --type-nav-header-weight: 500;
+  --type-nav-header-secondary-size: .8125rem;
+  --type-nav-header-secondary-line: 1.05rem;
+  --type-nav-header-secondary-track: -.01em;
+  --type-nav-header-secondary-weight: 600;
+  --type-code-snippet-size: clamp(.8125rem, calc(.8125rem + .0625 * ((100vw - 23.4375rem) / 66.5625)), .875rem);
+  --type-code-snippet-line: clamp(1.3325rem, calc(1.3325rem + .1025 * ((100vw - 23.4375rem) / 66.5625)), 1.435rem);
+  --type-code-snippet-track: 0em;
+  --type-code-snippet-weight: 400;
+  --type-supply-accent-size: .875rem;
+  --type-supply-accent-line: 1.05rem;
+  --type-supply-accent-track: -.015rem;
+  --type-supply-accent-weight: 500;
+  --type-xs-size: .625rem;
+  --type-xs-line: .825rem;
+  --type-xs-track: clamp(-.01em, calc(-.01em + .01 * ((90rem - 100vw) / 66.5625)), 0em);
+  --type-xs-weight: 400;
+  --type-2xs-size: .5rem;
+  --type-2xs-line: .66rem;
+  --type-2xs-track: clamp(-.01em, calc(-.01em + .01 * ((90rem - 100vw) / 66.5625)), 0em);
+  --type-2xs-weight: 400;
+}
+body, .page {
+  font-size: var(--type-p1-size);
+  line-height: var(--type-p1-line);
+  letter-spacing: var(--type-p1-track);
+  font-weight: var(--type-p1-weight);
+}
+input, textarea, select, button { font-size: inherit; }
+.page .title-english,
+.page .heading-english {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-family: var(--font-latin), var(--font-sans);
+  font-style: normal;
+  text-transform: none;
+}
+.page .title-english {
+  font-size: var(--type-p1-size);
+  line-height: var(--type-p1-line);
+  letter-spacing: var(--type-p1-track);
+  font-weight: var(--type-p1-weight);
+}
+.page .heading-english {
+  font-size: var(--type-p2-size);
+  line-height: var(--type-p2-line);
+  letter-spacing: var(--type-p2-track);
+  font-weight: var(--type-p2-weight);
+}
+body uni-modal .uni-modal__title {
+  font-size: var(--type-h4-size); line-height: var(--type-h4-line); font-weight: var(--type-h4-weight);
+}
+body uni-modal .uni-modal__bd {
+  font-size: var(--type-p2-size); line-height: var(--type-p2-line); font-weight: var(--type-p2-weight);
+}
+body uni-modal .uni-modal__btn {
+  font-size: var(--type-cta-size); font-weight: var(--type-cta-weight);
+}
+body uni-tabbar .uni-tabbar__label {
+  font-size: var(--type-nav-header-size) !important; line-height: var(--type-nav-header-line); font-weight: var(--type-nav-header-weight);
+}

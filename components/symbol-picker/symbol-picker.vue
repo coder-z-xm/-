@@ -66,14 +66,14 @@ function onKeydown(event) {
 .symbol-mask { position: fixed; z-index: 10050; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--overlay); }
 .symbol-dialog { width: 650px; max-width: 100%; max-height: 88vh; display: flex; flex-direction: column; padding: 24px; box-sizing: border-box; background: var(--surface-top); color: var(--ink); border: 1px solid var(--frame-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); }
 .symbol-head, .symbol-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.symbol-title { font-size: 21px; font-weight: 700; }
+.symbol-title { font-size: var(--type-h4-size); font-weight: var(--type-h4-weight); line-height: var(--type-h4-line); letter-spacing: var(--type-h4-track); }
 .symbol-close, .symbol-tab, .symbol-cell, .symbol-insert { margin: 0; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: var(--r-sm); line-height: 1.4; }
 .symbol-close::after, .symbol-tab::after, .symbol-cell::after, .symbol-insert::after { border: 0; }
 .symbol-close { padding: 4px 12px; font-size: 24px; }
 .symbol-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 20px 0 12px; }
-.symbol-tab { padding: 8px 10px; font-size: 12px; }
+.symbol-tab { padding: 8px 10px; font-size: var(--type-cta-size); line-height: var(--type-cta-line); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
 .symbol-tab.active, .symbol-cell.selected { background: var(--blue-wash); border-color: var(--blue); color: var(--blue); }
-.symbol-search { border: 1px solid var(--line); background: var(--paper); color: var(--ink); padding: 10px 12px; min-height: 24px; border-radius: var(--r-sm); font-size: 14px; }
+.symbol-search { border: 1px solid var(--line); background: var(--paper); color: var(--ink); padding: 10px 12px; min-height: 24px; border-radius: var(--r-sm); font-size: var(--type-p1-size); line-height: var(--type-p1-line); letter-spacing: var(--type-p1-track); font-weight: var(--type-p1-weight); }
 .symbol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 5px; margin: 16px 0; min-height: 145px; max-height: 38vh; overflow-y: auto; padding: 2px; }
 .symbol-cell { min-height: 48px; padding: 7px 2px; font-size: 26px; font-family: 'Cambria Math', 'STIX Two Math', serif; }
 .symbol-cell:hover { border-color: var(--blue); background: var(--blue-wash); }
@@ -81,8 +81,8 @@ function onKeydown(event) {
 .symbol-foot { padding-top: 14px; border-top: 1px solid var(--line); }
 .symbol-preview { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .symbol-glyph { font-size: 42px; min-width: 48px; text-align: center; font-family: 'Cambria Math', serif; }
-.symbol-name, .symbol-code { display: block; font-size: 14px; }
-.symbol-code { color: var(--muted); margin-top: 5px; font: 12px monospace; }
-.symbol-insert { padding: 11px 24px; background: var(--blue); color: var(--on-accent); font-size: 14px; }
+.symbol-name, .symbol-code { display: block; font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
+.symbol-code { color: var(--muted); margin-top: 5px; font-family: var(--font-code); }
+.symbol-insert { padding: 11px 24px; background: var(--blue); color: var(--on-accent); font-size: var(--type-cta-size); line-height: var(--type-cta-line); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
 @media (max-width: 500px) { .symbol-mask { padding: 10px; } .symbol-dialog { padding: 16px; } .symbol-cell { min-height: 44px; } }
 </style>

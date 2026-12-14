@@ -4,8 +4,8 @@
 
 		<view class="shell">
 			<view class="page-head">
-				<text class="eyebrow">Shared · {{ pad(sharedNotes.length) }} Notes</text>
 				<text class="page-title">分享管理</text>
+				<text class="title-english" lang="en">Shared · {{ pad(sharedNotes.length) }} Notes</text>
 				<text class="page-desc">
 					这里列出已经公开的笔记。取消公开只会从共享广场移除，笔记本身不会被删除。
 				</text>
@@ -118,10 +118,10 @@ function goNotes() {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
@@ -129,8 +129,10 @@ function goNotes() {
 	margin-top: 12px;
 	max-width: 640px;
 	color: var(--muted);
-	font-size: 14px;
-	line-height: 1.75;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .manage-list {
@@ -168,38 +170,50 @@ function goNotes() {
 .manage-cat {
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
 	text-transform: uppercase;
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .manage-date {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .manage-title {
 	overflow: hidden;
 	color: var(--ink);
-	font-size: 16px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .manage-desc {
 	overflow: hidden;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.6;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .manage-author {
 	color: var(--faint);
-	font-size: 10px;
+	font-size: var(--type-h5-size);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
+	font-weight: var(--type-h5-weight);
 }
 
 .manage-actions {
@@ -215,10 +229,13 @@ function goNotes() {
 	border: 1px solid var(--surface-border);
 	border-radius: var(--r-sm);
 	color: var(--muted);
-	font-size: 11px;
+	font-size: var(--type-cta-size);
 	cursor: pointer;
 	text-align: center;
 	transition: color 0.2s ease, border-color 0.2s ease;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .manage-action:hover {
@@ -252,14 +269,19 @@ function goNotes() {
 .empty-title {
 	margin-top: 14px;
 	font-family: var(--font-display);
-	font-size: 24px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .empty-desc {
 	margin-top: 10px;
 	color: var(--muted);
-	font-size: 13px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty-btn {

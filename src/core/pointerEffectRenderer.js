@@ -1,5 +1,4 @@
-import { createWaterInterference, WATER_LIFETIME, waterFront, waterLifetime, waterSources, waterStrength } from './waterField.js'
-import { createSurfaceTension } from './surfaceTension.js'
+import { WATER_LIFETIME, waterFront, waterLifetime, waterSources, waterStrength } from './waterField.js'
 
 // 透明装饰层：不接管系统鼠标，不阻止输入，不发送轨迹数据。
 export const POINTER_MODES = ['none', 'ripple', 'trail']
@@ -39,7 +38,7 @@ export function createPointerScene(random = Math.random) {
 		},
 		click(x, y, time, mode, width = 1440, height = 900) {
 			if (mode === 'ripple') {
-				// 扩散到可见页面最远的角落；折射色散由独立的局部镜片负责。
+				// 简单圆环与碰边反弹；不再计算逐像素干涉或局部折射。
 				scene.waves.push({ x, y, time, width, height, range: Math.hypot(Math.max(x, width - x), Math.max(y, height - y)) })
 				if (scene.waves.length > 6) scene.waves.shift()
 			} else if (mode === 'trail') {
@@ -88,7 +87,7 @@ export function drawPointerScene(ctx, scene, time, color, dark) {
 			circle(ctx, wave.x, wave.y, 2 + elapsed / 45)
 			ctx.fill()
 		}
-		for (let i = 0; i < 2; i++) {
+		for (let i = 0; i < (wave.reflected ? 1 : 2); i++) {
 			const delayedTime = time - i * 85
 			const strength = waterStrength(wave, delayedTime, 1.6) * (1 - i * 0.13)
 			if (!strength) continue
@@ -97,11 +96,6 @@ export function drawPointerScene(ctx, scene, time, color, dark) {
 			ctx.strokeStyle = color
 			ctx.globalAlpha = strength * (dark ? 0.42 : 0.46)
 			circle(ctx, wave.x, wave.y, radius)
-			ctx.stroke()
-			ctx.lineWidth = 0.7
-			ctx.strokeStyle = dark ? '#ffffff' : '#14121e'
-			ctx.globalAlpha = strength * (dark ? 0.16 : 0.10)
-			circle(ctx, wave.x, wave.y, radius - 1.7)
 			ctx.stroke()
 		}
 	}
@@ -145,14 +139,13 @@ export function createPointerRenderer({ win, doc, onState = () => {} }) {
 	doc.querySelectorAll('[data-zhixu-pointer-effects], [data-zhixu-water-surface], [data-zhixu-water-defs], [data-zhixu-surface-tension], [data-zhixu-tension-defs]').forEach(element => element.remove())
 	doc.getElementById('zhixu-water-filter')?.closest('svg')?.remove()
 	const scene = createPointerScene()
-	const water = createWaterInterference({ doc })
-	const tension = createSurfaceTension({ win, doc })
 	const reduced = win.matchMedia('(prefers-reduced-motion: reduce)')
 	const fine = win.matchMedia('(hover: hover) and (pointer: fine)')
 	let mode = 'none', active = false, destroyed = false, failed = false
 	let focused = doc.hasFocus ? doc.hasFocus() : true
 	let appPaused = false, frame = 0, canvas = null, ctx = null, candidate = null, surface = null
 	let width = 0, height = 0
+	let lastDraw = null, lastColorRead = -Infinity, color = '#8473ff', dark = false
 	const subscriptions = [], inputs = []
 	const now = () => win.performance.now()
 	const listen = (list, target, type, handler, options) => {
@@ -167,10 +160,9 @@ export function createPointerRenderer({ win, doc, onState = () => {} }) {
 	function clear() {
 		if (frame) win.cancelAnimationFrame(frame)
 		frame = 0
+		lastDraw = null; lastColorRead = -Infinity
 		candidate = null
 		scene.clear()
-		water.clear()
-		tension.clear()
 		ctx?.clearRect(0, 0, width, height)
 	}
 	function resize() {
@@ -178,7 +170,8 @@ export function createPointerRenderer({ win, doc, onState = () => {} }) {
 		if (!canvas) return
 		width = Math.max(1, win.innerWidth)
 		height = Math.max(1, win.innerHeight)
-		const ratio = Math.min(win.devicePixelRatio || 1, 2, Math.sqrt(6000000 / (width * height)))
+		const pixelLimit = mode === 'ripple' ? 1400000 : 6000000
+		const ratio = Math.min(win.devicePixelRatio || 1, mode === 'ripple' ? 1 : 2, Math.sqrt(pixelLimit / (width * height)))
 		canvas.width = Math.round(width * ratio)
 		canvas.height = Math.round(height * ratio)
 		ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
@@ -201,19 +194,23 @@ export function createPointerRenderer({ win, doc, onState = () => {} }) {
 	}
 	function tick(time) {
 		frame = 0
-		if (!active || !scene.prune(time)) { ctx?.clearRect(0, 0, width, height); water.clear(); tension.clear(); return }
+		if (!active || !scene.prune(time)) { ctx?.clearRect(0, 0, width, height); lastDraw = null; return }
+		if (mode === 'ripple' && lastDraw !== null && time - lastDraw < 1000 / 30 - 1) {
+			frame = win.requestAnimationFrame(tick)
+			return
+		}
+		lastDraw = time
 		try {
 			if (!surface?.isConnected) surface = doc.querySelector('.page') || doc.documentElement
-			const color = win.getComputedStyle(surface).getPropertyValue('--blue').trim() || '#8473ff'
-			const dark = surface.classList?.contains('theme-dark') || false
+			if (time - lastColorRead >= 200) {
+				color = win.getComputedStyle(surface).getPropertyValue('--blue').trim() || '#8473ff'
+				dark = surface.classList?.contains('theme-dark') || false
+				lastColorRead = time
+			}
 			ctx.clearRect(0, 0, width, height)
 			if (mode === 'ripple') {
-				tension.draw(scene.contact)
-				water.draw(ctx, scene.waves, time, width, height, dark)
-				drawPointerScene(ctx, { waves: scene.waves, stars: [], contact: scene.contact }, time, color, dark)
+				drawPointerScene(ctx, { waves: scene.waves, stars: [] }, time, color, dark)
 			} else if (mode === 'trail') {
-				water.clear()
-				tension.clear()
 				drawPointerScene(ctx, { waves: [], stars: scene.stars }, time, color, dark)
 			}
 			frame = win.requestAnimationFrame(tick)
@@ -243,9 +240,7 @@ export function createPointerRenderer({ win, doc, onState = () => {} }) {
 			return
 		}
 		surface = event.target?.closest?.('.page') || surface
-		if (mode === 'trail') scene.move(event.clientX, event.clientY, now())
-		else if (mode === 'ripple') scene.touch(event.clientX, event.clientY, now())
-		schedule()
+		if (mode === 'trail') { scene.move(event.clientX, event.clientY, now()); schedule() }
 	}
 	function onUp(event) {
 		if (!mouse(event) || !candidate || candidate.id !== event.pointerId) return
@@ -257,10 +252,6 @@ export function createPointerRenderer({ win, doc, onState = () => {} }) {
 	function onScroll() {
 		// 波场固定在视口，滚动不再清空；只撤销尚未完成的点击候选。
 		candidate = null
-		if (mode === 'ripple' && scene.contact) {
-			scene.touch(scene.contact.tx, scene.contact.ty, now())
-			schedule()
-		}
 	}
 	function onClick(event) {
 		const click = candidate
@@ -308,7 +299,7 @@ export function createPointerRenderer({ win, doc, onState = () => {} }) {
 	listen(subscriptions, win, 'hashchange', clear)
 	listen(subscriptions, win, 'popstate', clear)
 	const runtime = {
-		setMode(value) { clear(); water.destroy(); tension.destroy(); mode = normalizePointerMode(value); sync() },
+		setMode(value) { clear(); mode = normalizePointerMode(value); if (canvas) resize(); sync() },
 		pause() { appPaused = true; sync() },
 		resume() { appPaused = false; focused = doc.hasFocus ? doc.hasFocus() : true; sync() },
 		destroy() {
@@ -318,8 +309,6 @@ export function createPointerRenderer({ win, doc, onState = () => {} }) {
 			unlisten(inputs)
 			unlisten(subscriptions)
 			clear()
-			water.destroy()
-			tension.destroy()
 			doc.documentElement.classList.remove('zhixu-motion-paused')
 			canvas?.remove()
 			canvas = null

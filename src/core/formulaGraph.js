@@ -234,7 +234,7 @@ export function buildFormulaGraph(template, params = {}, options = {}) {
 			if (point.x >= window.x[0] && point.x <= window.x[1] && point.y >= window.y[0] && point.y <= window.y[1]) focusSvg = `<circle class="complex-focus" cx="${round(mapX(point.x))}" cy="${round(mapY(point.y))}" r="4.5" fill="${accent}"/>`
 		}
 	}
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${xml(template.name)}曲线"><g font-family="sans-serif">${gridSvg}</g>${shading.svg}${curveSvg}${focusSvg}<text x="${width - right}" y="${height - 1}" text-anchor="end" fill="${text}" font-size="10">${template.complexPlane ? 'Re(w)' : template.id === 'shm' ? 't (s)' : template.mode === 'cartesian' || !template.mode ? 'x' : 'x(t)'}</text>${template.complexPlane ? `<text x="4" y="12" fill="${text}" font-size="10">Im(w)</text>` : ''}</svg>`
+	const svg = `<svg font-family="Sohne, sans-serif" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${xml(template.name)}曲线"><g font-family="Sohne, sans-serif">${gridSvg}</g>${shading.svg}${curveSvg}${focusSvg}<text x="${width - right}" y="${height - 1}" text-anchor="end" fill="${text}" font-size="10">${template.complexPlane ? 'Re(w)' : template.id === 'shm' ? 't (s)' : template.mode === 'cartesian' || !template.mode ? 'x' : 'x(t)'}</text>${template.complexPlane ? `<text x="4" y="12" fill="${text}" font-size="10">Im(w)</text>` : ''}</svg>`
 	return { svg, dataUri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, paths, window, focus, shading, viewport: { width, height } }
 }
 
@@ -431,7 +431,7 @@ export function buildSurfaceGraph(template, params = {}, options = {}) {
 	const view = formulaWindow(template, options.window), axisScale = surfaceAxisScale(options)
 	const label = xml(template.name)
 	if (!sampled.vertices.length) {
-		const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}立体曲面"><text x="${width / 2}" y="${height / 2}" text-anchor="middle" fill="${text}" font-size="12">当前参数下没有可见曲面</text></svg>`
+		const svg = `<svg font-family="Sohne, sans-serif" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}立体曲面"><text x="${width / 2}" y="${height / 2}" text-anchor="middle" fill="${text}" font-size="12">当前参数下没有可见曲面</text></svg>`
 		return { svg, dataUri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, paths: [], window: view, mode: 'surface3d', quads: 0, sampledQuads: 0, offset: { x: 0, y: 0 }, axes: {}, axisScale }
 	}
 	const { camera, scaledPoint, map, shiftX, shiftY, planeCorners } = scene.frame
@@ -550,7 +550,7 @@ export function buildSurfaceGraph(template, params = {}, options = {}) {
 		const path = closed.map(contour => contour.points.map((point, index) => { const p = map(point); return `${index ? 'L' : 'M'} ${round(p.x)} ${round(p.y)}` }).join(' ') + ' Z').join(' ')
 		sectionFill = `<path class="surface-section-fill" d="${path}" fill="${lightFormulaColor(accent)}" fill-opacity=".22" fill-rule="evenodd"/>`
 	}
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}立体曲面"><g font-family="sans-serif">${ground ? `<g stroke="${gridColor}" stroke-width="${sampled.height ? '0.55' : '0.5'}" stroke-opacity="${sampled.height ? '0.45' : '0.3'}">${ground}</g>` : ''}${planeSvg}${surfaceSvg}${sectionFill}${axisSvg}${axisLabels}${sectionSvg ? `<g class="surface-section" fill="none" stroke="${accent}" stroke-width="3" stroke-linecap="round">${sectionSvg}</g>` : ''}</g></svg>`
+	const svg = `<svg font-family="Sohne, sans-serif" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}立体曲面"><g font-family="Sohne, sans-serif">${ground ? `<g stroke="${gridColor}" stroke-width="${sampled.height ? '0.55' : '0.5'}" stroke-opacity="${sampled.height ? '0.45' : '0.3'}">${ground}</g>` : ''}${planeSvg}${surfaceSvg}${sectionFill}${axisSvg}${axisLabels}${sectionSvg ? `<g class="surface-section" fill="none" stroke="${accent}" stroke-width="3" stroke-linecap="round">${sectionSvg}</g>` : ''}</g></svg>`
 	return { svg, dataUri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, paths: [], window: view, mode: 'surface3d', extended: scene.extended, sampleBounds: meshBounds(sampled), quads: visible.length, sampledQuads: sampled.quads.length, depth: { visible: visibleDepth, sampled: sampledDepth }, offset: { x: shiftX, y: shiftY }, axes: axisScreens, axisScale, viewport: { width, height } }
 }
 
@@ -580,7 +580,7 @@ export function buildComplexGraph(template, params = {}, options = {}) {
 	const plane = planeCorners('x', analysis.focus.input * inputScale)
 	const planeSvg = plane.length ? `<polygon class="complex-scan-plane" points="${plane.map(p => { const q = map(p); return `${round(q.x)},${round(q.y)}` }).join(' ')}" fill="${lightFormulaColor(accent)}" fill-opacity=".10"/>` : ''
 	const projected = map({ x: 0, y: analysis.focus.x, z: analysis.focus.y })
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${xml(template.name)}三维复数轨迹"><g font-family="sans-serif">${planeSvg}${axisSvg}<path d="${path}" fill="none" stroke="${accent}" stroke-width="2.3"/><line x1="${round(marker.x)}" y1="${round(marker.y)}" x2="${round(projected.x)}" y2="${round(projected.y)}" stroke="${accent}" stroke-dasharray="4 4" stroke-opacity=".5"/><circle class="complex-focus" cx="${round(marker.x)}" cy="${round(marker.y)}" r="4.5" fill="${accent}" stroke="${text}" stroke-width="1.5"/><circle cx="${round(origin.x)}" cy="${round(origin.y)}" r="2" fill="${text}"/></g></svg>`
+	const svg = `<svg font-family="Sohne, sans-serif" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${xml(template.name)}三维复数轨迹"><g font-family="Sohne, sans-serif">${planeSvg}${axisSvg}<path d="${path}" fill="none" stroke="${accent}" stroke-width="2.3"/><line x1="${round(marker.x)}" y1="${round(marker.y)}" x2="${round(projected.x)}" y2="${round(projected.y)}" stroke="${accent}" stroke-dasharray="4 4" stroke-opacity=".5"/><circle class="complex-focus" cx="${round(marker.x)}" cy="${round(marker.y)}" r="4.5" fill="${accent}" stroke="${text}" stroke-width="1.5"/><circle cx="${round(origin.x)}" cy="${round(origin.y)}" r="2" fill="${text}"/></g></svg>`
 	return { svg, dataUri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, paths: [{ path, points: analysis.locus, label: template.name }], window: frame.view, mode: 'complex3d', focus: analysis.focus, axes, axisScale: frame.axisScale, scanKey: analysis.scanKey, viewport: { width, height } }
 }
 
@@ -608,7 +608,7 @@ function signalGraph(series, options = {}) {
 		}
 	})
 	if (options.focus) content += `<circle class="signal-focus" cx="${round(x(options.focus.x))}" cy="${round(y(options.focus.y))}" r="4" fill="${color}"/>`
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 300"><g font-family="sans-serif" font-size="12" fill="${text}">${content}<text x="535" y="298" text-anchor="end">${xml(options.label || 't')}</text></g></svg>`
+	const svg = `<svg font-family="Sohne, sans-serif" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 300"><g font-family="Sohne, sans-serif" font-size="12" fill="${text}">${content}<text x="535" y="298" text-anchor="end">${xml(options.label || 't')}</text></g></svg>`
 	return { svg, dataUri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` }
 }
 

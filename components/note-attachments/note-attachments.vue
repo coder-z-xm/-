@@ -2,8 +2,8 @@
 	<view v-if="activeNoteId" class="note-attachments">
 		<view class="na-head">
 			<view class="na-heading">
-				<text class="na-eyebrow">FILES · 附件</text>
 				<text class="na-title">云端附件</text>
+				<text class="heading-english" lang="en">Cloud Attachments</text>
 			</view>
 			<view class="na-action" @click="refreshCloud">{{ listLoading ? '刷新中…' : '刷新' }}</view>
 		</view>
@@ -642,27 +642,31 @@ onShow(() => {
 	display: block;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.16em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	text-transform: uppercase;
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .na-title {
 	display: block;
 	margin-top: 6px;
 	font-family: var(--font-display);
-	font-size: 19px;
-	font-weight: 600;
-	line-height: 1.3;
-	letter-spacing: -0.01em;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .na-desc {
 	display: block;
 	margin-top: 8px;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .na-action {
@@ -671,10 +675,12 @@ onShow(() => {
 	border: 1px solid var(--line);
 	border-radius: var(--r-sm);
 	color: var(--blue);
-	font-size: 11px;
-	line-height: 1.4;
+	font-size: var(--type-cta-size);
+	line-height: var(--type-cta-line);
 	cursor: pointer;
 	transition: background-color 0.2s ease, border-color 0.2s ease;
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .na-action.is-danger {
@@ -696,8 +702,10 @@ onShow(() => {
 	flex: 1;
 	min-width: 0;
 	color: var(--muted);
-	font-size: 11px;
-	line-height: 1.7;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .na-notice-actions {
@@ -717,8 +725,10 @@ onShow(() => {
 .na-empty {
 	padding: 12px 0;
 	color: var(--faint);
-	font-size: 12px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .na-cloud-row,
@@ -742,7 +752,10 @@ onShow(() => {
 	border-radius: var(--r-sm);
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .na-file-copy {
@@ -755,22 +768,30 @@ onShow(() => {
 
 .na-file-name {
 	overflow: hidden;
-	font-size: 12px;
+	font-size: var(--type-h5-size);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
+	font-weight: var(--type-h5-weight);
 }
 
 .na-file-meta {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .na-progress,
 .na-uploaded,
 .na-local-state {
-	font-size: 10px;
-	line-height: 1.6;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .na-progress {
@@ -794,18 +815,22 @@ onShow(() => {
 	flex-shrink: 0;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.12em;
+	font-size: var(--type-h5-size);
+	letter-spacing: var(--type-h5-track);
 	text-transform: uppercase;
+	line-height: var(--type-h5-line);
+	font-weight: var(--type-h5-weight);
 }
 
 .na-local-hint {
 	flex: 1;
 	min-width: 0;
 	color: var(--faint);
-	font-size: 10px;
-	line-height: 1.6;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
 	text-align: right;
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 @media (hover: hover) {

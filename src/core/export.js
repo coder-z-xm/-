@@ -11,6 +11,20 @@ import { cardMarker, documentLines, splitNoteDocument } from './noteDocument.js'
 
 const ILLEGAL_FILENAME = /[\\/:*?"<>|]/g
 
+function printFontFaces() {
+	if (typeof document === 'undefined') return ''
+	const faces = []
+	for (const sheet of Array.from(document.styleSheets || [])) {
+		try {
+			for (const rule of Array.from(sheet.cssRules || [])) {
+				if (rule.type !== 5 || !/Sohne/.test(rule.style?.fontFamily || '')) continue
+				faces.push(rule.cssText.replace(/url\(["']?([^"')]+)["']?\)/g, (_, url) => `url("${new URL(url, sheet.href || document.baseURI).href}")`))
+			}
+		} catch { /* Cross-origin stylesheets are not needed for local fonts. */ }
+	}
+	return faces.join('\n').replace(/<\/style/gi, '<\\/style')
+}
+
 function pad(value) {
 	return value < 10 ? '0' + value : String(value)
 }
@@ -189,11 +203,20 @@ export function buildPrintHtml(list, docTitle = '知序笔记') {
 <meta charset="utf-8" />
 <title>${escapeHtml(docTitle)}</title>
 <style>
-	body { margin: 0; padding: 48px 56px; color: #1a1a1a; background: #fff; font-family: "Noto Serif SC", "Songti SC", Georgia, serif; line-height: 1.85; }
+	${printFontFaces()}
+	:root { --font-code: "Sohne", Consolas, monospace; }
+	body { margin: 0; padding: 48px 56px; color: #1a1a1a; background: #fff; font-family: "Sohne", "JetBrains Sans", "Inter", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif; line-height: 1.85; }
+	h1,h2,h3 { font-family: inherit; }
+	.md-math-block { display: block; margin: 16px 0; text-align: center; }
+	.katex-html { display: none; }
+	.katex-mathml { position: static; width: auto; height: auto; overflow: visible; }
+	.md-table { border-collapse: collapse; width: 100%; }
+	.md-table td,.md-table th { padding: 8px; border: 1px solid #bbb; }
+	.md-task-item { list-style: none; }
 	.note { max-width: 720px; margin: 0 auto; }
 	.note.page-break { page-break-before: always; margin-top: 56px; }
 	h1 { margin: 0 0 10px; font-size: 28px; line-height: 1.35; }
-	.meta { margin: 0 0 18px; color: #777; font-size: 12px; font-family: ui-monospace, monospace; }
+	.meta { margin: 0 0 18px; color: #777; font-size: 12px; font-family: inherit; }
 	.summary { margin: 0 0 22px; padding-left: 14px; border-left: 3px solid #6b57ff; color: #444; font-size: 15px; }
 	.body { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
 	.body pre { white-space: pre; overflow: auto; }
@@ -207,7 +230,7 @@ export function buildPrintHtml(list, docTitle = '知序笔记') {
 </head>
 <body>
 ${articles}
-<script>window.addEventListener('load', function () { setTimeout(function () { window.print() }, 250) })</script>
+<script>window.addEventListener('load', function () { Promise.resolve(document.fonts && document.fonts.ready).then(function () { setTimeout(function () { window.print() }, 250) }) })</script>
 </body>
 </html>`
 }

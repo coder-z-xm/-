@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import { createPointerRenderer, createPointerScene, drawPointerScene, normalizePointerMode } from '../src/core/pointerEffectRenderer.js'
-import { sampleWaterField, waterFront, waterLifetime, waterSources, waterStrength, REFLECTION_LIFETIME, WATER_LIFETIME } from '../src/core/waterField.js'
+import { sampleWaterField, waterFront, waterLifetime, waterSources, waterStrength, REFLECTION_LIFETIME, WATER_LIFETIME, WATER_TRAVEL_TIME } from '../src/core/waterField.js'
 import { createSurfaceTension } from '../src/core/surfaceTension.js'
 
 class Target {
@@ -14,17 +14,20 @@ class Target {
 	get count() { return [...this.listeners.values()].reduce((count, set) => count + set.size, 0) }
 }
 function context2d() {
-	const ctx = { radii: [], fills: [], lines: 0, globalAlpha: 1 }
+	const ctx = { radii: [], arcs: [], fills: [], lines: 0, strokes: 0, clears: 0, imageUploads: 0, globalAlpha: 1 }
 	for (const key of ['save', 'restore', 'clearRect', 'setTransform', 'beginPath', 'moveTo', 'closePath', 'stroke', 'translate', 'rotate', 'scale', 'ellipse', 'drawImage', 'putImageData']) ctx[key] = () => {}
 	ctx.createRadialGradient = () => ({ addColorStop() {} })
-	ctx.arc = (x, y, radius) => ctx.radii.push(radius)
+	ctx.arc = (x, y, radius) => { ctx.radii.push(radius); ctx.arcs.push({ x, y, radius }) }
 	ctx.fill = () => ctx.fills.push(ctx.globalAlpha)
 	ctx.lineTo = () => ctx.lines++
+	ctx.stroke = () => ctx.strokes++
+	ctx.clearRect = () => ctx.clears++
+	ctx.putImageData = () => ctx.imageUploads++
 	ctx.createImageData = (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) })
 	return ctx
 }
 function environment() {
-	const win = new Target(), doc = new Target(), media = new Map(), frames = new Map(), attached = []
+	const win = new Target(), doc = new Target(), media = new Map(), frames = new Map(), attached = [], created = []
 	let time = 0, sequence = 0
 	const classes = new Set()
 	const surface = { isConnected: true, classList: { contains: name => name === 'theme-dark' } }
@@ -47,6 +50,7 @@ function environment() {
 		getElementById: () => null,
 		createElement: name => {
 			assert.equal(name, 'canvas', 'effects must never add a page distortion layer')
+			created.push(name)
 			const ctx = context2d()
 			return { attrs: {}, style: {}, ctx, getContext: () => ctx, setAttribute(key, value) { this.attrs[key] = value }, remove() { const at = attached.indexOf(this); if (at >= 0) attached.splice(at, 1) } }
 		},
@@ -64,7 +68,7 @@ function environment() {
 	}
 	const states = []
 	const renderer = createPointerRenderer({ win, doc, onState: state => states.push(state) })
-	return { win, doc, media, frames, attached, event, target, blocked, click, step, states, renderer, classes }
+	return { win, doc, media, frames, attached, created, event, target, blocked, click, step, states, renderer, classes }
 }
 
 test('none is the default and needs no canvas, input listeners or animation', () => {
@@ -75,15 +79,15 @@ test('none is the default and needs no canvas, input listeners or animation', ()
 	assert.equal(normalizePointerMode({}), 'none')
 })
 
-test('two independent clicks retain both wave sources for slow overlapping propagation', () => {
+test('two independent clicks retain both wave sources during overlapping propagation', () => {
 	const e = environment(); e.renderer.setMode('ripple'); e.click(40, 70); e.step(600); e.click(170, 80)
 	assert.equal(e.renderer.scene.waves.length, 2)
 	assert.equal(e.renderer.scene.stars.length, 0)
-	e.step(4000)
+	e.step(800)
 	assert.equal(e.renderer.scene.waves.length, 2)
 	const wave = e.renderer.scene.waves[0]
 	assert.ok(waterFront(wave, 1000) > 0 && waterFront(wave, 1000) < wave.range)
-	assert.equal(waterFront(wave, 3800), wave.range)
+	assert.equal(waterFront(wave, WATER_TRAVEL_TIME), wave.range)
 	e.step(WATER_LIFETIME)
 	assert.equal(e.renderer.scene.waves.length, 0)
 	assert.equal(e.frames.size, 0)
@@ -212,14 +216,12 @@ test('signed wave superposition produces both enhancement and cancellation witho
 	assert.equal(sampleWaterField([a], 100, 0, WATER_LIFETIME + 1).height, 0)
 })
 
-test('scroll preserves existing water, star particles and surface contact until their natural expiry', () => {
+test('scroll preserves existing water and star particles until their natural expiry', () => {
 	const e = environment(); e.renderer.setMode('ripple'); e.click(); e.step(300)
 	e.doc.emit('pointermove', e.event(90, 100)); e.step(30)
-	const contact = e.renderer.scene.contact
-	assert.ok(contact)
+	assert.equal(e.renderer.scene.contact, null)
 	e.doc.emit('scroll')
 	assert.equal(e.renderer.scene.waves.length, 1)
-	assert.equal(e.renderer.scene.contact, contact)
 	assert.equal(e.frames.size, 1)
 	e.renderer.setMode('trail'); e.doc.emit('pointermove', e.event(90, 100)); e.step(30)
 	const count = e.renderer.scene.stars.length
@@ -228,7 +230,7 @@ test('scroll preserves existing water, star particles and surface contact until 
 	assert.ok(count > 0)
 })
 
-test('surface contact follows a damped spring, stays local, and disappears on idle or mode switch', () => {
+test('legacy surface contact settles, while lightweight ripple does not run a hover animation', () => {
 	const scene = createPointerScene()
 	scene.touch(10, 20, 0); scene.touch(70, 40, 16)
 	for (let time = 16; time <= 320; time += 16) scene.prune(time)
@@ -237,7 +239,8 @@ test('surface contact follows a damped spring, stays local, and disappears on id
 	scene.prune(1200)
 	assert.equal(scene.contact, null)
 	const e = environment(); e.renderer.setMode('ripple'); e.doc.emit('pointermove', e.event(40, 40)); e.step(30)
-	assert.ok(e.renderer.scene.contact)
+	assert.equal(e.renderer.scene.contact, null)
+	assert.equal(e.frames.size, 0)
 	e.renderer.setMode('trail')
 	assert.equal(e.renderer.scene.contact, null)
 })
@@ -287,7 +290,7 @@ test('a reflected arc starts at wall contact, then travels back into the viewpor
 	const scene = createPointerScene()
 	scene.click(100, 200, 0, 'ripple', 800, 600)
 	const wave = scene.waves[0]
-	const hit = wave.x * 3800 / wave.range
+	const hit = wave.x * WATER_TRAVEL_TIME / wave.range
 	assert.equal(waterSources([wave], hit - 0.01).filter(source => source.reflected).length, 0)
 	const reflected = waterSources([wave], hit + 50).find(source => source.edge === 'left')
 	assert.ok(reflected)
@@ -304,10 +307,10 @@ test('all four edges reflect and simultaneous corner contacts remain continuous'
 	const scene = createPointerScene()
 	scene.click(100, 100, 0, 'ripple', 600, 600)
 	const wave = scene.waves[0]
-	const firstHit = 100 * 3800 / wave.range
+	const firstHit = 100 * WATER_TRAVEL_TIME / wave.range
 	const first = waterSources([wave], firstHit + 1).filter(source => source.reflected)
 	assert.deepEqual(first.map(source => source.edge).sort(), ['left', 'top'])
-	const lastHit = 500 * 3800 / wave.range
+	const lastHit = 500 * WATER_TRAVEL_TIME / wave.range
 	const sources = waterSources([wave], lastHit + 1).filter(source => source.reflected)
 	assert.deepEqual(sources.map(source => source.edge).sort(), ['bottom', 'left', 'right', 'top'])
 	assert.equal(sources.find(source => source.edge === 'right').x, 1100)
@@ -319,7 +322,7 @@ test('reflected fields add to interference, fade out and leave no endless animat
 	const scene = createPointerScene()
 	scene.click(100, 200, 0, 'ripple', 800, 600)
 	const wave = scene.waves[0]
-	const time = wave.x * 3800 / wave.range + 200
+	const time = wave.x * WATER_TRAVEL_TIME / wave.range + 200
 	const incidentOnly = { x: wave.x, y: wave.y, time: wave.time, range: wave.range }
 	assert.notEqual(sampleWaterField([wave], 20, 200, time).height, sampleWaterField([incidentOnly], 20, 200, time).height)
 	const reflected = waterSources([wave], time).find(source => source.edge === 'left')
@@ -349,4 +352,39 @@ test('preference cycle is none/ripple/trail, persisted, restored, and initialize
 	api.cyclePointerEffect(); assert.equal(saved, 'trail')
 	const restored = load(); restored.initPointerEffects(); assert.equal(restored.pointerEffectMode.value, 'trail')
 	api.cyclePointerEffect(); assert.equal(saved, 'none')
+})
+
+test('lightweight ripple uses one capped canvas with no sampled wave field or refraction layer', () => {
+	const e = environment()
+	e.win.CSS = { supports: () => true }
+	e.win.innerWidth = 4000; e.win.innerHeight = 2400
+	e.renderer.setMode('ripple')
+	for (let i = 0; i < 6; i++) e.click(100 + i * 100, 200)
+	e.step(400)
+	assert.deepEqual(e.created, ['canvas'])
+	const canvas = e.attached[0]
+	assert.ok(canvas.width * canvas.height < 1420000)
+	assert.equal(canvas.ctx.imageUploads, 0)
+	assert.ok(canvas.ctx.strokes <= 36, 'two incident rings and at most one return per edge and click')
+	e.renderer.destroy()
+})
+
+test('ripple caps redraws at about 30fps and stops scheduling once all waves expire', () => {
+	const e = environment(); e.renderer.setMode('ripple'); e.click(); e.step(1)
+	const ctx = e.attached[0].ctx, before = ctx.clears
+	e.step(8); assert.equal(ctx.clears, before)
+	e.step(25); assert.ok(ctx.clears > before)
+	e.step(waterLifetime(e.renderer.scene.waves[0]) + 1)
+	assert.equal(e.frames.size, 0)
+})
+
+test('lightweight ripple reaches full range faster and still draws reflected arcs at the viewport edges', () => {
+	const e = environment()
+	e.win.innerWidth = 800; e.win.innerHeight = 600
+	e.renderer.setMode('ripple'); e.click(100, 200)
+	const wave = e.renderer.scene.waves[0]
+	assert.ok(waterFront(wave, 900) >= wave.range / 2)
+	e.step(400)
+	assert.ok(e.attached[0].ctx.arcs.some(arc => arc.x === -100 && arc.y === 200), 'left-edge reflection is rendered')
+	e.renderer.destroy()
 })

@@ -4,8 +4,8 @@
 
 		<view class="shell">
 			<view class="page-head">
-				<text class="eyebrow">Share · QR</text>
 				<text class="page-title">分享二维码</text>
+				<text class="title-english" lang="en">Share · QR</text>
 				<text class="page-desc">
 					已同步的公开笔记使用云端链接，长文也能扫码阅读；本机短笔记使用内容快照。接收者无需登录，站点地址需能从手机访问。
 				</text>
@@ -241,10 +241,10 @@ function goNotes() {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
@@ -252,8 +252,10 @@ function goNotes() {
 	max-width: 640px;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 14px;
-	line-height: 1.75;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .qr-card {
@@ -286,7 +288,10 @@ function goNotes() {
 .qr-hint {
 	margin-top: 12px;
 	color: var(--faint);
-	font-size: 11px;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .qr-link-box {
@@ -308,17 +313,22 @@ function goNotes() {
 	overflow: hidden;
 	color: var(--muted);
 	font-family: var(--font-mono);
-	font-size: 10px;
-	line-height: 1.5;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .qr-copy {
 	flex-shrink: 0;
 	color: var(--blue);
-	font-size: 11px;
+	font-size: var(--type-cta-size);
 	cursor: pointer;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .qr-warning {
@@ -330,8 +340,10 @@ function goNotes() {
 	border: 1px solid var(--warn-line);
 	border-radius: var(--r-sm);
 	color: var(--warn);
-	font-size: 11px;
-	line-height: 1.7;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .actions {
@@ -346,8 +358,10 @@ function goNotes() {
 	margin-top: 16px;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 /* 长内容 */
@@ -359,15 +373,19 @@ function goNotes() {
 
 .qr-long-title {
 	font-family: var(--font-display);
-	font-size: 22px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .qr-long-desc {
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 13px;
-	line-height: 1.8;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .qr-long .actions {
@@ -399,7 +417,10 @@ function goNotes() {
 
 .qr-zoom-close {
 	color: rgba(255, 255, 255, 0.7);
-	font-size: 12px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 /* 空态 */
@@ -419,14 +440,19 @@ function goNotes() {
 .empty-title {
 	margin-top: 14px;
 	font-family: var(--font-display);
-	font-size: 24px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .empty-desc {
 	margin-top: 10px;
 	color: var(--muted);
-	font-size: 13px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty-btn {

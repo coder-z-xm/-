@@ -27,6 +27,10 @@ test('summaries use a readable formula name instead of exposing internal IDs', (
 	const result = notePreviewText({ content: cardMarker(card.id), cards: [card] })
 	assert.match(result, /公式/); assert.doesNotMatch(result, /zhixu-card|formula_1/)
 })
+test('formatted Markdown summaries show readable text rather than raw shortcut markers', () => {
+	const result = notePreviewText({ content: '## 标题\n\n**加粗** 与 ==高亮== ~下划线~ ~~删除~~' })
+	assert.equal(result, '标题 加粗 与 高亮 下划线 删除')
+})
 test('symbol insertion uses the caret, preserves formula references, and never splits emoji', () => {
 	const source = '中文😀\n' + cardMarker(card.id)
 	const result = insertCharacter(source, 'α', 3)

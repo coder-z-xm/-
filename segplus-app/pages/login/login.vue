@@ -45,9 +45,9 @@ function goHome() {
 </script>
 <style scoped>
 	.segplus-page {
-		--sp-bg: var(--page);
-		--sp-card: var(--card);
-		--sp-paper: var(--paper);
+		--sp-bg: var(--sp-canvas);
+		--sp-card: var(--sp-canvas);
+		--sp-paper: var(--sp-canvas);
 		--sp-ink: var(--ink);
 		--sp-ink-2: var(--ink-2);
 		--sp-muted: var(--muted);
@@ -120,17 +120,21 @@ function goHome() {
 
 	.logo {
 		display: block;
-		font-size: 22px;
-		font-weight: 700;
+		font-size: var(--type-h3-size);
+		font-weight: var(--type-h3-weight);
 		color: var(--sp-ink);
+		line-height: var(--type-h3-line);
+		letter-spacing: var(--type-h3-track);
 	}
 
 	.subtitle {
 		display: block;
 		margin-top: 6px;
-		font-size: 12px;
-		line-height: 1.6;
+		font-size: var(--type-p2-size);
+		line-height: var(--type-p2-line);
 		color: var(--sp-muted);
+		letter-spacing: var(--type-p2-track);
+		font-weight: var(--type-p2-weight);
 	}
 
 	.tabs {
@@ -151,13 +155,16 @@ function goHome() {
 	}
 
 	.tab-text {
-		font-size: 13px;
+		font-size: var(--type-cta-size);
 		color: var(--sp-muted);
+		line-height: var(--type-cta-line);
+		letter-spacing: var(--type-cta-track);
+		font-weight: var(--type-cta-weight);
 	}
 
 	.tab-text.active {
 		color: var(--sp-ink);
-		font-weight: 600;
+		font-weight: 500;
 	}
 
 	.field {
@@ -169,21 +176,29 @@ function goHome() {
 		background-color: var(--sp-bg);
 		border: 1px solid var(--sp-line-strong);
 		border-radius: 8px;
-		font-size: 13px;
+		font-size: var(--type-p1-size);
 		color: var(--sp-ink);
+		line-height: var(--type-p1-line);
+		letter-spacing: var(--type-p1-track);
+		font-weight: var(--type-p1-weight);
 	}
 
 	.field-ph {
 		color: var(--sp-faint);
-		font-size: 12px;
+		font-size: var(--type-p1-size);
+		line-height: var(--type-p1-line);
+		letter-spacing: var(--type-p1-track);
+		font-weight: var(--type-p1-weight);
 	}
 
 	.error {
 		display: block;
 		margin-top: 10px;
-		font-size: 12px;
-		line-height: 1.5;
+		font-size: var(--type-caption-size);
+		line-height: var(--type-caption-line);
 		color: var(--sp-danger);
+		letter-spacing: var(--type-caption-track);
+		font-weight: var(--type-caption-weight);
 	}
 
 	.notice {
@@ -195,9 +210,11 @@ function goHome() {
 	}
 
 	.notice-text {
-		font-size: 12px;
-		line-height: 1.6;
+		font-size: var(--type-caption-size);
+		line-height: var(--type-caption-line);
 		color: var(--sp-ink-2);
+		letter-spacing: var(--type-caption-track);
+		font-weight: var(--type-caption-weight);
 	}
 
 	.who {
@@ -206,16 +223,21 @@ function goHome() {
 
 	.who-name {
 		display: block;
-		font-size: 18px;
-		font-weight: 600;
+		font-size: var(--type-h5-size);
+		font-weight: var(--type-h5-weight);
 		color: var(--sp-ink);
+		line-height: var(--type-h5-line);
+		letter-spacing: var(--type-h5-track);
 	}
 
 	.who-meta {
 		display: block;
 		margin-top: 4px;
-		font-size: 12px;
+		font-size: var(--type-meta-size);
 		color: var(--sp-muted);
+		line-height: var(--type-meta-line);
+		letter-spacing: var(--type-meta-track);
+		font-weight: var(--type-meta-weight);
 	}
 
 	.actions {
@@ -244,21 +266,26 @@ function goHome() {
 	}
 
 	.btn-text {
-		font-size: 13px;
+		font-size: var(--type-cta-size);
 		color: var(--sp-ink-2);
+		line-height: var(--type-cta-line);
+		letter-spacing: var(--type-cta-track);
+		font-weight: var(--type-cta-weight);
 	}
 
 	.btn-text.primary-text {
 		color: var(--sp-on-accent);
-		font-weight: 600;
+		font-weight: 500;
 	}
 
 	.hint {
 		display: block;
 		margin-top: 14px;
-		font-size: 11px;
-		line-height: 1.6;
+		font-size: var(--type-caption-size);
+		line-height: var(--type-caption-line);
 		color: var(--sp-faint);
+		letter-spacing: var(--type-caption-track);
+		font-weight: var(--type-caption-weight);
 	}
 
 	@media (max-width: 768px) {
@@ -273,11 +300,17 @@ function goHome() {
 		/* 16px 可避免 iOS 聚焦输入框时自动放大页面 */
 		.field {
 			height: 44px;
-			font-size: 16px;
+			font-size: var(--type-p1-size);
+			line-height: var(--type-p1-line);
+			letter-spacing: var(--type-p1-track);
+			font-weight: var(--type-p1-weight);
 		}
 
 		.field-ph {
-			font-size: 13px;
+			font-size: var(--type-p1-size);
+			line-height: var(--type-p1-line);
+			letter-spacing: var(--type-p1-track);
+			font-weight: var(--type-p1-weight);
 		}
 
 		.btn {
@@ -285,7 +318,10 @@ function goHome() {
 		}
 
 		.btn-text {
-			font-size: 14px;
+			font-size: var(--type-cta-size);
+			line-height: var(--type-cta-line);
+			letter-spacing: var(--type-cta-track);
+			font-weight: var(--type-cta-weight);
 		}
 	}
 </style>

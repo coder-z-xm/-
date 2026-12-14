@@ -4,8 +4,8 @@
 
 		<view class="shell">
 			<view class="page-head">
-				<text class="eyebrow">Saved · {{ pad(favoriteNotes.length) }} Notes</text>
 				<text class="page-title">我的收藏</text>
+				<text class="title-english" lang="en">Saved · {{ pad(favoriteNotes.length) }} Notes</text>
 				<text class="page-desc">把想再读一遍的笔记留在这里。</text>
 			</view>
 			<view class="social-sync">
@@ -125,9 +125,9 @@ function goNotes() {
 </script>
 
 <style scoped>
-.social-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; color: var(--muted); font-size: 11px; }
+.social-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; color: var(--muted); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 .social-sync button { margin: 0; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
-.load-favorites { margin: 20px auto; max-width: 820px; background: var(--paper); color: var(--ink); font-size: 12px; }
+.load-favorites { margin: 20px auto; max-width: 820px; background: var(--paper); color: var(--ink); font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
 
 .page-head {
 	padding: 48px 0 28px;
@@ -137,17 +137,20 @@ function goNotes() {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
 	display: block;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 14px;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .fav-list {
@@ -187,31 +190,38 @@ function goNotes() {
 .fav-category {
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .fav-date {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .fav-title {
 	font-family: var(--font-display);
-	font-size: 18px;
-	font-weight: 600;
-	line-height: 1.35;
-	letter-spacing: -0.02em;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .fav-desc {
 	overflow: hidden;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.6;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .fav-arrow {
@@ -242,15 +252,19 @@ function goNotes() {
 .empty-title {
 	margin-top: 16px;
 	font-family: var(--font-display);
-	font-size: 22px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .empty-desc {
 	margin-top: 8px;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty-btn {

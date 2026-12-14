@@ -256,7 +256,7 @@ function openApp() {
 
 <style scoped>
 .shared-cards { display: grid; gap: 18px; margin: 28px 0; }
-.shared-card-hint { color: var(--muted); font-size: 12px; line-height: 1.8; }
+.shared-card-hint { color: var(--muted); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 .shell {
 	max-width: 820px;
 }
@@ -277,8 +277,10 @@ function openApp() {
 	gap: 8px;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .article-category {
@@ -294,10 +296,10 @@ function openApp() {
 	display: block;
 	margin-top: 16px;
 	font-family: var(--font-display);
-	font-size: clamp(28px, 5vw, 40px);
-	font-weight: 600;
-	line-height: 1.3;
-	letter-spacing: -0.02em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .article-byline {
@@ -306,7 +308,10 @@ function openApp() {
 	gap: 8px;
 	margin-top: 18px;
 	color: var(--muted);
-	font-size: 12px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .byline-avatar {
@@ -320,7 +325,7 @@ function openApp() {
 	color: var(--blue);
 	font-family: var(--font-display);
 	font-size: 12px;
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .byline-sep {
@@ -330,7 +335,10 @@ function openApp() {
 .byline-tag {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 10px;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .article-rule {
@@ -347,16 +355,20 @@ function openApp() {
 
 .article-lead {
 	color: var(--muted);
-	font-size: 15px;
-	line-height: 1.9;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .article-text {
 	color: var(--ink);
-	font-size: 15px;
-	line-height: 1.95;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
 	white-space: pre-wrap;
 	word-break: break-word;
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .article-end {
@@ -384,8 +396,10 @@ function openApp() {
 .article-end-text {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .actions {
@@ -414,15 +428,19 @@ function openApp() {
 .empty-title {
 	margin-top: 14px;
 	font-family: var(--font-display);
-	font-size: 24px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .empty-desc {
 	margin-top: 10px;
 	color: var(--muted);
-	font-size: 13px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty-btn {

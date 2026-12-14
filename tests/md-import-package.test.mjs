@@ -122,7 +122,7 @@ test('cancellation or account change during package imports stops all later save
 	await assert.rejects(readMarkdownImportPackage({ size: 1, async arrayBuffer() { controller.abort(); return new Uint8Array([0]).buffer } }, { signal: controller.signal }), { name: 'AbortError' })
 })
 
-function pageHarness({ switchDuringRead = false, invalid = false, directoryFiles = [], notes = [] } = {}) {
+function pageHarness({ switchDuringRead = false, invalid = false, directoryFiles = [], notes = [], chooseFiles, processFiles } = {}) {
 	const require = createRequire(path.join(findToolchain(), 'package.json')), vue = require('vue')
 	const source = fs.readFileSync(new URL('../pages/notes/notes.vue', import.meta.url), 'utf8')
 	const script = source.match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import[\s\S]*?from ['"][^'"]+['"]\r?\n/gm, '')
@@ -132,14 +132,73 @@ function pageHarness({ switchDuringRead = false, invalid = false, directoryFiles
 		prepareDirectorySelection, buildImportFolderRows, compareImportPaths, noteInImportFolder,
 		onShow() {}, onHide() {}, onBeforeUnmount() {}, ensureUserLoaded() {}, ensureNotesLoaded: async () => {},
 		consumeSearchFocus: () => false, searchNotes: () => [], currentAuthorName: () => '作者', saveNote() {}, createNoteId() {},
-		pickFiles: async options => { calls.push(options.directory ? 'folder' : 'direct'); return options.directory ? directoryFiles : [] },
+		pickFiles: async options => { calls.push(options.directory ? 'folder' : 'direct'); return chooseFiles ? chooseFiles(options) : options.directory ? directoryFiles : [] },
 		pickFile: async options => { calls.push(options.accept); return new File(['{}'], 'pack.json') },
 		readMarkdownImportPackage: async () => { if (invalid) throw new Error('包校验失败'); if (switchDuringRead) user.id = 'bob'; return { files: [new File(['# text'], '一.md')], results: [{ relativePath: '一.md', status: 'ready' }] } },
-		importFilesAsNotes: async () => { calls.push('save') }
+		importFilesAsNotes: async (files, options) => {
+			calls.push('save')
+			if (processFiles) return processFiles(files, options)
+			const results = files.map(file => ({ name: file.name, id: file.name, status: 'saved' }))
+			options.onProgress({ completed: files.length, total: files.length, name: '', results })
+			return results
+		}
 	}
-	const api = vm.runInNewContext(script + ';({batchImport,importReport,importError,importing,selectFolder,folderRows,filtered,hasImportFolders})', context)
-	return { api, calls }
+	const api = vm.runInNewContext(script + ';({batchImport,cancelImport,importPhase,importSummary,importResults,importNotice,importReport,importError,importing,selectFolder,folderRows,filtered,hasImportFolders})', context)
+	return { api, calls, user }
 }
+
+test('empty or unsupported folder selections cannot be presented as a completed zero-item import', async () => {
+	for (const directoryFiles of [[], [{ name: '课件.ppt', webkitRelativePath: '课程/课件.ppt' }]]) {
+		const h = pageHarness({ directoryFiles })
+		await h.api.batchImport('folder')
+		assert.equal(h.api.importPhase.value, 'empty')
+		assert.doesNotMatch(h.api.importSummary.value, /导入结束/)
+		assert.ok(h.api.importNotice.value || h.api.importError.value)
+		assert.deepEqual(h.calls, ['folder'])
+	}
+})
+
+test('directory selection remains pending with a clear reading status, then completes after actual processing', async () => {
+	let select
+	const h = pageHarness({ chooseFiles: () => new Promise(resolve => { select = resolve }) })
+	const pending = h.api.batchImport('folder')
+	assert.equal(h.api.importing.value, true); assert.match(h.api.importSummary.value, /读取目录/)
+	select([{ name: '笔记.md', webkitRelativePath: '课程/笔记.md' }]); await pending
+	assert.equal(h.api.importPhase.value, 'done'); assert.match(h.api.importSummary.value, /1 篇已保存/)
+	assert.equal(h.api.importing.value, false)
+})
+
+test('system cancellation and explicit cancellation while selecting report cancellation without a fake completion', async () => {
+	const system = pageHarness({ chooseFiles: options => { options.onCancel(); return [] } })
+	await system.api.batchImport('folder')
+	assert.equal(system.api.importPhase.value, 'cancelled'); assert.match(system.api.importSummary.value, /已取消/)
+	const explicit = pageHarness({ chooseFiles: options => new Promise(resolve => {
+		options.signal.addEventListener('abort', () => resolve([]))
+	}) })
+	const pending = explicit.api.batchImport('folder'); explicit.api.cancelImport(); await pending
+	assert.equal(explicit.api.importPhase.value, 'cancelled')
+	assert.deepEqual(explicit.calls, ['folder']); assert.equal(explicit.api.importing.value, false)
+})
+
+test('preflight failure retains its reason and never shows completed zero-item counts', async () => {
+	const h = pageHarness({ directoryFiles: [{ name: '笔记.md' }], processFiles: () => { throw new Error('一次最多导入 100 个文件，请分批选择') } })
+	await h.api.batchImport('folder')
+	assert.equal(h.api.importPhase.value, 'error'); assert.match(h.api.importError.value, /100/)
+	assert.match(h.api.importSummary.value, /导入未开始/)
+})
+
+test('late progress and completion after account switching cannot restore the previous import panel', async () => {
+	let finish, started
+	const processing = new Promise(resolve => { started = resolve })
+	const h = pageHarness({ directoryFiles: [{ name: '笔记.md' }], processFiles: async (files, options) => {
+		started(); await new Promise(resolve => { finish = resolve })
+		options.onProgress({ completed: 1, total: 1, results: [{ status: 'saved', id: 'old-account-note' }] })
+	} })
+	const pending = h.api.batchImport('folder'); await processing
+	h.user.id = 'bob'; finish(); await pending
+	assert.equal(h.api.importPhase.value, 'idle'); assert.equal(h.api.importResults.value.length, 0)
+	assert.equal(h.api.importing.value, false)
+})
 
 test('actual library page preserves direct import and stops before saving invalid or switched-account packages', async () => {
 	const normal = pageHarness(); await normal.api.batchImport('package')

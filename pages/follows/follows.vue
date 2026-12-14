@@ -4,8 +4,8 @@
 
 		<view class="shell">
 			<view class="page-head">
-				<text class="eyebrow">Following · {{ pad(followed.length) }} Authors</text>
 				<text class="page-title">关注列表</text>
+				<text class="title-english" lang="en">Following · {{ pad(followed.length) }} Authors</text>
 				<text class="page-desc">在共享广场关注作者后，会在这里看到他们的公开笔记。</text>
 			</view>
 			<view class="social-sync">
@@ -96,7 +96,7 @@ function goShare() {
 </script>
 
 <style scoped>
-.social-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; color: var(--muted); font-size: 11px; }
+.social-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; color: var(--muted); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 .social-sync button { margin: 0; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
 
 .page-head {
@@ -107,18 +107,20 @@ function goShare() {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
 	display: block;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 14px;
-	line-height: 1.7;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .follow-list {
@@ -152,7 +154,7 @@ function goShare() {
 	color: var(--blue);
 	font-family: var(--font-display);
 	font-size: 17px;
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .follow-copy {
@@ -165,13 +167,18 @@ function goShare() {
 
 .follow-name {
 	color: var(--ink);
-	font-size: 15px;
-	font-weight: 600;
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .follow-meta {
 	color: var(--faint);
-	font-size: 10px;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .follow-action {
@@ -180,8 +187,11 @@ function goShare() {
 	border: 1px solid var(--surface-border);
 	border-radius: var(--r-sm);
 	color: var(--clay);
-	font-size: 11px;
+	font-size: var(--type-cta-size);
 	cursor: pointer;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .follow-action:hover {
@@ -203,7 +213,10 @@ function goShare() {
 	justify-content: space-between;
 	gap: 10px;
 	color: var(--muted);
-	font-size: 12px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .follow-note-title {
@@ -226,7 +239,10 @@ function goShare() {
 	padding-top: 12px;
 	border-top: 1px solid var(--line);
 	color: var(--faint);
-	font-size: 11px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty {
@@ -245,14 +261,19 @@ function goShare() {
 .empty-title {
 	margin-top: 14px;
 	font-family: var(--font-display);
-	font-size: 24px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .empty-desc {
 	margin-top: 10px;
 	color: var(--muted);
-	font-size: 13px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty-btn {

@@ -5,8 +5,8 @@
 		<view class="shell">
 			<!-- 页头 -->
 			<view class="page-head">
-				<text class="eyebrow">{{ eyebrow }}</text>
 				<text class="page-title">{{ pageTitle }}</text>
+				<text class="title-english" lang="en">{{ eyebrow }}</text>
 				<text class="page-desc">{{ pageDesc }}</text>
 			</view>
 
@@ -372,18 +372,20 @@ function goBack() {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
 	display: block;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 14px;
-	line-height: 1.7;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 /* 表单纸面 */
@@ -408,13 +410,16 @@ function goBack() {
 .mode-tab {
 	padding-bottom: 12px;
 	color: var(--faint);
-	font-size: 13px;
+	font-size: var(--type-cta-size);
 	cursor: pointer;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .mode-tab.is-active {
 	color: var(--ink);
-	font-weight: 600;
+	font-weight: 500;
 	box-shadow: inset 0 -2px 0 var(--blue);
 }
 
@@ -433,14 +438,19 @@ function goBack() {
 	border-radius: var(--r-sm);
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .account-name {
 	color: var(--muted);
 	font-family: var(--font-mono);
-	font-size: 12px;
+	font-size: var(--type-h5-size);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
+	font-weight: var(--type-h5-weight);
 }
 
 .field {
@@ -451,10 +461,12 @@ function goBack() {
 .label {
 	display: block;
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.12em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	text-transform: uppercase;
 	color: var(--faint);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .input {
@@ -465,8 +477,10 @@ function goBack() {
 	background: transparent;
 	border: 0;
 	color: var(--ink);
-	font-size: 15px;
-	line-height: 38px;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .security {
@@ -484,14 +498,18 @@ function goBack() {
 	border-radius: var(--r-sm);
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .security-text {
 	color: var(--muted);
-	font-size: 11px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .actions {
@@ -503,8 +521,11 @@ function goBack() {
 	margin-top: 16px;
 	text-align: center;
 	color: var(--blue);
-	font-size: 12px;
+	font-size: var(--type-cta-size);
 	cursor: pointer;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .logout {
@@ -512,8 +533,11 @@ function goBack() {
 	margin-top: 16px;
 	text-align: center;
 	color: var(--clay);
-	font-size: 11px;
+	font-size: var(--type-cta-size);
 	cursor: pointer;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 @media (min-width: 900px) {

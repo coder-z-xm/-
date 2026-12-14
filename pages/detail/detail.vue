@@ -510,13 +510,13 @@ function goNotes() {
 
 <style scoped>
 .article-cards { display: grid; gap: 16px; margin: 28px 0; }
-.card-session-hint { display: block; color: var(--muted); font-size: 12px; line-height: 1.8; }
+.card-session-hint { display: block; color: var(--muted); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 .history-overlay { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px; background: var(--overlay); }
 .history-panel { width: 100%; max-width: 680px; max-height: 80vh; overflow: auto; padding: 24px; background: var(--paper); color: var(--ink); border-radius: var(--r-lg); box-sizing: border-box; }
 .history-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
-.history-close, .history-restore { margin: 0; padding: 6px 12px; font-size: 12px; color: var(--ink); background: var(--card); border: 1px solid var(--line); line-height: 1.8; }
+.history-close, .history-restore { margin: 0; padding: 6px 12px; font-size: var(--type-p2-size); color: var(--ink); background: var(--card); border: 1px solid var(--line); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
 .history-item { display: grid; gap: 10px; padding: 18px 0; border-bottom: 1px solid var(--line); }
-.history-preview { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.8; }
+.history-preview { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
 .page-detail {
 	padding-bottom: 140px;
 }
@@ -546,9 +546,11 @@ function goNotes() {
 	border-radius: var(--r-sm);
 	box-shadow: inset 0 1px 0 var(--surface-highlight);
 	color: var(--blue);
-	font-size: 10px;
-	letter-spacing: 0.04em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	white-space: nowrap;
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .article-dot {
@@ -559,10 +561,12 @@ function goNotes() {
 .article-date {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	text-transform: uppercase;
 	white-space: nowrap;
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .article-theme {
@@ -573,9 +577,11 @@ function goNotes() {
 	border-radius: var(--r-sm);
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
 	white-space: nowrap;
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 @media (max-width: 420px) {
@@ -588,10 +594,10 @@ function goNotes() {
 	display: block;
 	margin-top: 20px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 46px);
-	font-weight: 600;
-	line-height: 1.25;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 /* 作者信息 */
@@ -619,21 +625,28 @@ function goNotes() {
 }
 
 .byline-name {
-	font-size: 12px;
-	font-weight: 500;
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .byline-sep {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 10px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .byline-tags {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .article-rule {
@@ -652,17 +665,20 @@ function goNotes() {
 .article-lead {
 	display: block;
 	color: var(--ink-2);
-	font-size: 17px;
-	line-height: 2;
-	letter-spacing: 0.01em;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .article-text {
 	display: block;
 	color: var(--muted);
-	font-size: 15px;
-	line-height: 2.1;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
 	white-space: pre-wrap;
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 /* 附件 */
@@ -677,10 +693,12 @@ function goNotes() {
 
 .article-attach-title {
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.12em;
+	font-size: var(--type-h5-size);
+	letter-spacing: var(--type-h5-track);
 	text-transform: uppercase;
 	color: var(--faint);
+	line-height: var(--type-h5-line);
+	font-weight: var(--type-h5-weight);
 }
 
 .article-attach {
@@ -712,7 +730,10 @@ function goNotes() {
 	border-radius: var(--r-sm);
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .article-attach-copy {
@@ -725,21 +746,30 @@ function goNotes() {
 
 .article-attach-name {
 	overflow: hidden;
-	font-size: 13px;
+	font-size: var(--type-h5-size);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
+	font-weight: var(--type-h5-weight);
 }
 
 .article-attach-meta {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .article-attach-open {
 	flex-shrink: 0;
 	color: var(--blue);
-	font-size: 11px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 @media (hover: hover) {
@@ -763,9 +793,12 @@ function goNotes() {
 	border: 1px solid var(--surface-border);
 	border-radius: var(--r-sm);
 	color: var(--muted);
-	font-size: 12px;
+	font-size: var(--type-cta-size);
 	cursor: pointer;
 	transition: color 0.2s ease, border-color 0.2s ease;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .article-action:hover {
@@ -804,15 +837,20 @@ function goNotes() {
 .article-end-text {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .article-delete {
 	margin-left: auto;
 	color: var(--clay);
-	font-size: 11px;
+	font-size: var(--type-p2-size);
 	cursor: pointer;
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .article-delete:hover {
@@ -832,14 +870,19 @@ function goNotes() {
 
 .empty-title {
 	font-family: var(--font-display);
-	font-size: 24px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .empty-desc {
 	margin-top: 10px;
 	color: var(--muted);
-	font-size: 13px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty-btn {
@@ -876,9 +919,12 @@ function goNotes() {
 .toolbar-item {
 	padding: 9px 14px;
 	color: var(--muted);
-	font-size: 12px;
+	font-size: var(--type-p2-size);
 	cursor: pointer;
 	transition: color 0.2s ease, background-color 0.2s ease;
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 @media (hover: hover) {

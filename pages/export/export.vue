@@ -4,8 +4,8 @@
 
 		<view class="shell">
 			<view class="page-head">
-				<text class="eyebrow">Export · {{ pad(exportable.length) }} Notes</text>
 				<text class="page-title">导出到本地</text>
+				<text class="title-english" lang="en">Export · {{ pad(exportable.length) }} Notes</text>
 				<text class="page-desc">
 					Markdown 直接下载；PDF 通过浏览器打印窗口「另存为 PDF」。附件只保存在本机，不随文件导出。
 				</text>
@@ -158,10 +158,10 @@ function goNotes() {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
@@ -169,8 +169,10 @@ function goNotes() {
 	margin-top: 12px;
 	max-width: 640px;
 	color: var(--muted);
-	font-size: 14px;
-	line-height: 1.75;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 /* 全部导出 */
@@ -196,14 +198,18 @@ function goNotes() {
 
 .bulk-title {
 	font-family: var(--font-display);
-	font-size: 20px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .bulk-desc {
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.6;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .bulk-actions {
@@ -248,33 +254,42 @@ function goNotes() {
 .export-cat {
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
 	text-transform: uppercase;
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .export-date {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .export-title {
 	overflow: hidden;
 	color: var(--ink);
-	font-size: 16px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .export-desc {
 	overflow: hidden;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.6;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .export-actions {
@@ -292,10 +307,12 @@ function goNotes() {
 	border-radius: var(--r-sm);
 	color: var(--muted);
 	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-cta-size);
+	letter-spacing: var(--type-cta-track);
 	cursor: pointer;
 	transition: color 0.2s ease, border-color 0.2s ease;
+	line-height: var(--type-cta-line);
+	font-weight: var(--type-cta-weight);
 }
 
 .export-action:hover {
@@ -320,14 +337,19 @@ function goNotes() {
 .empty-title {
 	margin-top: 14px;
 	font-family: var(--font-display);
-	font-size: 24px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .empty-desc {
 	margin-top: 10px;
 	color: var(--muted);
-	font-size: 13px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty-btn {

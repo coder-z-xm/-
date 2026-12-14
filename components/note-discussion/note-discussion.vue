@@ -2,8 +2,8 @@
 	<view v-if="activeNoteId" class="note-discussion">
 		<view class="discussion-head">
 			<view class="discussion-heading">
-				<text class="discussion-eyebrow">COLLABORATION · 批注</text>
 				<text class="discussion-title">讨论与授权</text>
+				<text class="heading-english" lang="en">Discussion &amp; Access</text>
 				<text class="discussion-desc">{{ discussionDesc }}</text>
 			</view>
 			<view v-if="cloudLoggedIn" class="discussion-state">
@@ -831,27 +831,31 @@ onUnmounted(() => {
 	display: block;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.16em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	text-transform: uppercase;
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .discussion-title {
 	display: block;
 	margin-top: 8px;
 	font-family: var(--font-display);
-	font-size: 24px;
-	font-weight: 600;
-	line-height: 1.3;
-	letter-spacing: -0.02em;
+	font-size: var(--type-h3-size);
+	font-weight: var(--type-h3-weight);
+	line-height: var(--type-h3-line);
+	letter-spacing: var(--type-h3-track);
 }
 
 .discussion-desc {
 	display: block;
 	margin-top: 8px;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.75;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .discussion-state {
@@ -864,8 +868,10 @@ onUnmounted(() => {
 	border-radius: var(--r-sm);
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-caption-size);
+	letter-spacing: var(--type-caption-track);
+	line-height: var(--type-caption-line);
+	font-weight: var(--type-caption-weight);
 }
 
 .state-dot {
@@ -897,9 +903,11 @@ onUnmounted(() => {
 	flex: 1;
 	min-width: 0;
 	color: var(--ink);
-	font-size: 12px;
-	line-height: 1.7;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
 	overflow-wrap: anywhere;
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .notice-action {
@@ -921,25 +929,30 @@ onUnmounted(() => {
 .section-title {
 	display: block;
 	font-family: var(--font-display);
-	font-size: 17px;
-	font-weight: 600;
-	line-height: 1.4;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .section-hint {
 	display: block;
 	margin-top: 5px;
 	color: var(--muted);
-	font-size: 11px;
-	line-height: 1.7;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .comment-count {
 	flex-shrink: 0;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 11px;
-	line-height: 1.8;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .grant-panel {
@@ -966,7 +979,10 @@ onUnmounted(() => {
 	border: 1px solid var(--line-strong);
 	border-radius: var(--r-sm);
 	color: var(--ink);
-	font-size: 14px;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .role-switch {
@@ -986,14 +1002,17 @@ onUnmounted(() => {
 	padding: 0 12px;
 	border-radius: 3px;
 	color: var(--muted);
-	font-size: 12px;
+	font-size: var(--type-p2-size);
 	cursor: pointer;
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .role-option.is-active {
 	background: var(--blue-wash);
 	color: var(--blue);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .grant-submit {
@@ -1004,15 +1023,19 @@ onUnmounted(() => {
 	display: block;
 	margin-top: 10px;
 	color: var(--clay, #fe2857);
-	font-size: 11px;
-	line-height: 1.7;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .grant-empty {
 	margin-top: 12px;
 	color: var(--faint);
-	font-size: 11px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .grant-list {
@@ -1038,18 +1061,22 @@ onUnmounted(() => {
 
 .grant-name {
 	display: block;
-	font-size: 13px;
-	line-height: 1.5;
+	font-size: var(--type-h5-size);
+	line-height: var(--type-h5-line);
 	overflow-wrap: anywhere;
+	letter-spacing: var(--type-h5-track);
+	font-weight: var(--type-h5-weight);
 }
 
 .grant-account {
 	display: block;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 10px;
-	line-height: 1.5;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
 	overflow-wrap: anywhere;
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .grant-role {
@@ -1058,8 +1085,11 @@ onUnmounted(() => {
 	background: var(--blue-wash);
 	border-radius: var(--r-sm);
 	color: var(--blue);
-	font-size: 10px;
+	font-size: var(--type-p2-size);
 	white-space: nowrap;
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .comment-panel {
@@ -1069,9 +1099,11 @@ onUnmounted(() => {
 .comment-empty {
 	padding: 18px 0;
 	color: var(--faint);
-	font-size: 12px;
-	line-height: 1.8;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	text-align: center;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .thread {
@@ -1133,18 +1165,21 @@ onUnmounted(() => {
 }
 
 .comment-author {
-	font-size: 12px;
-	font-weight: 600;
-	line-height: 1.6;
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
 	overflow-wrap: anywhere;
+	letter-spacing: var(--type-h5-track);
 }
 
 .comment-time {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.04em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	white-space: nowrap;
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .comment-orphan {
@@ -1152,8 +1187,11 @@ onUnmounted(() => {
 	background: var(--blue-wash);
 	border-radius: var(--r-sm);
 	color: var(--blue);
-	font-size: 9px;
+	font-size: var(--type-p2-size);
 	white-space: nowrap;
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .comment-anchor {
@@ -1167,10 +1205,12 @@ onUnmounted(() => {
 .anchor-quote {
 	display: block;
 	color: var(--ink-2);
-	font-size: 11px;
-	line-height: 1.65;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .anchor-kind {
@@ -1178,18 +1218,23 @@ onUnmounted(() => {
 	margin-top: 3px;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .comment-content {
 	display: block;
 	margin-top: 6px;
 	color: var(--ink);
-	font-size: 13px;
-	line-height: 1.8;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	word-break: break-word;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .comment-actions {
@@ -1207,9 +1252,11 @@ onUnmounted(() => {
 	padding: 0 10px;
 	border-radius: var(--r-sm);
 	color: var(--blue);
-	font-size: 12px;
-	line-height: 1.5;
+	font-size: var(--type-cta-size);
+	line-height: var(--type-cta-line);
 	cursor: pointer;
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .touch-action:active {
@@ -1252,9 +1299,11 @@ onUnmounted(() => {
 .reply-label {
 	min-width: 0;
 	color: var(--muted);
-	font-size: 11px;
-	line-height: 1.6;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
 	overflow-wrap: anywhere;
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .comment-textarea {
@@ -1267,8 +1316,10 @@ onUnmounted(() => {
 	border-radius: var(--r-sm);
 	color: var(--ink);
 	font-family: var(--font-sans);
-	font-size: 13px;
-	line-height: 1.75;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .anchor-field {
@@ -1280,8 +1331,10 @@ onUnmounted(() => {
 	margin-bottom: 5px;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .anchor-input {
@@ -1293,7 +1346,10 @@ onUnmounted(() => {
 	border: 1px solid var(--line);
 	border-radius: var(--r-sm);
 	color: var(--ink);
-	font-size: 12px;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .composer-actions {
@@ -1307,7 +1363,10 @@ onUnmounted(() => {
 .composer-count {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 10px;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .primary-action {
@@ -1319,11 +1378,12 @@ onUnmounted(() => {
 	background: linear-gradient(180deg, var(--fill-top) 0%, var(--fill-bottom) 100%);
 	border-radius: var(--r-sm);
 	color: var(--onfill);
-	font-size: 13px;
-	font-weight: 500;
-	line-height: 1.5;
+	font-size: var(--type-cta-size);
+	font-weight: var(--type-cta-weight);
+	line-height: var(--type-cta-line);
 	cursor: pointer;
 	box-shadow: inset 0 1px 0 var(--btn-edge, rgba(255, 255, 255, 0.16)), 0 0 0 1px var(--frame-strong);
+	letter-spacing: var(--type-cta-track);
 }
 
 .primary-action.is-busy {
@@ -1339,25 +1399,30 @@ onUnmounted(() => {
 .login-title {
 	display: block;
 	color: var(--blue);
-	font-size: 13px;
-	font-weight: 600;
-	line-height: 1.7;
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .login-desc {
 	display: block;
 	margin-top: 5px;
 	color: var(--muted);
-	font-size: 11px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .permission-hint {
 	padding: 14px;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.7;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
 	text-align: center;
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .discussion-placeholder {
@@ -1372,7 +1437,10 @@ onUnmounted(() => {
 	}
 
 	.discussion-title {
-		font-size: 21px;
+		font-size: var(--type-h3-size);
+		line-height: var(--type-h3-line);
+		letter-spacing: var(--type-h3-track);
+		font-weight: var(--type-h3-weight);
 	}
 
 	.discussion-state {

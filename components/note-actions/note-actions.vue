@@ -85,20 +85,21 @@ async function removeNote() {
 	background: var(--card);
 	color: var(--ink);
 	font-family: inherit;
-	font-size: 13px;
-	line-height: 1.45;
-	letter-spacing: 0.01em;
+	font-size: var(--type-cta-size);
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
 	cursor: pointer;
 	touch-action: manipulation;
 	user-select: none;
 	transition: background 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+	font-weight: var(--type-cta-weight);
 }
 
 .note-action-delete {
 	border-color: var(--clay);
 	background: var(--clay);
 	color: var(--on-danger);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 
@@ -110,7 +111,10 @@ async function removeNote() {
 .note-actions.is-compact .note-action {
 	min-height: 40px;
 	padding: 9px 12px;
-	font-size: 12px;
+	font-size: var(--type-cta-size);
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 @media (hover: hover) {

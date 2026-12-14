@@ -1,17 +1,18 @@
-export const WATER_LIFETIME = 4800
-export const REFLECTION_LIFETIME = 3200
+export const WATER_TRAVEL_TIME = 1800
+export const WATER_LIFETIME = 3200
+export const REFLECTION_LIFETIME = 1500
 const TAU = Math.PI * 2
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
 
 export function waterFront(wave, time) {
-	const elapsed = Math.max(0, time - wave.time) / 3800
+	const elapsed = Math.max(0, time - wave.time) / WATER_TRAVEL_TIME
 	const progress = wave.reflected ? elapsed : Math.min(1, elapsed)
 	return (wave.range || 1400) * progress
 }
 
 export function waterLifetime(wave) {
 	if (!(wave.width > 0 && wave.height > 0 && wave.range > 0)) return WATER_LIFETIME
-	const lastHit = Math.max(wave.x, wave.width - wave.x, wave.y, wave.height - wave.y) * 3800 / wave.range
+	const lastHit = Math.max(wave.x, wave.width - wave.x, wave.y, wave.height - wave.y) * WATER_TRAVEL_TIME / wave.range
 	return Math.max(WATER_LIFETIME, lastHit + REFLECTION_LIFETIME)
 }
 
@@ -30,7 +31,7 @@ export function waterSources(waves, time) {
 		if (age < 0 || age >= waterLifetime(wave)) continue
 		if (age < WATER_LIFETIME) sources.push(wave)
 		if (!(wave.width > 0 && wave.height > 0 && wave.range > 0)) continue
-		const speed = wave.range / 3800
+		const speed = wave.range / WATER_TRAVEL_TIME
 		const mirrors = [
 			{ edge: 'left', x: -wave.x, y: wave.y, distance: wave.x },
 			{ edge: 'right', x: wave.width * 2 - wave.x, y: wave.y, distance: wave.width - wave.x },

@@ -235,10 +235,10 @@
 
 <style scoped>
 	.segplus-page {
-		--sp-bg: var(--page);
-		--sp-panel: var(--paper);
-		--sp-card: var(--card);
-		--sp-paper: var(--paper);
+		--sp-bg: var(--sp-canvas);
+		--sp-panel: var(--sp-canvas);
+		--sp-card: var(--sp-canvas);
+		--sp-paper: var(--sp-canvas);
 		--sp-ink: var(--ink);
 		--sp-ink-2: var(--ink-2);
 		--sp-muted: var(--muted);
@@ -250,7 +250,7 @@
 		--sp-accent-wash: var(--blue-wash);
 		--sp-danger: var(--clay);
 		--sp-on-accent: var(--on-accent);
-		--sp-code-bg: var(--code-bg);
+		--sp-code-bg: var(--sp-canvas);
 		display: flex;
 		flex-direction: column;
 		height: 100vh;
@@ -301,22 +301,30 @@
 	}
 
 	.state-text {
-		font-size: 14px;
+		font-size: var(--type-caption-size);
 		color: var(--sp-muted);
+		line-height: var(--type-caption-line);
+		letter-spacing: var(--type-caption-track);
+		font-weight: var(--type-caption-weight);
 	}
 
 	.state-title {
-		font-size: 16px;
-		font-weight: 600;
+		font-size: var(--type-h4-size);
+		font-weight: var(--type-h4-weight);
 		color: var(--sp-ink);
 		text-align: center;
+		line-height: var(--type-h4-line);
+		letter-spacing: var(--type-h4-track);
 	}
 
 	.state-sub {
 		margin-top: 8px;
-		font-size: 12px;
+		font-size: var(--type-caption-size);
 		color: var(--sp-muted);
 		text-align: center;
+		line-height: var(--type-caption-line);
+		letter-spacing: var(--type-caption-track);
+		font-weight: var(--type-caption-weight);
 	}
 
 	.state-btn {
@@ -350,16 +358,21 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: 13px;
-		font-weight: 600;
+		font-size: var(--type-h5-size);
+		font-weight: var(--type-h5-weight);
 		color: var(--sp-ink);
+		line-height: var(--type-h5-line);
+		letter-spacing: var(--type-h5-track);
 	}
 
 	.side-sub {
 		display: block;
 		margin-top: 3px;
-		font-size: 11px;
+		font-size: var(--type-p2-size);
 		color: var(--sp-muted);
+		line-height: var(--type-p2-line);
+		letter-spacing: var(--type-p2-track);
+		font-weight: var(--type-p2-weight);
 	}
 
 	.file-list {
@@ -406,7 +419,7 @@
 
 	.ico-letter {
 		font-size: 9px;
-		font-weight: 700;
+		font-weight: 500;
 		line-height: 1;
 		color: var(--sp-accent);
 	}
@@ -417,8 +430,11 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: 12px;
+		font-size: var(--type-p2-size);
 		color: var(--sp-ink-2);
+		line-height: var(--type-p2-line);
+		letter-spacing: var(--type-p2-track);
+		font-weight: var(--type-p2-weight);
 	}
 
 	.file-empty {
@@ -426,8 +442,11 @@
 	}
 
 	.file-empty-text {
-		font-size: 12px;
+		font-size: var(--type-p2-size);
 		color: var(--sp-faint);
+		line-height: var(--type-p2-line);
+		letter-spacing: var(--type-p2-track);
+		font-weight: var(--type-p2-weight);
 	}
 
 	.side-foot {
@@ -436,8 +455,11 @@
 	}
 
 	.side-foot-text {
-		font-size: 11px;
+		font-size: var(--type-caption-size);
 		color: var(--sp-faint);
+		line-height: var(--type-caption-line);
+		letter-spacing: var(--type-caption-track);
+		font-weight: var(--type-caption-weight);
 	}
 
 	/* ---------- 右侧内容 ---------- */
@@ -475,16 +497,21 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: 15px;
-		font-weight: 600;
+		font-size: var(--type-h4-size);
+		font-weight: var(--type-h4-weight);
 		color: var(--sp-ink);
+		line-height: var(--type-h4-line);
+		letter-spacing: var(--type-h4-track);
 	}
 
 	.sub {
 		display: block;
 		margin-top: 3px;
-		font-size: 12px;
+		font-size: var(--type-caption-size);
 		color: var(--sp-muted);
+		line-height: var(--type-caption-line);
+		letter-spacing: var(--type-caption-track);
+		font-weight: var(--type-caption-weight);
 	}
 
 	.header-actions {
@@ -502,8 +529,11 @@
 	}
 
 	.btn-text {
-		font-size: 12px;
+		font-size: var(--type-cta-size);
 		color: var(--sp-muted);
+		line-height: var(--type-cta-line);
+		letter-spacing: var(--type-cta-track);
+		font-weight: var(--type-cta-weight);
 	}
 
 	.body {
@@ -520,8 +550,11 @@
 	}
 
 	.empty-text {
-		font-size: 13px;
+		font-size: var(--type-p2-size);
 		color: var(--sp-muted);
+		line-height: var(--type-p2-line);
+		letter-spacing: var(--type-p2-track);
+		font-weight: var(--type-p2-weight);
 	}
 
 	.code-scroll {
@@ -532,9 +565,11 @@
 	.code {
 		display: inline-block;
 		padding: 12px 14px 12px 0;
-		font-family: "SF Mono", Menlo, Consolas, "Courier New", monospace;
-		font-size: 12.5px;
-		line-height: 1.55;
+		font-family: var(--font-code);
+		font-size: var(--type-code-snippet-size);
+		line-height: var(--type-code-snippet-line);
+		letter-spacing: var(--type-code-snippet-track);
+		font-weight: var(--type-code-snippet-weight);
 	}
 
 	.code-line {
@@ -547,7 +582,7 @@
 		flex: 0 0 auto;
 		width: 3.6em;
 		padding-right: 1em;
-		font-family: "SF Mono", Menlo, Consolas, "Courier New", monospace;
+		font-family: var(--font-code);
 		font-size: inherit;
 		line-height: 1.55;
 		color: var(--sp-faint);
@@ -560,8 +595,11 @@
 	}
 
 	.footer-text {
-		font-size: 11px;
+		font-size: var(--type-caption-size);
 		color: var(--sp-faint);
+		line-height: var(--type-caption-line);
+		letter-spacing: var(--type-caption-track);
+		font-weight: var(--type-caption-weight);
 	}
 
 	/* #ifdef H5 */
@@ -609,11 +647,17 @@
 		}
 
 		.side-title {
-			font-size: 14px;
+			font-size: var(--type-h5-size);
+			line-height: var(--type-h5-line);
+			letter-spacing: var(--type-h5-track);
+			font-weight: var(--type-h5-weight);
 		}
 
 		.side-sub {
-			font-size: 12px;
+			font-size: var(--type-p2-size);
+			line-height: var(--type-p2-line);
+			letter-spacing: var(--type-p2-track);
+			font-weight: var(--type-p2-weight);
 		}
 
 		.file-row {
@@ -631,7 +675,10 @@
 		}
 
 		.file-name {
-			font-size: 13px;
+			font-size: var(--type-p2-size);
+			line-height: var(--type-p2-line);
+			letter-spacing: var(--type-p2-track);
+			font-weight: var(--type-p2-weight);
 		}
 
 		.file-empty {
@@ -639,7 +686,10 @@
 		}
 
 		.file-empty-text {
-			font-size: 13px;
+			font-size: var(--type-p2-size);
+			line-height: var(--type-p2-line);
+			letter-spacing: var(--type-p2-track);
+			font-weight: var(--type-p2-weight);
 		}
 
 		.side-foot {
@@ -678,11 +728,17 @@
 		}
 
 		.h1 {
-			font-size: 14px;
+			font-size: var(--type-h4-size);
+			line-height: var(--type-h4-line);
+			letter-spacing: var(--type-h4-track);
+			font-weight: var(--type-h4-weight);
 		}
 
 		.sub {
-			font-size: 11px;
+			font-size: var(--type-caption-size);
+			line-height: var(--type-caption-line);
+			letter-spacing: var(--type-caption-track);
+			font-weight: var(--type-caption-weight);
 		}
 
 		.header-actions {
@@ -697,7 +753,10 @@
 		}
 
 		.header-actions .btn-text {
-			font-size: 13px;
+			font-size: var(--type-cta-size);
+			line-height: var(--type-cta-line);
+			letter-spacing: var(--type-cta-track);
+			font-weight: var(--type-cta-weight);
 		}
 
 		.empty {

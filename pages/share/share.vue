@@ -5,8 +5,8 @@
 		<view class="shell">
 			<!-- 页头 -->
 			<view class="page-head">
-				<text class="eyebrow">Commons · {{ pad(sharedNotes.length) }} Shared</text>
 				<text class="page-title">共享广场</text>
+				<text class="title-english" lang="en">Commons · {{ pad(sharedNotes.length) }} Shared</text>
 				<text class="page-desc">看看大家正在记录什么。</text>
 			</view>
 			<view class="social-sync">
@@ -17,8 +17,8 @@
 			<!-- 横幅 -->
 			<view class="banner">
 				<view class="banner-copy">
-					<text class="eyebrow eyebrow-light">Open Notebook</text>
 					<text class="banner-title">好想法，值得被看见。</text>
+					<text class="title-english" lang="en">Open Notebook</text>
 					<text class="banner-desc">把笔记分享给更多人，下一次灵感也许就来自这里。</text>
 					<view class="banner-action" @click="manageShares">
 						<text>分享我的笔记</text>
@@ -38,7 +38,7 @@
 
 			<!-- 公开笔记 -->
 			<view class="feed">
-				<view class="post" v-for="(note, index) in sharedNotes" :key="note.id" @click="detail(note.id)" @contextmenu.prevent="requestNoteDelete(note)">
+				<view class="post card-depth" v-for="(note, index) in sharedNotes" :key="note.id" @click="detail(note.id)" @contextmenu.prevent="requestNoteDelete(note)">
 					<view class="post-head">
 						<view class="avatar">{{ note.author.slice(0, 1) }}</view>
 
@@ -163,7 +163,17 @@ function refreshSocial() {
 </script>
 
 <style scoped>
-.social-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; color: var(--muted); font-size: 11px; }
+.page-share {
+	--share-card-bg: #ffffff;
+	--share-card-hover: color-mix(in srgb, var(--ink) 3%, var(--share-card-bg));
+	--share-card-frame: color-mix(in srgb, var(--blue) 70%, transparent);
+}
+.page-share.theme-dark {
+	--share-card-bg: #000000;
+	--share-card-hover: color-mix(in srgb, var(--ink) 4%, var(--share-card-bg));
+}
+
+.social-sync { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; color: var(--muted); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 .social-sync button { margin: 0; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
 
 /* 页头 */
@@ -175,20 +185,23 @@ function refreshSocial() {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
 	display: block;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 14px;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
-/* 横幅：深蓝纸面 + 方格 */
+/* 横幅保留外框和边缘效果，卡面随深浅模式使用纯色。 */
 .banner {
 	position: relative;
 	display: flex;
@@ -196,26 +209,13 @@ function refreshSocial() {
 	min-height: 220px;
 	padding: 28px;
 	overflow: hidden;
-	background-color: var(--hero-a);
-	background-image:
-		linear-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1px),
-		linear-gradient(90deg, rgba(255, 255, 255, 0.075) 1px, transparent 1px),
-		var(--banner-bg);
-	background-size: 26px 26px, 26px 26px, 100% 100%;
+	background: var(--share-card-bg);
 	border: 1px solid rgba(255, 255, 255, 0.18);
 	border-radius: var(--r-lg);
 	box-shadow:
 		0 1px 2px rgba(0, 0, 0, 0.12),
 		0 26px 52px -30px var(--blue-glow),
 		inset 0 1px 0 rgba(255, 255, 255, 0.22);
-}
-
-.banner::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	background: radial-gradient(70% 120% at 0% 0%, var(--banner-glow), rgba(255, 255, 255, 0) 55%);
-	pointer-events: none;
 }
 
 .banner::after {
@@ -237,27 +237,29 @@ function refreshSocial() {
 }
 
 .eyebrow-light {
-	color: rgba(247, 247, 245, 0.56);
+	color: var(--faint);
 }
 
 .banner-title {
 	display: block;
 	margin-top: 16px;
-	color: var(--on-dark);
+	color: var(--ink);
 	font-family: var(--font-display);
-	font-size: clamp(26px, 5vw, 36px);
-	font-weight: 600;
-	line-height: 1.3;
-	letter-spacing: -0.02em;
+	font-size: var(--type-h2-size);
+	font-weight: var(--type-h2-weight);
+	line-height: var(--type-h2-line);
+	letter-spacing: var(--type-h2-track);
 }
 
 .banner-desc {
 	display: block;
 	max-width: 420px;
 	margin-top: 12px;
-	color: rgba(247, 247, 245, 0.64);
-	font-size: 12px;
-	line-height: 1.8;
+	color: var(--muted);
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .banner-action {
@@ -266,16 +268,18 @@ function refreshSocial() {
 	gap: 10px;
 	margin-top: 22px;
 	padding: 9px 14px;
-	border: 1px solid rgba(247, 247, 245, 0.28);
+	border: 1px solid var(--line-strong);
 	border-radius: var(--r-sm);
 	background: rgba(255, 255, 255, 0.08);
 	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 18px -12px rgba(0, 0, 0, 0.55);
-	color: var(--on-dark);
+	color: var(--ink);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.1em;
+	font-size: var(--type-cta-size);
+	letter-spacing: var(--type-cta-track);
 	cursor: pointer;
 	transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+	line-height: var(--type-cta-line);
+	font-weight: var(--type-cta-weight);
 }
 
 .banner-arrow {
@@ -290,7 +294,8 @@ function refreshSocial() {
 	font-size: 180px;
 	line-height: 1;
 	letter-spacing: -0.06em;
-	color: rgba(247, 247, 245, 0.07);
+	color: var(--ink);
+	opacity: 0.07;
 	pointer-events: none;
 }
 
@@ -317,7 +322,10 @@ function refreshSocial() {
 	cursor: pointer;
 	padding-bottom: 4px;
 	color: var(--faint);
-	font-size: 13px;
+	font-size: var(--type-cta-size);
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .filter:focus-visible {
@@ -327,7 +335,7 @@ function refreshSocial() {
 
 .filter.is-active {
 	color: var(--ink);
-	font-weight: 600;
+	font-weight: 500;
 }
 
 .filter.is-active::after {
@@ -342,9 +350,11 @@ function refreshSocial() {
 
 .filters-note {
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
 	color: var(--faint);
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 /* 笔记流 */
@@ -359,14 +369,23 @@ function refreshSocial() {
 	display: flex;
 	flex-direction: column;
 	padding: 22px;
-	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
-	border: 1px solid var(--surface-border);
+	background: var(--share-card-bg);
+	border: 1px solid var(--share-card-frame);
 	border-radius: var(--r-md);
-	box-shadow: var(--shadow-sm), var(--edge-highlight);
+	outline: none;
+	box-shadow: none;
 	transform: perspective(1000px) rotateX(0deg) translateY(0);
 	transform-style: preserve-3d;
 	cursor: pointer;
-	transition: border-color 0.2s ease, box-shadow 0.3s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+	transition: background-color .2s ease, border-color .1s ease, box-shadow .25s ease, transform .35s cubic-bezier(.22, 1, .36, 1);
+}
+
+.post:focus-within {
+	border-color: var(--blue);
+	box-shadow: inset 0 0 0 1px var(--blue);
+}
+@media (prefers-reduced-motion: reduce) {
+	.post { transition: none; }
 }
 
 .post-head {
@@ -399,15 +418,19 @@ function refreshSocial() {
 }
 
 .author-name {
-	font-size: 12px;
-	font-weight: 600;
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .author-meta {
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.04em;
+	font-size: var(--type-h5-size);
+	letter-spacing: var(--type-h5-track);
 	color: var(--faint);
+	line-height: var(--type-h5-line);
+	font-weight: var(--type-h5-weight);
 }
 
 .follow.is-active {
@@ -424,27 +447,32 @@ function refreshSocial() {
 	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
 	box-shadow: var(--shadow-xs), var(--edge-highlight);
 	color: var(--blue);
-	font-size: 10px;
+	font-size: var(--type-cta-size);
 	cursor: pointer;
 	transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .post-title {
 	display: block;
 	margin-top: 20px;
 	font-family: var(--font-display);
-	font-size: 21px;
-	font-weight: 600;
-	line-height: 1.35;
-	letter-spacing: -0.02em;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .post-desc {
 	display: block;
 	margin-top: 10px;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.85;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .chips {
@@ -461,8 +489,10 @@ function refreshSocial() {
 	box-shadow: inset 0 1px 0 var(--surface-highlight);
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.04em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .post-foot {
@@ -488,9 +518,12 @@ function refreshSocial() {
 
 .post-action {
 	color: var(--muted);
-	font-size: 11px;
+	font-size: var(--type-cta-size);
 	cursor: pointer;
 	transition: color 0.2s ease;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .post-action:first-child {
@@ -499,23 +532,26 @@ function refreshSocial() {
 
 .post-index {
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.1em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	color: var(--faint);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 @media (hover: hover) {
 	.banner-action:hover {
-		background: rgba(255, 255, 255, 0.14);
-		border-color: rgba(247, 247, 245, 0.48);
+		background: var(--hover);
+		border-color: var(--line-strong);
 		transform: translateY(-1px);
 		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 12px 24px -14px rgba(0, 0, 0, 0.6);
 	}
 
 	.post:hover {
-		border-color: var(--line-strong);
-		transform: perspective(1000px) rotateX(0.8deg) translateY(-5px);
-		box-shadow: var(--shadow-md), var(--edge-highlight);
+		background-color: var(--share-card-hover);
+		border-color: var(--blue);
+		transform: perspective(1000px) rotateX(.8deg) translateY(-5px);
+		box-shadow: var(--shadow-md), inset 0 0 0 1px var(--blue);
 	}
 
 	.follow:hover {

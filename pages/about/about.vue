@@ -4,8 +4,8 @@
 
 		<view class="shell">
 			<view class="page-head">
-				<text class="eyebrow">About · v0.1</text>
 				<text class="page-title">关于知序</text>
+				<text class="title-english" lang="en">About · v0.1</text>
 				<text class="page-desc">把零散的笔记，整理成可以继续生长的知识。</text>
 			</view>
 
@@ -97,18 +97,20 @@ const features = [
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
 	display: block;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 14px;
-	line-height: 1.7;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .about-hero {
@@ -147,15 +149,19 @@ const features = [
 
 .about-name {
 	font-family: var(--font-display);
-	font-size: 22px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .about-sub {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.1em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .group {
@@ -192,15 +198,19 @@ const features = [
 	width: 64px;
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	text-transform: uppercase;
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .fact-value {
 	color: var(--ink);
-	font-size: 12px;
-	line-height: 1.6;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .feature {
@@ -211,13 +221,15 @@ const features = [
 
 .feature-dot {
 	color: var(--blue);
-	font-weight: 700;
+	font-weight: 500;
 }
 
 .feature-text {
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.65;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .note-card {
@@ -228,9 +240,11 @@ const features = [
 	display: block;
 	padding: 7px 0;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	border-bottom: 1px solid var(--line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .note-line:last-child {
@@ -249,7 +263,9 @@ const features = [
 .about-foot-line {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.14em;
+	font-size: var(--type-caption-size);
+	letter-spacing: var(--type-caption-track);
+	line-height: var(--type-caption-line);
+	font-weight: var(--type-caption-weight);
 }
 </style>

@@ -5,8 +5,8 @@
 		<view class="shell">
 			<!-- 页头 -->
 			<view class="page-head">
-				<text class="eyebrow">Writer · Draft</text>
 				<text class="page-title">{{ isNewNote ? '写一条笔记' : '编辑笔记' }}</text>
+				<text class="title-english" lang="en">Writer · Draft</text>
 				<text class="page-desc">先记下来，之后再慢慢整理。</text>
 			</view>
 
@@ -68,7 +68,7 @@
 					</view>
 
 					<note-document v-if="previewMarkdown" :content="content" :cards="cards" @update-card="updateCardById" />
-					<note-body-editor v-else-if="!sourceMode" v-model="content" :cards="cards" :disabled="!loaded" @cursor="rememberCursor" @blur="flushSave" @update-card="updateCardById" @remove-card="removeCardById" @place-card="placeCard" />
+					<note-body-editor v-else-if="!sourceMode" v-model="content" :cards="cards" :disabled="!loaded" @cursor="rememberCursor" @blur="flushSave" @update-card="updateCardById" @remove-card="removeCardById" @place-card="placeCard" @undo="undoEdit" @redo="redoEdit" />
 					<textarea
 						v-else
 						class="textarea"
@@ -80,7 +80,7 @@
 						@input="rememberCursor"
 						@blur="bodyBlur"
 					/>
-					<text class="attach-hint">把光标放在正文中，点击「＋ 公式」或「＋ 字符」插入。公式上悬停或聚焦可查看图像、调节参数。</text>
+					<text class="attach-hint">输入 #、列表、引用、加粗等 Markdown 语法后按空格，自动排版；支持 $公式$、==高亮==、~下划线~、~~删除线~~。也可用「＋ 公式」「＋ 字符」插入，或切到 Markdown 源码。</text>
 				</view>
 
 
@@ -816,7 +816,7 @@ function syncEditorUrl(id) {
 
 <style scoped>
 .edit-tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 0; }
-.edit-tool { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink); font-size: 12px; line-height: 1.5; }
+.edit-tool { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink); font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
 .edit-tool[disabled] { opacity: .4; }
 .note-card-list { display: grid; gap: 20px; }
 .note-card-item { min-width: 0; }
@@ -830,17 +830,20 @@ function syncEditorUrl(id) {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
 	display: block;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 14px;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 /* 表单纸面 */
@@ -883,10 +886,12 @@ function syncEditorUrl(id) {
 .label {
 	display: block;
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.12em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	text-transform: uppercase;
 	color: var(--faint);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .label-row {
@@ -898,9 +903,11 @@ function syncEditorUrl(id) {
 
 .counter {
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
 	color: var(--faint);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .input {
@@ -911,17 +918,19 @@ function syncEditorUrl(id) {
 	background: transparent;
 	border: 0;
 	color: var(--ink);
-	font-size: 14px;
-	line-height: 34px;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .input-title {
 	height: 46px;
 	font-family: var(--font-display);
-	font-size: 24px;
-	font-weight: 600;
-	line-height: 46px;
-	letter-spacing: -0.02em;
+	font-size: var(--type-h3-size);
+	font-weight: var(--type-h3-weight);
+	line-height: var(--type-h3-line);
+	letter-spacing: var(--type-h3-track);
 }
 
 .picker {
@@ -936,7 +945,10 @@ function syncEditorUrl(id) {
 
 .picker-value {
 	color: var(--ink);
-	font-size: 14px;
+	font-size: var(--type-cta-size);
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .picker-arrow {
@@ -952,8 +964,10 @@ function syncEditorUrl(id) {
 	background: transparent;
 	border: 0;
 	color: var(--ink);
-	font-size: 14px;
-	line-height: 1.95;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 /* 发布开关 */
@@ -973,13 +987,18 @@ function syncEditorUrl(id) {
 }
 
 .publish-title {
-	font-size: 14px;
-	font-weight: 500;
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .publish-desc {
 	color: var(--muted);
-	font-size: 11px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .publish-row switch {
@@ -1002,39 +1021,50 @@ function syncEditorUrl(id) {
 	display: block;
 	margin-top: 14px;
 	color: var(--faint);
-	font-size: 10px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .save-warning {
 	display: block;
 	margin-top: 10px;
 	color: var(--clay);
-	font-size: 10px;
-	line-height: 1.6;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .save-recovered {
 	display: block;
 	margin-top: 10px;
 	color: var(--blue);
-	font-size: 10px;
-	line-height: 1.6;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 /* 附件 */
 .attach-add {
 	color: var(--blue);
-	font-size: 11px;
+	font-size: var(--type-p2-size);
 	cursor: pointer;
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .attach-hint {
 	display: block;
 	margin-top: 8px;
 	color: var(--faint);
-	font-size: 10px;
-	line-height: 1.7;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .attach-list {
@@ -1073,7 +1103,10 @@ function syncEditorUrl(id) {
 	border-radius: var(--r-sm);
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .attach-copy {
@@ -1086,22 +1119,31 @@ function syncEditorUrl(id) {
 
 .attach-name {
 	overflow: hidden;
-	font-size: 12px;
+	font-size: var(--type-h5-size);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
+	font-weight: var(--type-h5-weight);
 }
 
 .attach-meta {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 9px;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .attach-remove {
 	flex-shrink: 0;
 	color: var(--clay);
-	font-size: 10px;
+	font-size: var(--type-p2-size);
 	cursor: pointer;
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 @media (hover: hover) {

@@ -1,4 +1,5 @@
 import { normalizeFormulaCard, normalizeFormulaCards, getFormulaTemplate } from './formulaCards.js'
+import { renderMarkdown } from './markdown.js'
 
 export const cardMarker = id => `:::zhixu-card ${id}`
 
@@ -62,7 +63,7 @@ export function notePreviewText(note, limit = 150) {
 		if (!byId.has(line.cardId)) return line.text
 		return ` 公式：${getFormulaTemplate(byId.get(line.cardId)).name} `
 	}).join('').replace(/\s+/g, ' ').trim()
-	return text.slice(0, limit)
+	return renderMarkdown(text.slice(0, Math.max(512, limit * 6))).plainText.replace(/\s+/g, ' ').trim().slice(0, limit)
 }
 
 export function insertCardReference(content, card, cursor) {

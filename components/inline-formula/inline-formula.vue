@@ -40,10 +40,10 @@ const latex = computed(() => formulaToLatex(props.modelValue))
 <style scoped>
 .inline-formula { position: relative; min-width: 0; padding: 22px 0 8px; border-radius: var(--r-sm); outline-offset: 4px; }
 .formula-line { min-width: 0; overflow-x: auto; text-align: center; color: var(--ink); }
-.formula-line :deep(.math-display) { font-size: 20px; }
+.formula-line :deep(.math-display) { font-size: var(--type-h4-size); line-height: var(--type-h4-line); letter-spacing: var(--type-h4-track); font-weight: var(--type-h4-weight); }
 .formula-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; min-height: 38px; margin-top: 6px; opacity: 0; pointer-events: none; transition: opacity .18s ease; }
 .inline-formula:hover .formula-actions, .inline-formula:focus-within .formula-actions, .formula-actions.is-open { opacity: 1; pointer-events: auto; }
-.formula-action { margin: 0; padding: 4px 12px; min-height: 34px; line-height: 24px; font-size: 12px; background: var(--surface-top); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.formula-action { margin: 0; padding: 4px 12px; min-height: 34px; line-height: var(--type-cta-line); font-size: var(--type-cta-size); background: var(--surface-top); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-sm); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
 .formula-action::after { border: 0; }
 @media (hover: none) { .formula-actions { opacity: 1; pointer-events: auto; } }
 @media (prefers-reduced-motion: reduce) { .formula-actions { transition: none; } }

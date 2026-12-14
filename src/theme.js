@@ -103,8 +103,8 @@ function syncDocument(dark) {
 	root.classList.toggle('theme-dark', dark)
 	PALETTES.forEach(palette => root.classList.toggle('palette-' + palette.id, palette.id === activePaletteId.value))
 	root.style.colorScheme = dark ? 'dark' : 'light'
-	root.style.backgroundColor = 'var(--page)'
-	if (document.body) document.body.style.backgroundColor = 'var(--page)'
+	root.style.backgroundColor = dark ? '#000000' : '#ffffff'
+	if (document.body) document.body.style.backgroundColor = dark ? '#000000' : '#ffffff'
 	// #endif
 }
 

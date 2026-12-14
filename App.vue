@@ -40,30 +40,26 @@ export default {
 </script>
 
 <style>
+@import "./src/styles/typography.css";
 @import "./src/styles/controls.css";
-/* JetBrains Mono（SIL OFL 1.1，见 static/fonts/OFL.txt） */
+@import "./segplus-app/common/syntax-theme.css";
+/* 用户提供的 Söhne，原文件与来源说明保存在本地。仅覆盖拉丁字符。 */
 @font-face {
-	font-family: "JetBrains Mono";
-	src: url("/static/fonts/JetBrainsMono-Regular.woff2") format("woff2");
+	font-family: "Sohne";
+	src: url("./src/assets/fonts/Sohne.woff2") format("woff2");
+	font-weight: 1 1000;
+	font-style: normal;
+	font-display: swap;
+	unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F;
+}
+
+@font-face {
+	font-family: "Sohne";
+	src: url("./src/assets/fonts/Sohne-BuchKursiv.woff2") format("woff2");
 	font-weight: 400;
-	font-style: normal;
+	font-style: italic;
 	font-display: swap;
-}
-
-@font-face {
-	font-family: "JetBrains Mono";
-	src: url("/static/fonts/JetBrainsMono-Medium.woff2") format("woff2");
-	font-weight: 500;
-	font-style: normal;
-	font-display: swap;
-}
-
-@font-face {
-	font-family: "JetBrains Mono";
-	src: url("/static/fonts/JetBrainsMono-Bold.woff2") format("woff2");
-	font-weight: 700;
-	font-style: normal;
-	font-display: swap;
+	unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F;
 }
 
 /*
@@ -75,7 +71,6 @@ export default {
  *   - 深色主强调 #8473FF（官网深色主色），辅助蓝 #007DFE；
  *   - 品牌渐变 #FF9419 → #FF021D → #E600FF 只做细线点缀。
  */
-
 /*
  * 换肤过渡：把颜色变量注册成可插值的 <color>，
  * 自动轮播时由 CSS 在 20 秒内连续插值，页面始终处于缓慢渐变中。
@@ -249,19 +244,23 @@ export default {
 	--card3-a: #0f1f4d;
 	--card3-b: #007dfe;
 
-	/* 字体：JetBrains Sans / Inter，数字与标签用 JetBrains Mono */
-	--font-display: "JetBrains Sans", "Inter", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
-	--font-sans: "JetBrains Sans", "Inter", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
-	--font-mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+	/* 英文统一 Söhne；中文沿用原系统无衬线回退。 */
+	--font-latin: "Sohne";
+	--font-body: var(--font-latin), "JetBrains Sans", "Inter", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+	--font-display: var(--font-latin), "JetBrains Sans", "Inter", "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+	--font-sans: var(--font-body);
+	--font-mono: var(--font-body);
+	--font-code: var(--font-latin), "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 
-	background-color: var(--page);
+	background-color: #ffffff;
 	color: var(--ink);
 	font-family: var(--font-sans);
-	font-size: 15px;
-	line-height: 1.6;
+	line-height: var(--type-p1-line);
 	font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
 	-webkit-font-smoothing: antialiased;
 	text-rendering: optimizeLegibility;
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 view,
@@ -292,18 +291,15 @@ button::after {
 	border: 0;
 }
 
-/* 页面容器：用大半径柔光做环境光，让纸面有前后层次 */
+/* 浅色纯白、深色纯黑；几何装饰保留在各自独立图层。 */
 .page {
 	position: relative;
 	isolation: isolate;
 	min-height: 100vh;
 	padding-bottom: 96px;
 	color: var(--ink);
-	background-color: var(--page);
-	background-image:
-		radial-gradient(1200px 700px at 12% -10%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 60%),
-		radial-gradient(900px 600px at 100% 0%, var(--chip-top), rgba(0, 0, 0, 0) 55%),
-		radial-gradient(800px 500px at 50% 108%, var(--chip-bottom), rgba(0, 0, 0, 0) 60%);
+	background-color: #ffffff;
+	background-image: none;
 
 	/* 手动切色用 1.2s；自动轮播时由 html.zhixu-auto-palette 拉到 20s */
 	--palette-fade: 1.2s;
@@ -417,7 +413,7 @@ html.zhixu-motion-paused .afterword-layer {
 	}
 }
 
-/* 纸面颗粒：给大面积渐变、阴影和框线增加纸 / 墨的细纹 */
+/* 取消纸面颗粒，保持背景连续的纯白 / 纯黑。 */
 .page::after {
 	content: "";
 	position: fixed;
@@ -426,8 +422,7 @@ html.zhixu-motion-paused .afterword-layer {
 	pointer-events: none;
 	opacity: 0.045;
 	mix-blend-mode: multiply;
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-	background-size: 120px 120px;
+	background-image: none;
 }
 
 .page.theme-dark::after {
@@ -543,11 +538,8 @@ html.zhixu-motion-paused .afterword-layer {
 	--card2-b: #a31b52;
 	--card3-a: #1a0b2e;
 	--card3-b: #47009e;
-	background-color: var(--page);
-	background-image:
-		radial-gradient(1200px 700px at 12% -10%, var(--orb), rgba(0, 0, 0, 0) 60%),
-		radial-gradient(900px 600px at 100% 0%, var(--blue-wash), rgba(0, 0, 0, 0) 55%),
-		linear-gradient(160deg, var(--page) 0%, var(--paper) 40%, var(--card) 70%, var(--page) 100%);
+	background-color: #000000;
+	background-image: none;
 }
 
 /*
@@ -887,12 +879,13 @@ html.zhixu-motion-paused .afterword-layer {
 .eyebrow {
 	display: block;
 	font-family: var(--font-mono);
-	font-size: 10px;
-	line-height: 1.4;
-	letter-spacing: 0.18em;
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
 	text-transform: uppercase;
 	font-variant-numeric: tabular-nums;
 	color: var(--faint);
+	font-weight: var(--type-meta-weight);
 }
 
 /* 通用按钮 */
@@ -904,11 +897,12 @@ html.zhixu-motion-paused .afterword-layer {
 	padding: 0 20px;
 	border: 1px solid transparent;
 	border-radius: var(--r-md);
-	font-size: 13px;
-	font-weight: 500;
-	letter-spacing: 0.02em;
+	font-size: var(--type-cta-size);
+	font-weight: var(--type-cta-weight);
+	letter-spacing: var(--type-cta-track);
 	cursor: pointer;
 	transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+	line-height: var(--type-cta-line);
 }
 
 .btn-primary {

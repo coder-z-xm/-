@@ -382,7 +382,7 @@ async function prepareImage(file, extension, existingTotal, options) {
 }
 
 /** 打开系统文件选择框；只在 H5 浏览器里可用 */
-export function pickFile({ signal, multiple = false, accept = ACCEPT_ATTR, directory = false } = {}) {
+export function pickFile({ signal, multiple = false, accept = ACCEPT_ATTR, directory = false, onCancel } = {}) {
 	multiple = Boolean(multiple || directory)
 	return new Promise((resolve, reject) => {
 		if (cancelled(signal)) { resolve(multiple ? [] : null); return }
@@ -392,6 +392,7 @@ export function pickFile({ signal, multiple = false, accept = ACCEPT_ATTR, direc
 		}
 
 		const input = document.createElement('input')
+		const nativeCancel = 'oncancel' in input
 		if (directory && !('webkitdirectory' in input)) {
 			reject(new Error('当前浏览器不支持选择文件夹，请使用文件导入或预处理包'))
 			return
@@ -406,7 +407,11 @@ export function pickFile({ signal, multiple = false, accept = ACCEPT_ATTR, direc
 
 		let settled = false
 		let focusTimer = null
-		const cancel = () => finish(null)
+		const cancel = () => {
+			if (settled) return
+			finish(null)
+			onCancel?.()
+		}
 		const cleanup = () => {
 			if (focusTimer) clearTimeout(focusTimer)
 			if (typeof window !== 'undefined') window.removeEventListener('focus', onFocus)
@@ -427,14 +432,15 @@ export function pickFile({ signal, multiple = false, accept = ACCEPT_ATTR, direc
 		}
 		input.oncancel = cancel
 
-		// 用户取消时 change 不一定触发；窗口重新聚焦后做一次兜底
+		// 目录枚举可能晚于窗口重新聚焦；不能用 300ms 的焦点计时器判定取消。
+		// 新浏览器使用原生 cancel；旧浏览器的目录选择由调用方的取消按钮中止。
 		const onFocus = () => {
 			focusTimer = setTimeout(() => {
-				if (!settled) finish(null)
+				if (!settled) finish(multiple ? Array.from(input.files || []) : input.files?.[0] || null)
 			}, 300)
 		}
 
-		if (typeof window !== 'undefined') window.addEventListener('focus', onFocus, { once: true })
+		if (!nativeCancel && !directory && typeof window !== 'undefined') window.addEventListener('focus', onFocus, { once: true })
 		signal?.addEventListener?.('abort', cancel, { once: true })
 		try { document.body.appendChild(input); input.click() }
 		catch (error) { settled = true; cleanup(); reject(error) }

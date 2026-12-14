@@ -4,8 +4,8 @@
 
 		<view class="shell">
 			<view class="page-head">
-				<text class="eyebrow">Trash · {{ pad(items.length) }} Items</text>
 				<text class="page-title">回收站</text>
+				<text class="title-english" lang="en">Trash · {{ pad(items.length) }} Items</text>
 				<text class="page-desc">
 					删除笔记前，本机会先留一份完整快照，保留 {{ TRASH_RETENTION_DAYS }} 天、最多 {{ TRASH_LIMIT }} 条。
 					快照只属于当前账号；恢复时以新 ID 保存为私有笔记，云端账号可按正常同步流程上传。回收站操作不会再次删除云端内容。
@@ -298,17 +298,21 @@ function toast(title) {
 .notice-text {
 	flex: 1;
 	color: var(--danger, var(--clay));
-	font-size: 12px;
-	line-height: 1.6;
+	font-size: var(--type-caption-size);
+	line-height: var(--type-caption-line);
+	letter-spacing: var(--type-caption-track);
+	font-weight: var(--type-caption-weight);
 }
 
 .notice-action {
 	flex-shrink: 0;
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.1em;
+	font-size: var(--type-cta-size);
+	letter-spacing: var(--type-cta-track);
 	cursor: pointer;
+	line-height: var(--type-cta-line);
+	font-weight: var(--type-cta-weight);
 }
 
 .trash-toolbar {
@@ -323,8 +327,10 @@ function toast(title) {
 .toolbar-count {
 	color: var(--faint);
 	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .toolbar-clear {
@@ -333,9 +339,12 @@ function toast(title) {
 	border-radius: var(--r-sm);
 	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
 	color: var(--danger, var(--clay));
-	font-size: 11px;
+	font-size: var(--type-p2-size);
 	cursor: pointer;
 	transition: background 0.2s ease, transform 0.2s ease;
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .toolbar-clear.is-disabled {
@@ -384,15 +393,19 @@ function toast(title) {
 	border-radius: var(--r-pill, 999px);
 	background: var(--blue-wash);
 	color: var(--blue);
-	font-size: 10px;
-	letter-spacing: 0.04em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .trash-days {
 	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.06em;
+	font-size: var(--type-p2-size);
+	letter-spacing: var(--type-p2-track);
 	color: var(--faint);
+	line-height: var(--type-p2-line);
+	font-weight: var(--type-p2-weight);
 }
 
 .trash-days.is-soon {
@@ -401,19 +414,22 @@ function toast(title) {
 
 .trash-title {
 	font-family: var(--font-display);
-	font-size: 17px;
-	font-weight: 600;
-	line-height: 1.4;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
 	word-break: break-word;
+	letter-spacing: var(--type-h4-track);
 }
 
 .trash-desc {
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .trash-meta {
@@ -430,8 +446,10 @@ function toast(title) {
 	background: var(--card);
 	color: var(--muted);
 	font-family: var(--font-mono);
-	font-size: 9px;
-	letter-spacing: 0.04em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .meta-tag.is-warn {
@@ -452,11 +470,14 @@ function toast(title) {
 	border: 1px solid var(--line-strong);
 	border-radius: var(--r-sm);
 	background: linear-gradient(180deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
-	font-size: 11px;
+	font-size: var(--type-cta-size);
 	color: var(--ink);
 	white-space: nowrap;
 	cursor: pointer;
 	transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .trash-action.is-restore {
@@ -492,7 +513,10 @@ function toast(title) {
 
 .placeholder-text {
 	color: var(--muted);
-	font-size: 12px;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty-mark {
@@ -504,16 +528,20 @@ function toast(title) {
 .empty-title {
 	margin-top: 16px;
 	font-family: var(--font-display);
-	font-size: 22px;
-	font-weight: 600;
+	font-size: var(--type-h4-size);
+	font-weight: var(--type-h4-weight);
+	line-height: var(--type-h4-line);
+	letter-spacing: var(--type-h4-track);
 }
 
 .empty-desc {
 	margin-top: 8px;
 	max-width: 460px;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.7;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .empty-btn {
@@ -532,17 +560,21 @@ function toast(title) {
 	display: block;
 	margin-bottom: 6px;
 	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.14em;
+	font-size: var(--type-h5-size);
+	letter-spacing: var(--type-h5-track);
 	text-transform: uppercase;
 	color: var(--faint);
+	line-height: var(--type-h5-line);
+	font-weight: var(--type-h5-weight);
 }
 
 .tip-desc {
 	display: block;
 	color: var(--muted);
-	font-size: 12px;
-	line-height: 1.8;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 @media (hover: hover) {

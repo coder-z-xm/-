@@ -1,0 +1,41 @@
+/* VS Code Default High Contrast / Default High Contrast Light token colors.
+ * Reference: Desktop/VS Code 高对比度主题语法高亮配色.pdf, pp. 2, 4, 5–9.
+ * Skin accent colors deliberately do not participate in code highlighting. */
+.segplus-page {
+	--sp-canvas: #ffffff;
+	--sp-syntax-plain: #000000;
+	--sp-syntax-keyword: #0f4a85;
+	--sp-syntax-control: #b5200d;
+	--sp-syntax-function: #5e2cbc;
+	--sp-syntax-string: #0f4a85;
+	--sp-syntax-number: #096d48;
+	--sp-syntax-comment: #515151;
+	--sp-syntax-builtin: #185e73;
+	--sp-syntax-meta: #0f4a85;
+	--sp-syntax-tag: #0f4a85;
+	--sp-syntax-attr: #264f78;
+	--sp-syntax-property: #001080;
+	--sp-syntax-heading: #0f4a85;
+	--sp-syntax-variable: #001080;
+	--sp-syntax-operator: #000000;
+	--sp-syntax-jsonkey: #0451a5;
+}
+.segplus-page.theme-dark {
+	--sp-canvas: #000000;
+	--sp-syntax-plain: #ffffff;
+	--sp-syntax-keyword: #569cd6;
+	--sp-syntax-control: #c586c0;
+	--sp-syntax-function: #dcdcaa;
+	--sp-syntax-string: #ce9178;
+	--sp-syntax-number: #b5cea8;
+	--sp-syntax-comment: #7ca668;
+	--sp-syntax-builtin: #4ec9b0;
+	--sp-syntax-meta: #d7ba7d;
+	--sp-syntax-tag: #569cd6;
+	--sp-syntax-attr: #9cdcfe;
+	--sp-syntax-property: #9cdcfe;
+	--sp-syntax-heading: #6796e6;
+	--sp-syntax-variable: #9cdcfe;
+	--sp-syntax-operator: #d4d4d4;
+	--sp-syntax-jsonkey: #9cdcfe;
+}

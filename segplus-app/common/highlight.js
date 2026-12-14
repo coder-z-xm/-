@@ -2,20 +2,25 @@
 // 输出按行组织的 token 数组，页面里用嵌套 <text> 着色渲染。
 
 const COLORS = {
-  plain: 'var(--code-ink)',
-  keyword: 'var(--code-keyword)',
-  func: 'var(--code-function)',
-  string: 'var(--code-string)',
-  number: 'var(--code-number)',
-  comment: 'var(--code-comment)',
-  pre: 'var(--code-keyword)',
-  builtin: 'var(--code-builtin)',
-  meta: 'var(--code-function)',
-  tag: 'var(--code-keyword)',
-  attr: 'var(--code-number)',
-  heading: 'var(--code-keyword)',
-  property: 'var(--code-number)'
+  plain: 'var(--sp-syntax-plain)',
+  keyword: 'var(--sp-syntax-keyword)',
+  control: 'var(--sp-syntax-control)',
+  func: 'var(--sp-syntax-function)',
+  string: 'var(--sp-syntax-string)',
+  number: 'var(--sp-syntax-number)',
+  comment: 'var(--sp-syntax-comment)',
+  pre: 'var(--sp-syntax-keyword)',
+  builtin: 'var(--sp-syntax-builtin)',
+  meta: 'var(--sp-syntax-meta)',
+  tag: 'var(--sp-syntax-tag)',
+  attr: 'var(--sp-syntax-attr)',
+  heading: 'var(--sp-syntax-heading)',
+  property: 'var(--sp-syntax-property)',
+  variable: 'var(--sp-syntax-variable)',
+  operator: 'var(--sp-syntax-operator)',
+  jsonkey: 'var(--sp-syntax-jsonkey)'
 }
+const CONTROL_KEYWORDS = new Set('if else elif then for foreach while do switch case match when break continue return yield throw throws try catch except finally raise goto select defer await'.split(' '))
 
 const IDENT_RE = /^[A-Za-z_$][\w$]*/
 const NUM_RE = /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?\d+)?|\.\d[\d_]*)[uUlLfFdDnN]*/
@@ -290,7 +295,7 @@ function tokenizeCode(src, cfg) {
       if (cfg.jsonKeys) {
         let k = j
         while (k < n && (src[k] === ' ' || src[k] === '\t')) k++
-        if (src[k] === ':') color = COLORS.attr
+        if (src[k] === ':') color = COLORS.jsonkey
       }
       push(src.slice(i, j), color)
       i = j
@@ -353,9 +358,9 @@ function tokenizeCode(src, cfg) {
     if (im) {
       const word = im[0]
       const key = cfg.caseInsensitive ? word.toLowerCase() : word
-      let color = COLORS.plain
+      let color = COLORS.variable
 
-      if (cfg.keywords.has(key)) color = COLORS.keyword
+      if (cfg.keywords.has(key)) color = CONTROL_KEYWORDS.has(key) ? COLORS.control : COLORS.keyword
       else if (cfg.builtins.has(key)) color = COLORS.builtin
       else {
         let k = i + word.length
@@ -370,7 +375,7 @@ function tokenizeCode(src, cfg) {
       continue
     }
 
-    push(ch, COLORS.plain)
+    push(ch, /[=+*\/%!<>?&|^~-]/.test(ch) ? COLORS.operator : COLORS.plain)
     i++
   }
 

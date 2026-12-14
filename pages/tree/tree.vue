@@ -4,8 +4,8 @@
 		<view class="shell">
 			<view class="page-head">
 				<view>
-					<text class="eyebrow">Knowledge Tree · {{ pad(nodes.length) }} Blocks</text>
 					<text class="page-title">知识树</text>
+					<text class="title-english" lang="en">Knowledge Tree · {{ pad(nodes.length) }} Blocks</text>
 					<text class="page-desc">连接笔记、词语、公式和资料。拖动节点，靠近上一级末端的挂钩即可挂为子级；右键节点打开菜单。</text>
 				</view>
 			</view>
@@ -866,16 +866,16 @@ watch(() => allEntries.value.map(note => note.id).join('\u0000'), () => {
 <style scoped>
 .tree-custom-links { position: absolute; pointer-events: none; background-repeat: no-repeat; background-size: 100% 100%; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-top: 48px; }
-.page-title { display: block; margin-top: 10px; font-family: var(--font-display); font-size: clamp(30px, 6vw, 44px); font-weight: 600; letter-spacing: -0.03em; }
-.page-desc { display: block; margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.8; }
+.page-title { display: block; margin-top: 10px; font-family: var(--font-display); font-size: var(--type-h1-size); font-weight: var(--type-h1-weight); letter-spacing: var(--type-h1-track); line-height: var(--type-h1-line); }
+.page-desc { display: block; margin-top: 12px; color: var(--muted); font-size: var(--type-p1-size); line-height: var(--type-p1-line); letter-spacing: var(--type-p1-track); font-weight: var(--type-p1-weight); }
 .tool-button, .zoom-button, .zoom-value, .zoom-fit {
 	display: flex; align-items: center; justify-content: center; margin: 0; padding: 0;
 	border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink);
-	font-family: inherit; font-size: 16px; line-height: 1; cursor: pointer; transition: background 160ms ease, color 160ms ease;
+	font-family: inherit; font-size: var(--type-cta-size); line-height: var(--type-cta-line); cursor: pointer; transition: background 160ms ease, color 160ms ease; letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight);
 }
 .tool-button::after, .zoom-button::after, .zoom-value::after, .zoom-fit::after { border: none; }
 .tool-button { min-width: 36px; height: 36px; }
-.tool-label { padding: 0 14px; font-size: 12px; }
+.tool-label { padding: 0 14px; font-size: var(--type-meta-size); line-height: var(--type-meta-line); letter-spacing: var(--type-meta-track); font-weight: var(--type-meta-weight); }
 .tool-button[disabled] { opacity: 0.35; color: var(--muted); cursor: default; }
 .tree-viewport {
 	position: relative; height: clamp(460px, 68vh, 760px); margin-top: 28px; overflow: hidden;
@@ -885,7 +885,7 @@ watch(() => allEntries.value.map(note => note.id).join('\u0000'), () => {
 }
 .tree-viewport:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .tree-viewport.is-panning, .tree-viewport.is-moving { cursor: grabbing; }
-.canvas-caption { position: absolute; top: 22px; left: 24px; z-index: 2; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; pointer-events: none; }
+.canvas-caption { position: absolute; top: 22px; left: 24px; z-index: 2; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--type-caption-size); pointer-events: none; line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 .status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); }
 .tree-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
 .tree-links {
@@ -906,11 +906,11 @@ watch(() => allEntries.value.map(note => note.id).join('\u0000'), () => {
 	color: var(--blue); transform: translate(-50%, -50%); cursor: default;
 }
 .root-seal { font-family: var(--font-display); font-size: 32px; font-weight: 600; line-height: 1.2; }
-.root-name { font-size: 10px; letter-spacing: 0.24em; padding-left: 0.24em; color: var(--muted); }
+.root-name { font-size: var(--type-xs-size); letter-spacing: var(--type-xs-track); padding-left: 0.24em; color: var(--muted); line-height: var(--type-xs-line); font-weight: var(--type-xs-weight); }
 .tree-topic { position: absolute; left: 0; top: 0; width: 204px; height: 76px; cursor: grab; outline: none; }
 .topic-copy { display: flex; flex-direction: column; justify-content: center; gap: 7px; height: 59px; margin: 0 6px; padding: 0 12px; border-radius: 9px; background: var(--paper); transition: background 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
-.topic-category { color: var(--faint); font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.05em; }
-.topic-title { display: block; max-width: 100%; overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 500; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.topic-category { color: var(--faint); font-family: var(--font-mono); font-size: var(--type-meta-size); letter-spacing: var(--type-meta-track); line-height: var(--type-meta-line); font-weight: var(--type-meta-weight); }
+.topic-title { display: block; max-width: 100%; overflow: hidden; color: var(--ink); font-size: var(--type-p2-size); font-weight: var(--type-p2-weight); line-height: var(--type-p2-line); text-overflow: ellipsis; white-space: nowrap; letter-spacing: var(--type-p2-track); }
 .topic-hook {
 	position: absolute; left: 0; top: 50%; width: 10px; height: 10px;
 	border: 1px solid var(--blue-line); border-radius: 50%; background: var(--paper);
@@ -934,15 +934,15 @@ watch(() => allEntries.value.map(note => note.id).join('\u0000'), () => {
 	background: var(--blue-wash); box-shadow: 0 0 0 2px var(--blue), var(--shadow-md); transform: translateY(-3px);
 }
 .canvas-bottom { position: absolute; left: 22px; right: 22px; bottom: 18px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; pointer-events: none; }
-.canvas-hint { color: var(--faint); font-size: 10px; }
+.canvas-hint { color: var(--faint); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 .zoom-tools { display: flex; align-items: center; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: var(--shadow-xs); pointer-events: auto; }
 .zoom-button, .zoom-value, .zoom-fit { height: 32px; border: 0; background: transparent; }
 .zoom-button { width: 32px; }
-.zoom-value { min-width: 48px; font-family: var(--font-mono); font-size: 10px; }
-.zoom-fit { margin-left: 4px; padding: 0 12px; border-left: 1px solid var(--line); border-radius: 0; color: var(--muted); font-size: 11px; }
-.tree-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; color: var(--faint); font-size: 10px; line-height: 1.8; }
+.zoom-value { min-width: 48px; font-family: var(--font-mono); font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
+.zoom-fit { margin-left: 4px; padding: 0 12px; border-left: 1px solid var(--line); border-radius: 0; color: var(--muted); font-size: var(--type-cta-size); line-height: var(--type-cta-line); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
+.tree-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; color: var(--faint); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 .save-warning { color: var(--ink); }
-.tree-empty { position: absolute; left: 24px; right: 24px; bottom: 100px; display: flex; flex-direction: column; align-items: center; gap: 16px; color: var(--muted); font-size: 12px; text-align: center; }
+.tree-empty { position: absolute; left: 24px; right: 24px; bottom: 100px; display: flex; flex-direction: column; align-items: center; gap: 16px; color: var(--muted); font-size: var(--type-p2-size); text-align: center; line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
 .tree-menu {
 	position: fixed; z-index: 80; display: flex; flex-direction: column; gap: 1px;
 	width: 220px; max-width: calc(100vw - 16px); max-height: min(70vh, 420px); overflow-y: auto;
@@ -950,18 +950,18 @@ watch(() => allEntries.value.map(note => note.id).join('\u0000'), () => {
 	box-shadow: var(--shadow-md), var(--edge-highlight);
 }
 .tree-menu-title {
-	display: block; padding: 7px 10px 8px; color: var(--muted); font-family: var(--font-mono); font-size: 10px;
-	letter-spacing: 0.05em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--line);
+	display: block; padding: 7px 10px 8px; color: var(--muted); font-family: var(--font-mono); font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid var(--line); line-height: var(--type-meta-line); font-weight: var(--type-meta-weight);
 }
 .tree-menu-row { display: flex; }
 .tree-menu-item {
 	display: block; width: 100%; margin: 0; padding: 8px 10px; border: 0; border-radius: 7px;
-	background: transparent; color: var(--ink); font-family: inherit; font-size: 12px; line-height: 1.5;
-	text-align: left; cursor: pointer;
+	background: transparent; color: var(--ink); font-family: inherit; font-size: var(--type-cta-size); line-height: var(--type-cta-line);
+	text-align: left; cursor: pointer; letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight);
 }
 .tree-menu-item::after { border: none; }
 .tree-menu-item[disabled] { opacity: 0.35; cursor: default; }
-.tree-menu-note { display: block; padding: 7px 10px; color: var(--faint); font-size: 10px; line-height: 1.6; }
+.tree-menu-note { display: block; padding: 7px 10px; color: var(--faint); font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
 @media (hover: hover) {
 	.tool-button:not([disabled]):hover, .zoom-button:hover, .zoom-value:hover, .zoom-fit:hover { background: var(--blue-wash); color: var(--blue); }
 	.tree-topic:hover .topic-copy { background: var(--blue-wash); transform: translateY(-2px); }

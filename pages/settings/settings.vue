@@ -4,8 +4,8 @@
 
 		<view class="shell">
 			<view class="page-head">
-				<text class="eyebrow">Settings · Help</text>
 				<text class="page-title">设置与帮助</text>
+				<text class="title-english" lang="en">Settings · Help</text>
 				<text class="page-desc">外观、数据与同步状态，以及几条使用说明。</text>
 			</view>
 
@@ -209,18 +209,20 @@ async function syncNow() {
 	display: block;
 	margin-top: 10px;
 	font-family: var(--font-display);
-	font-size: clamp(30px, 6vw, 44px);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: -0.03em;
+	font-size: var(--type-h1-size);
+	font-weight: var(--type-h1-weight);
+	line-height: var(--type-h1-line);
+	letter-spacing: var(--type-h1-track);
 }
 
 .page-desc {
 	display: block;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: 14px;
-	line-height: 1.7;
+	font-size: var(--type-p1-size);
+	line-height: var(--type-p1-line);
+	letter-spacing: var(--type-p1-track);
+	font-weight: var(--type-p1-weight);
 }
 
 .group {
@@ -263,20 +265,27 @@ async function syncNow() {
 
 .row-title {
 	color: var(--ink);
-	font-size: 14px;
-	font-weight: 600;
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .row-desc {
 	color: var(--muted);
-	font-size: 11px;
-	line-height: 1.65;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 
 .row-action {
 	flex-shrink: 0;
 	color: var(--blue);
-	font-size: 11px;
+	font-size: var(--type-cta-size);
+	line-height: var(--type-cta-line);
+	letter-spacing: var(--type-cta-track);
+	font-weight: var(--type-cta-weight);
 }
 
 .row-arrow {
@@ -305,19 +314,25 @@ async function syncNow() {
 	flex-shrink: 0;
 	color: var(--blue);
 	font-family: var(--font-mono);
-	font-size: 10px;
-	letter-spacing: 0.08em;
+	font-size: var(--type-meta-size);
+	letter-spacing: var(--type-meta-track);
+	line-height: var(--type-meta-line);
+	font-weight: var(--type-meta-weight);
 }
 
 .tip-title {
 	color: var(--ink);
-	font-size: 13px;
-	font-weight: 600;
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .tip-desc {
 	color: var(--muted);
-	font-size: 11px;
-	line-height: 1.65;
+	font-size: var(--type-p2-size);
+	line-height: var(--type-p2-line);
+	letter-spacing: var(--type-p2-track);
+	font-weight: var(--type-p2-weight);
 }
 </style>

@@ -8,7 +8,7 @@ defineProps({ parts: { type: Array, default: () => [] } })
 
 <style scoped>
 .search-match {
-	font-weight: 700;
+	font-weight: 500;
 	text-decoration: underline;
 	text-underline-offset: 2px;
 }
