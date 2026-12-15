@@ -2,8 +2,8 @@
 	<view v-if="activeNoteId" class="note-discussion">
 		<view class="discussion-head">
 			<view class="discussion-heading">
+				<text class="discussion-eyebrow" lang="en">Discussion &amp; Access</text>
 				<text class="discussion-title">讨论与授权</text>
-				<text class="heading-english" lang="en">Discussion &amp; Access</text>
 				<text class="discussion-desc">{{ discussionDesc }}</text>
 			</view>
 			<view v-if="cloudLoggedIn" class="discussion-state">
@@ -23,56 +23,13 @@
 			<view class="touch-action notice-action" @click="retryRead">重新加载</view>
 		</view>
 
-		<view v-if="showGrants && !serviceUnavailable" class="grant-panel">
-			<view class="section-head">
-				<view class="section-copy">
-					<text class="section-title">私有笔记授权</text>
-					<text class="section-hint">按登录账号授权：reader 只读，commenter 可批注。没有编辑权限，本项目未做 CRDT / 编辑锁。</text>
-				</view>
-			</view>
-
-			<view class="grant-form">
-				<input
-					class="grant-input"
-					v-model="grantUsername"
-					maxlength="32"
-					confirm-type="done"
-					placeholder="对方登录账号，不是昵称"
-					placeholder-class="discussion-placeholder"
-					:disabled="grantBusy"
-				/>
-				<view class="role-switch">
-					<view class="role-option" :class="{ 'is-active': grantRole === 'reader' }" @click="grantRole = 'reader'">只读</view>
-					<view class="role-option" :class="{ 'is-active': grantRole === 'commenter' }" @click="grantRole = 'commenter'">可批注</view>
-				</view>
-				<view class="primary-action grant-submit" :class="{ 'is-busy': grantBusy }" @click="submitGrant">
-					{{ grantBusy ? '保存中…' : '授权' }}
-				</view>
-			</view>
-
-			<text v-if="grantError" class="grant-error">{{ grantError }}</text>
-
-			<view v-if="grantsLoading" class="grant-empty">正在读取授权…</view>
-			<view v-else-if="!grants.length" class="grant-empty">还没有授权账号。</view>
-			<view v-else class="grant-list">
-				<view v-for="grant in grants" :key="grant.username" class="grant-row">
-					<view class="grant-person">
-						<text class="grant-name">{{ grant.nickname }}</text>
-						<text class="grant-account">@{{ grant.username }}</text>
-					</view>
-					<text class="grant-role">{{ roleLabel(grant.role) }}</text>
-					<view class="touch-action is-danger" @click="revokeGrant(grant)">
-						{{ revoking === grant.username ? '撤销中…' : '撤销' }}
-					</view>
-				</view>
-			</view>
-		</view>
+		<note-visibility v-if="isAuthor && cloudLoggedIn && note" :note="note" />
 
 		<view v-if="!serviceUnavailable" class="comment-panel">
 			<view class="section-head">
 				<view class="section-copy">
 					<text class="section-title">批注</text>
-					<text class="section-hint">公开笔记游客可读、登录可评论；私有笔记仅作者与获授权账号可见。页面可见时每 10 秒刷新一次，不是实时共同编辑。</text>
+					<text class="section-hint">批注跟随笔记的可见范围，私密笔记只对自己开放。</text>
 				</view>
 				<text class="comment-count">{{ comments.length }}{{ hasMore ? '+' : '' }}</text>
 			</view>
@@ -176,6 +133,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { ensureUserLoaded, user } from '../../src/core/userStore.js'
+import NoteVisibility from '../note-visibility/note-visibility.vue'
 import { formatUpdatedAt } from '../../src/core/format.js'
 import {
 	COLLAB_NOT_DEPLOYED_MESSAGE,
@@ -220,7 +178,7 @@ const canAttemptComment = computed(() => Boolean(
 ))
 const threads = computed(() => buildCommentThreads(comments.value))
 const discussionDesc = computed(() => {
-	if (showGrants.value) return '作者可以按账号授予只读 / 批注权限；授权只影响这篇私有笔记，不会改变现有笔记编辑权限。'
+	if (isAuthor.value) return '选择公开、私密或好友可见范围，获得阅读权限的好友可以参与批注。'
 	if (notePublished.value) return '公开笔记：游客可读批注，登录账号可参与讨论。'
 	return '私有笔记：只有作者和获授权账号可以阅读与参与。'
 })

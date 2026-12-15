@@ -9,7 +9,7 @@
  * 2. 链接与图片只放行 http: / https: 以及站内相对路径；javascript: / data: / vbscript:
  *    file: / 协议相对 //host 一律拒绝。拒绝前会先解码常见 HTML 实体并去掉空白/控制字符，
  *    防止 `java&#x61;script:`、`java\tscript:` 这类绕过。
- * 3. 生成的标签、属性、style 全部由本模块白名单写死，用户只能影响文本、链接地址和 alt。
+ * 3. 标签、属性和 style 由白名单生成；仅额外接受精确的 color:#rrggbb span，便于编辑器保留文字颜色。
  * 4. 不使用动态执行、网络依赖或 DOM API；输入长度、扫描步数、递归深度都有上限。
  *
  * 输出：
@@ -19,6 +19,7 @@
  */
 
 import { renderLatex } from './renderLatex.js'
+import { normalizeTextColor } from './textColor.js'
 
 export const MAX_MARKDOWN_LENGTH = 100000
 export const MAX_BLOCK_DEPTH = 8
@@ -27,11 +28,11 @@ export const ALLOWED_LINK_PROTOCOLS = Object.freeze(['http:', 'https:'])
 export const ALLOWED_IMAGE_PROTOCOLS = Object.freeze(['http:', 'https:'])
 export const SAFE_LINK_REL = 'noopener noreferrer nofollow'
 
-const PUNCTUATION = '\\`*_{}[]()#+-.!|~>$='
+const PUNCTUATION = '\\`*_{}[]()#+-.!|~><$='
 const MAX_URL_LENGTH = 2048
 const MAX_TITLE_LENGTH = 200
 const PRE_STYLE = 'box-sizing:border-box;margin:12px 0;padding:12px 14px;background:var(--blue-wash,rgba(107,87,255,.08));border:1px solid var(--line,rgba(25,25,28,.08));border-radius:8px;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;'
-const CODE_STYLE = 'display:block;white-space:pre;font-family:var(--font-code,Consolas,monospace);font-size:var(--type-code-snippet-size,.875rem);line-height:var(--type-code-snippet-line,1.435rem);color:var(--ink,#19191c);tab-size:4;'
+const CODE_STYLE = 'display:block;white-space:pre;font-family:var(--font-code,Consolas,monospace);font-size:.9em;line-height:1.6;color:var(--ink,#19191c);tab-size:4;'
 const IMG_STYLE = 'max-width:100%;height:auto;border-radius:8px;'
 
 const HTML_ESCAPES = {
@@ -413,6 +414,8 @@ function parseBracketTarget(text, start, budget) {
 	for (let i = start; i < text.length; i++) {
 		if (!spend(budget)) return null
 		const ch = text[i]
+
+
 		if (ch === '\\') {
 			i++
 			continue
@@ -484,6 +487,22 @@ function parseBracketTarget(text, start, budget) {
 	return { label, url: url.trim(), title, end: j + 1 }
 }
 
+function colorSpanEnd(text, start, budget) {
+	let level = 1
+	for (let i = start; i < text.length; i++) {
+		if (!spend(budget)) return -1
+		if (text[i] === '\\') { i++; continue }
+		if (text[i] === '`') {
+			let run = 1; while (text[i + run] === '`') run++
+			const close = findClosingBackticks(text, i + run, run, budget)
+			if (close >= 0) { i = close + run - 1; continue }
+		}
+		const open = text[i] === '<' && /^<span style="color:#[0-9a-fA-F]{6}">/.exec(text.slice(i))
+		if (open) { level++; i += open[0].length - 1; continue }
+		if (text.startsWith('</span>', i)) { if (--level === 0) return i; i += 6 }
+	}
+	return -1
+}
 function parseInline(text, depth = 0, budget = null) {
 	if (!budget) budget = { remaining: Math.min(1000000, Math.max(50000, text.length * 10)) }
 	if (!text) return []
@@ -508,6 +527,17 @@ function parseInline(text, depth = 0, budget = null) {
 
 		const ch = text[i]
 
+		// Only this exact inline color syntax is accepted; all other HTML stays text.
+		if (ch === '<') {
+			const color = /^<span style="color:(#[0-9a-fA-F]{6})">/.exec(text.slice(i))
+			if (color) {
+				const close = colorSpanEnd(text, i + color[0].length, budget)
+				if (close >= 0) {
+					flush(); nodes.push({ type: 'color', color: normalizeTextColor(color[1]), children: parseInline(text.slice(i + color[0].length, close), depth + 1, budget) })
+					i = close + 7; continue
+				}
+			}
+		}
 		if (ch === '\n') {
 			buffer = buffer.replace(/[ \t]+$/, '')
 			flush()
@@ -666,6 +696,7 @@ function inlineToHtml(nodes) {
 	let html = ''
 	for (const node of nodes) {
 		switch (node.type) {
+			case 'color': html += '<span style="color:' + normalizeTextColor(node.color) + '">' + inlineToHtml(node.children) + '</span>'; break
 			case 'math':
 				html += mathHtml(node.value, node.display); break
 			case 'mark': case 'del': case 'u':
@@ -760,6 +791,7 @@ function inlineToNodes(nodes) {
 	const result = []
 	for (const node of nodes) {
 		switch (node.type) {
+			case 'color': result.push({ name: 'span', attrs: { style: 'color:' + normalizeTextColor(node.color) }, children: inlineToNodes(node.children) }); break
 			case 'math': result.push({ name: 'span', attrs: { class: 'md-math' }, children: [textNode(node.value)] }); break
 			case 'mark': case 'del': case 'u': result.push({ name: node.type, attrs: { class: 'md-' + node.type }, children: inlineToNodes(node.children) }); break
 			case 'text':

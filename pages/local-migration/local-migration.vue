@@ -4,8 +4,9 @@
 
 		<view class="shell">
 			<view class="page-head">
+				<text class="eyebrow" lang="en">Local Note Migration · {{ pad(rows.length) }} Notes</text>
 				<text class="page-title">本机笔记迁移</text>
-				<text class="title-english" lang="en">Local Note Migration · {{ pad(rows.length) }} Notes</text>
+				<text class="title-english" lang="en">Carry your thoughts onward.</text>
 				<text class="page-desc">
 					登录云端账号后，本机笔记不会自动加入账号。需要你在这里逐条确认，把内容保存为当前账号的私有副本；
 					原本机笔记会完整保留，副本默认不公开。

@@ -228,7 +228,7 @@
 </template>
 
 <script>
-	import { highlightLines } from '../../common/highlight.js'
+	import { highlightLines, createHighlightContext } from '../../common/highlight.js'
 	import { autoSplit } from '../../common/auto-split.js'
 	import { langFromName, isSupportedName } from '../../common/languages.js'
 	import {
@@ -255,6 +255,7 @@
 
 	// 高亮结果按段缓存，不放进 data，避免大对象被响应式追踪。
 	const lineCache = {}
+	let sourceHighlightContext = null
 	// 文件句柄（File 或已读取的文本），不放进 data。
 	const fileMap = new Map()
 
@@ -455,7 +456,7 @@
 			},
 			linesFor(seg) {
 				const key = this.lang + ':' + seg.id
-				if (!lineCache[key]) lineCache[key] = highlightLines(seg.code, this.lang)
+				if (!lineCache[key]) lineCache[key] = highlightLines(seg.code, this.lang, sourceHighlightContext)
 				return lineCache[key]
 			},
 			changeFont(delta) {
@@ -564,6 +565,7 @@
 				}
 				clearLineCache()
 				this.lang = langFromName(name || '')
+				sourceHighlightContext = createHighlightContext(text, this.lang)
 				this.segments = segs
 				this.totalLines = segs[segs.length - 1].end
 				this.openSet = {}
@@ -1259,11 +1261,9 @@
 	}
 
 	.side-title {
-		font-size: var(--type-h5-size);
-		font-weight: var(--type-h5-weight);
-		letter-spacing: var(--type-h5-track);
+		font-size: 12px;
+		font-weight: 600;
 		color: var(--sp-muted);
-		line-height: var(--type-h5-line);
 	}
 
 	.side-actions {
@@ -1281,11 +1281,8 @@
 	}
 
 	.sbtn-text {
-		font-size: var(--type-cta-size);
+		font-size: 12px;
 		color: var(--sp-ink-2);
-		line-height: var(--type-cta-line);
-		letter-spacing: var(--type-cta-track);
-		font-weight: var(--type-cta-weight);
 	}
 
 	.tree {
@@ -1383,7 +1380,7 @@
 
 	.ico-letter {
 		font-size: 9px;
-		font-weight: 500;
+		font-weight: 700;
 		line-height: 1;
 		color: inherit;
 	}
@@ -1429,11 +1426,8 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: var(--type-p2-size);
+		font-size: 13px;
 		color: var(--sp-ink-2);
-		line-height: var(--type-p2-line);
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	/* #ifdef H5 */
@@ -1447,11 +1441,8 @@
 	}
 
 	.tree-empty-text {
-		font-size: var(--type-p2-size);
+		font-size: 12px;
 		color: var(--sp-faint);
-		line-height: var(--type-p2-line);
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	.side-hint {
@@ -1460,11 +1451,8 @@
 	}
 
 	.side-hint-text {
-		font-size: var(--type-caption-size);
+		font-size: 11px;
 		color: var(--sp-faint);
-		line-height: var(--type-caption-line);
-		letter-spacing: var(--type-caption-track);
-		font-weight: var(--type-caption-weight);
 	}
 
 	/* ---------- 右侧内容 ---------- */
@@ -1502,11 +1490,9 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: var(--type-h4-size);
-		font-weight: var(--type-h4-weight);
+		font-size: 15px;
+		font-weight: 600;
 		color: var(--sp-ink);
-		line-height: var(--type-h4-line);
-		letter-spacing: var(--type-h4-track);
 	}
 
 	.path {
@@ -1515,21 +1501,15 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: var(--type-meta-size);
+		font-size: 11px;
 		color: var(--sp-faint);
-		line-height: var(--type-meta-line);
-		letter-spacing: var(--type-meta-track);
-		font-weight: var(--type-meta-weight);
 	}
 
 	.sub {
 		display: block;
 		margin-top: 2px;
-		font-size: var(--type-caption-size);
+		font-size: 12px;
 		color: var(--sp-muted);
-		line-height: var(--type-caption-line);
-		letter-spacing: var(--type-caption-track);
-		font-weight: var(--type-caption-weight);
 	}
 
 	.nav {
@@ -1554,11 +1534,8 @@
 	}
 
 	.chip-text {
-		font-size: var(--type-meta-size);
+		font-size: 12px;
 		color: var(--sp-muted);
-		line-height: var(--type-meta-line);
-		letter-spacing: var(--type-meta-track);
-		font-weight: var(--type-meta-weight);
 	}
 
 	.chip.active .chip-text {
@@ -1581,20 +1558,14 @@
 	}
 
 	.btn-text {
-		font-size: var(--type-cta-size);
+		font-size: 12px;
 		color: var(--sp-muted);
-		line-height: var(--type-cta-line);
-		letter-spacing: var(--type-cta-track);
-		font-weight: var(--type-cta-weight);
 	}
 
 	.counter {
 		margin-left: auto;
-		font-size: var(--type-meta-size);
+		font-size: 12px;
 		color: var(--sp-muted);
-		line-height: var(--type-meta-line);
-		letter-spacing: var(--type-meta-track);
-		font-weight: var(--type-meta-weight);
 	}
 
 	.body {
@@ -1615,21 +1586,15 @@
 	}
 
 	.empty-title {
-		font-size: var(--type-h4-size);
+		font-size: 15px;
 		color: var(--sp-muted);
-		line-height: var(--type-h4-line);
-		letter-spacing: var(--type-h4-track);
-		font-weight: var(--type-h4-weight);
 	}
 
 	.empty-sub {
 		margin-top: 6px;
-		font-size: var(--type-p2-size);
+		font-size: 12px;
 		color: var(--sp-faint);
 		text-align: center;
-		line-height: var(--type-p2-line);
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	.seg {
@@ -1650,32 +1615,24 @@
 		flex: 0 0 auto;
 		margin-right: 8px;
 		padding: 0 5px;
-		font-size: var(--type-meta-size);
+		font-size: 11px;
 		color: var(--sp-accent);
 		border: 1px solid var(--sp-accent);
 		border-radius: 4px;
-		line-height: var(--type-meta-line);
-		letter-spacing: var(--type-meta-track);
-		font-weight: var(--type-meta-weight);
 	}
 
 	.t {
 		flex: 1;
-		font-size: var(--type-h5-size);
-		font-weight: var(--type-h5-weight);
+		font-size: 14px;
+		font-weight: 600;
 		color: var(--sp-ink);
-		line-height: var(--type-h5-line);
-		letter-spacing: var(--type-h5-track);
 	}
 
 	.meta {
 		margin-left: 8px;
-		font-size: var(--type-meta-size);
+		font-size: 11px;
 		color: var(--sp-muted);
 		white-space: nowrap;
-		line-height: var(--type-meta-line);
-		letter-spacing: var(--type-meta-track);
-		font-weight: var(--type-meta-weight);
 	}
 
 	.arrow {
@@ -1697,11 +1654,9 @@
 	}
 
 	.note-text {
-		font-size: var(--type-p2-size);
-		line-height: var(--type-p2-line);
+		font-size: 13px;
+		line-height: 1.6;
 		color: var(--sp-ink-2);
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	.code-wrap {
@@ -1722,11 +1677,8 @@
 	}
 
 	.copy-text {
-		font-size: var(--type-p2-size);
+		font-size: 11px;
 		color: var(--sp-muted);
-		line-height: var(--type-p2-line);
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	.code-scroll {
@@ -1737,11 +1689,9 @@
 	.code {
 		display: inline-block;
 		padding: 10px 12px 10px 0;
-		font-family: var(--font-code);
-		font-size: var(--type-code-snippet-size);
-		line-height: var(--type-code-snippet-line);
-		letter-spacing: var(--type-code-snippet-track);
-		font-weight: var(--type-code-snippet-weight);
+		font-family: SegplusMono, Consolas, "Liberation Mono", monospace;
+		font-size: 12.5px;
+		line-height: 1.55;
 	}
 
 	.code-line {
@@ -1754,7 +1704,7 @@
 		flex: 0 0 auto;
 		width: 3.2em;
 		padding-right: 1em;
-		font-family: var(--font-code);
+		font-family: SegplusMono, Consolas, "Liberation Mono", monospace;
 		font-size: inherit;
 		line-height: 1.55;
 		color: var(--sp-faint);
@@ -1767,11 +1717,8 @@
 	}
 
 	.footer-text {
-		font-size: var(--type-caption-size);
+		font-size: 11px;
 		color: var(--sp-muted);
-		line-height: var(--type-caption-line);
-		letter-spacing: var(--type-caption-track);
-		font-weight: var(--type-caption-weight);
 	}
 
 	/* ---------- 拖拽 / 粘贴 ---------- */
@@ -1791,11 +1738,8 @@
 	}
 
 	.drop-text {
-		font-size: var(--type-p1-size);
+		font-size: 16px;
 		color: var(--sp-accent);
-		line-height: var(--type-p1-line);
-		letter-spacing: var(--type-p1-track);
-		font-weight: var(--type-p1-weight);
 	}
 
 	.mask {
@@ -1823,11 +1767,9 @@
 	.paste-title {
 		display: block;
 		margin-bottom: 8px;
-		font-size: var(--type-h4-size);
-		font-weight: var(--type-h4-weight);
+		font-size: 14px;
+		font-weight: 600;
 		color: var(--sp-ink);
-		line-height: var(--type-h4-line);
-		letter-spacing: var(--type-h4-track);
 	}
 
 	.paste-area {
@@ -1838,11 +1780,8 @@
 		background-color: var(--sp-bg);
 		border: 1px solid var(--sp-line-strong);
 		border-radius: 6px;
-		font-size: var(--type-code-snippet-size);
+		font-size: 12px;
 		color: var(--sp-ink);
-		line-height: var(--type-code-snippet-line);
-		letter-spacing: var(--type-code-snippet-track);
-		font-weight: var(--type-code-snippet-weight);
 	}
 
 	.paste-actions {
@@ -1866,11 +1805,8 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: var(--type-meta-size);
+		font-size: 11px;
 		color: var(--sp-ink-2);
-		line-height: var(--type-meta-line);
-		letter-spacing: var(--type-meta-track);
-		font-weight: var(--type-meta-weight);
 	}
 
 	.cloud-box {
@@ -1894,11 +1830,9 @@
 	}
 
 	.cloud-title {
-		font-size: var(--type-h4-size);
-		font-weight: var(--type-h4-weight);
+		font-size: 14px;
+		font-weight: 600;
 		color: var(--sp-ink);
-		line-height: var(--type-h4-line);
-		letter-spacing: var(--type-h4-track);
 	}
 
 	.cloud-close {
@@ -1916,21 +1850,16 @@
 	}
 
 	.cloud-user-name {
-		font-size: var(--type-h5-size);
-		font-weight: var(--type-h5-weight);
+		font-size: 13px;
+		font-weight: 600;
 		color: var(--sp-ink);
-		line-height: var(--type-h5-line);
-		letter-spacing: var(--type-h5-track);
 	}
 
 	.cloud-user-meta {
 		flex: 1;
 		margin-left: 6px;
-		font-size: var(--type-meta-size);
+		font-size: 11px;
 		color: var(--sp-muted);
-		line-height: var(--type-meta-line);
-		letter-spacing: var(--type-meta-track);
-		font-weight: var(--type-meta-weight);
 	}
 
 	.cloud-save {
@@ -1949,11 +1878,8 @@
 		background-color: var(--sp-bg);
 		border: 1px solid var(--sp-line-strong);
 		border-radius: 6px;
-		font-size: var(--type-p1-size);
+		font-size: 12px;
 		color: var(--sp-ink);
-		line-height: var(--type-p1-line);
-		letter-spacing: var(--type-p1-track);
-		font-weight: var(--type-p1-weight);
 	}
 
 	.cloud-input-ph {
@@ -1969,11 +1895,9 @@
 	.cloud-error {
 		flex: 1;
 		margin-left: 8px;
-		font-size: var(--type-caption-size);
-		line-height: var(--type-caption-line);
+		font-size: 11px;
+		line-height: 1.5;
 		color: var(--sp-danger);
-		letter-spacing: var(--type-caption-track);
-		font-weight: var(--type-caption-weight);
 	}
 
 	.cloud-list {
@@ -2002,21 +1926,15 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: var(--type-h5-size);
+		font-size: 13px;
 		color: var(--sp-ink);
-		line-height: var(--type-h5-line);
-		letter-spacing: var(--type-h5-track);
-		font-weight: var(--type-h5-weight);
 	}
 
 	.cloud-item-meta {
 		display: block;
 		margin-top: 2px;
-		font-size: var(--type-meta-size);
+		font-size: 11px;
 		color: var(--sp-muted);
-		line-height: var(--type-meta-line);
-		letter-spacing: var(--type-meta-track);
-		font-weight: var(--type-meta-weight);
 	}
 
 	.cloud-item-actions {
@@ -2056,11 +1974,9 @@
 	}
 
 	.cloud-empty-text {
-		font-size: var(--type-p2-size);
-		line-height: var(--type-p2-line);
+		font-size: 12px;
+		line-height: 1.6;
 		color: var(--sp-muted);
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	.cloud-login-btn {
@@ -2079,21 +1995,16 @@
 
 	.share-title {
 		display: block;
-		font-size: var(--type-h4-size);
-		font-weight: var(--type-h4-weight);
+		font-size: 14px;
+		font-weight: 600;
 		color: var(--sp-ink);
-		line-height: var(--type-h4-line);
-		letter-spacing: var(--type-h4-track);
 	}
 
 	.share-sub {
 		display: block;
 		margin-top: 4px;
-		font-size: var(--type-p2-size);
+		font-size: 11px;
 		color: var(--sp-muted);
-		line-height: var(--type-p2-line);
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	.share-link {
@@ -2103,12 +2014,10 @@
 		background-color: var(--sp-bg);
 		border: 1px solid var(--sp-line-strong);
 		border-radius: 6px;
-		font-size: var(--type-p2-size);
-		line-height: var(--type-p2-line);
+		font-size: 12px;
+		line-height: 1.5;
 		color: var(--sp-accent);
 		word-break: break-all;
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	.share-actions {
@@ -2147,10 +2056,7 @@
 		}
 
 		.side-title {
-			font-size: var(--type-h5-size);
-			line-height: var(--type-h5-line);
-			letter-spacing: var(--type-h5-track);
-			font-weight: var(--type-h5-weight);
+			font-size: 13px;
 		}
 
 		.user-chip {
@@ -2160,10 +2066,7 @@
 		}
 
 		.user-chip-text {
-			font-size: var(--type-meta-size);
-			line-height: var(--type-meta-line);
-			letter-spacing: var(--type-meta-track);
-			font-weight: var(--type-meta-weight);
+			font-size: 12px;
 		}
 
 		.side-actions {
@@ -2177,10 +2080,7 @@
 		}
 
 		.sbtn-text {
-			font-size: var(--type-cta-size);
-			line-height: var(--type-cta-line);
-			letter-spacing: var(--type-cta-track);
-			font-weight: var(--type-cta-weight);
+			font-size: 13px;
 		}
 
 		.tree-row {
@@ -2188,10 +2088,7 @@
 		}
 
 		.tree-name {
-			font-size: var(--type-p2-size);
-			line-height: var(--type-p2-line);
-			letter-spacing: var(--type-p2-track);
-			font-weight: var(--type-p2-weight);
+			font-size: 14px;
 		}
 
 		.chevron {
@@ -2205,10 +2102,7 @@
 		}
 
 		.tree-empty-text {
-			font-size: var(--type-p2-size);
-			line-height: var(--type-p2-line);
-			letter-spacing: var(--type-p2-track);
-			font-weight: var(--type-p2-weight);
+			font-size: 13px;
 		}
 
 		/* 拖拽提示对手机无意义 */
@@ -2248,17 +2142,11 @@
 		}
 
 		.h1 {
-			font-size: var(--type-h4-size);
-			line-height: var(--type-h4-line);
-			letter-spacing: var(--type-h4-track);
-			font-weight: var(--type-h4-weight);
+			font-size: 16px;
 		}
 
 		.sub {
-			font-size: var(--type-caption-size);
-			line-height: var(--type-caption-line);
-			letter-spacing: var(--type-caption-track);
-			font-weight: var(--type-caption-weight);
+			font-size: 11px;
 		}
 
 		.nav {
@@ -2271,10 +2159,7 @@
 		}
 
 		.chip-text {
-			font-size: var(--type-meta-size);
-			line-height: var(--type-meta-line);
-			letter-spacing: var(--type-meta-track);
-			font-weight: var(--type-meta-weight);
+			font-size: 13px;
 		}
 
 		.toolbar {
@@ -2289,10 +2174,7 @@
 		}
 
 		.toolbar .btn-text {
-			font-size: var(--type-cta-size);
-			line-height: var(--type-cta-line);
-			letter-spacing: var(--type-cta-track);
-			font-weight: var(--type-cta-weight);
+			font-size: 13px;
 		}
 
 		.counter {
@@ -2331,21 +2213,16 @@
 		.t {
 			grid-column: 2;
 			grid-row: 1;
-			font-size: var(--type-h5-size);
-			line-height: var(--type-h5-line);
-			letter-spacing: var(--type-h5-track);
-			font-weight: var(--type-h5-weight);
+			font-size: 15px;
+			line-height: 1.4;
 		}
 
 		.meta {
 			grid-column: 2;
 			grid-row: 2;
 			margin-left: 0;
-			font-size: var(--type-meta-size);
+			font-size: 11px;
 			color: var(--sp-faint);
-			line-height: var(--type-meta-line);
-			letter-spacing: var(--type-meta-track);
-			font-weight: var(--type-meta-weight);
 		}
 
 		.arrow {
@@ -2360,10 +2237,7 @@
 		}
 
 		.note-text {
-			font-size: var(--type-p2-size);
-			line-height: var(--type-p2-line);
-			letter-spacing: var(--type-p2-track);
-			font-weight: var(--type-p2-weight);
+			font-size: 14px;
 		}
 
 		.copy-btn {
@@ -2373,10 +2247,7 @@
 		}
 
 		.copy-text {
-			font-size: var(--type-p2-size);
-			line-height: var(--type-p2-line);
-			letter-spacing: var(--type-p2-track);
-			font-weight: var(--type-p2-weight);
+			font-size: 12px;
 		}
 
 		.code {
@@ -2394,10 +2265,7 @@
 
 		.paste-area {
 			height: 40vh;
-			font-size: var(--type-code-snippet-size);
-			line-height: var(--type-code-snippet-line);
-			letter-spacing: var(--type-code-snippet-track);
-			font-weight: var(--type-code-snippet-weight);
+			font-size: 16px;
 		}
 
 		.cloud-box {
@@ -2407,14 +2275,15 @@
 
 		.cloud-input {
 			height: 40px;
-			font-size: var(--type-p1-size);
-			line-height: var(--type-p1-line);
-			letter-spacing: var(--type-p1-track);
-			font-weight: var(--type-p1-weight);
+			font-size: 16px;
 		}
 
 		.share-box {
 			width: 94%;
 		}
 	}
+
+.code-line { display: block; white-space: pre; letter-spacing: 0; tab-size: 4; font-weight: 400; }
+.code-line > text { font: inherit; white-space: pre; letter-spacing: 0; }
+.code-line > .ln { display: inline-block; box-sizing: border-box; width: 4.2em; padding-right: 1em; text-align: right; }
 </style>

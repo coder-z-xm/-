@@ -296,10 +296,9 @@ function openApp() {
 	display: block;
 	margin-top: 16px;
 	font-family: var(--font-display);
-	font-size: var(--type-h1-size);
-	font-weight: var(--type-h1-weight);
-	line-height: var(--type-h1-line);
-	letter-spacing: var(--type-h1-track);
+	font-size: clamp(28px, 5vw, 40px);
+	font-weight: 600;
+	line-height: 1.3;
 }
 
 .article-byline {

@@ -24,7 +24,7 @@ async function requireUser(token) {
 	return user ? { uid: user._id } : { error: authCore.fail('ACCOUNT_NOT_FOUND', '账号不存在，请重新登录') }
 }
 
-const readable = (note, uid) => Boolean(note && (note.shared === true || note.owner_id === uid))
+const readable = async (note, uid) => (await authCore.noteAccess(db,note,uid)).canRead
 const unavailable = () => authCore.fail('NOT_AVAILABLE', '目标不存在或当前不可访问')
 const recordId = (uid, kind, targetId) => 's_' + crypto.createHash('sha256').update(`${uid}\0${kind}\0${targetId}`).digest('hex').slice(0, 40)
 async function likeCount(targetId) {
@@ -43,10 +43,53 @@ async function metricAccess(token, targetId) {
 		if (auth.error) return auth
 		uid = auth.uid
 	}
-	return readable(await getDocument(notes, targetId), uid) ? { uid } : { error: unavailable() }
+	return await readable(await getDocument(notes, targetId), uid) ? { uid } : { error: unavailable() }
 }
 
 module.exports = {
+	async listContacts({token}={}) {
+		const auth=await requireUser(token);if(auth.error)return auth.error
+		const relations=db.collection('zhixu-relationships'),uid=auth.uid
+		const read=async filter=>{const rows=[];for(let page=0;page<20;page++){const result=await relations.where(filter).orderBy('_id','asc').skip(page*100).limit(100).get();rows.push(...(result.data||[]));if((result.data||[]).length<100)return rows}throw Error('联系人数量过多，请联系管理员')}
+		const [left,right,blocks]=await Promise.all([read({a_id:uid}),read({b_id:uid}),read({owner_id:uid,kind:'block',active:true})])
+		const blockedIds=new Set(blocks.map(row=>row.target_id)),friends=[],incoming=[],outgoing=[],blocked=[]
+		const person=async id=>{const doc=await getDocument(users,id);return doc?{id:doc._id,username:String(doc.username||''),name:String(doc.nickname||doc.username||'知序用户').slice(0,20),avatar:String(doc.avatar||'')}:null}
+		for(const row of [...left,...right]){
+			const other=row.a_id===uid?row.b_id:row.a_id
+			if(blockedIds.has(other)||await authCore.blockedBetween(db,uid,other))continue
+			const target=await person(other);if(!target)continue
+			if(row.status==='accepted')friends.push(target)
+			else if(row.status==='pending')(row.requested_by===uid?outgoing:incoming).push(target)
+		}
+		for(const id of blockedIds){const target=await person(id);if(target)blocked.push(target)}
+		return authCore.ok({friends,incoming,outgoing,blocked})
+	},
+	async changeContact({token,action,username,targetId}={}){
+		const auth=await requireUser(token);if(auth.error)return auth.error
+		if(!['request','accept','reject','remove','block','unblock'].includes(action))return authCore.fail('INVALID_PARAM','联系人操作无效')
+		let target
+		if(typeof targetId==='string'&&ID.test(targetId))target=await getDocument(users,targetId)
+		else if(typeof username==='string'&&username.trim().length<=32){const result=await users.where({username:authCore.normalizeUsername(username)}).limit(1).get();target=result.data?.[0]}
+		if(!target||target._id===auth.uid)return authCore.fail('NOT_AVAILABLE','账号不存在或无法添加')
+		const uid=auth.uid,other=target._id,relations=db.collection('zhixu-relationships')
+		if(action==='block'||action==='unblock'){
+			await relations.doc(authCore.relationshipId('block',uid,other)).set({kind:'block',owner_id:uid,target_id:other,active:action==='block',updated_at:new Date()})
+			return authCore.ok({action,targetId:other})
+		}
+		if(await authCore.blockedBetween(db,uid,other))return authCore.fail('NOT_AVAILABLE','当前无法进行好友操作')
+		const id=authCore.relationshipId('friend',uid,other),row=await getDocument(relations,id)
+		if(action==='request'){
+			if(row?.status==='accepted'||row?.status==='pending')return authCore.ok({action,status:row.status})
+			const [a_id,b_id]=[uid,other].sort()
+			await relations.doc(id).set({kind:'friend',a_id,b_id,requested_by:uid,status:'pending',updated_at:new Date()})
+		}else{
+			if(!row||![row.a_id,row.b_id].includes(uid)||![row.a_id,row.b_id].includes(other))return unavailable()
+			if(action==='accept'&&(row.status!=='pending'||row.requested_by===uid))return authCore.fail('FORBIDDEN','只能接受对方发来的好友申请')
+			if(action==='reject'&&(row.status!=='pending'||row.requested_by===uid))return authCore.fail('FORBIDDEN','只能拒绝对方发来的好友申请')
+			await relations.doc(id).set({...row,status:action==='accept'?'accepted':'removed',updated_at:new Date()})
+		}
+		return authCore.ok({action,targetId:other})
+	},
 	async recordMetric({ token, targetId, kind, eventId } = {}) {
 		if (!['view', 'download'].includes(kind) || typeof eventId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(eventId)) return authCore.fail('INVALID_PARAM', '统计事件不合法')
 		const access = await metricAccess(token, targetId)
@@ -75,9 +118,10 @@ module.exports = {
 		let note = null
 		if (kind === 'follow') {
 			if (active && (targetId === auth.uid || !await getDocument(users, targetId))) return unavailable()
+			if(active&&await authCore.blockedBetween(db,auth.uid,targetId))return unavailable()
 		} else {
 			note = await getDocument(notes, targetId)
-			if (active && !readable(note, auth.uid)) return unavailable()
+			if (active && !await readable(note, auth.uid)) return unavailable()
 		}
 		const id = recordId(auth.uid, kind, targetId)
 		// 不为从未操作的目标新建 false 记录，避免无意义的墓碑堆积。
@@ -87,7 +131,7 @@ module.exports = {
 			owner_id: auth.uid, kind, target_id: targetId, active, updated_at: new Date()
 		})
 		const result = { kind, targetId, active }
-		if (kind === 'like' && readable(note, auth.uid)) result.count = await likeCount(targetId)
+		if (kind === 'like' && await readable(note, auth.uid)) result.count = await likeCount(targetId)
 		return authCore.ok(result)
 	},
 
@@ -107,7 +151,7 @@ module.exports = {
 				if (!author || row.target_id === auth.uid) return null
 				return { kind: row.kind, targetId: row.target_id, active: row.active === true, name: String(author.nickname || '知序用户').slice(0, 20) }
 			}
-			if (!readable(await getDocument(notes, row.target_id), auth.uid)) return null
+			if (!await readable(await getDocument(notes, row.target_id), auth.uid)) return null
 			return { kind: row.kind, targetId: row.target_id, active: row.active === true }
 		}))).filter(Boolean)
 		return authCore.ok({ entries, nextSkip: skip + rows.length, hasMore: rows.length === limit })
@@ -125,7 +169,7 @@ module.exports = {
 		}
 		const counts = Object.create(null)
 		await Promise.all([...new Set(noteIds)].map(async id => {
-			if (readable(await getDocument(notes, id), uid)) counts[id] = await likeCount(id)
+			if (await readable(await getDocument(notes, id), uid)) counts[id] = await likeCount(id)
 		}))
 		return authCore.ok({ counts })
 	}

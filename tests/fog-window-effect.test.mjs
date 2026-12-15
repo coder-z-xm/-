@@ -78,6 +78,20 @@ test('fog pauses offscreen, while hidden and during global motion pause, then re
 	dispose()
 })
 
+test('single finger movement draws in the glass and releases cleanly; controls keep native touch input', () => {
+	const b = browser(), dispose = createFogWindowEffect(b.host, b.layer)
+	b.show(true); b.pump(0)
+	let prevented = 0
+	const target = { closest: () => null }
+	b.host.emit('touchstart', { touches: [{ clientX: 100, clientY: 100 }], target })
+	b.host.emit('touchmove', { touches: [{ clientX: 500, clientY: 200 }], target, cancelable: true, preventDefault() { prevented++ } })
+	b.pump(40); assert.equal(prevented, 1)
+	assert.ok(b.canvases[2].context.pixels?.some((value, index) => index % 4 === 3 && value > 0))
+	b.host.emit('touchmove', { touches: [{ clientX: 550, clientY: 200 }], target: { closest: () => ({}) }, cancelable: true, preventDefault() { assert.fail('controls must remain native') } })
+	b.host.emit('touchend'); b.pump(80)
+	dispose(); assert.equal(b.frames.size, 0)
+})
+
 test('pointer movement injects a visible trail without needing a click or cancelling input', () => {
 	const b = browser(), dispose = createFogWindowEffect(b.host, b.layer)
 	b.show(true); b.pump(0)

@@ -350,19 +350,48 @@ export function knowledgeEdgeRoute(nodes, edge, origin = { x: 0, y: 0 }) {
 }
 
 /** Colored arrows use a separate SVG; the existing root-branch mask is preserved. */
-export function knowledgeEdgeSvg(nodes, edges, box, accent = '#6853ff') {
+export function knowledgeEdgeSvg(nodes, edges, box, accent = '#6853ff', { selectedId = '', routes } = {}) {
 	const definitions = [], paths = []
 	const defaultColor = /^#[0-9a-f]{6}$/i.test(accent) ? accent : '#6853ff'
 	const origin = { x: Number.isFinite(box?.left) ? box.left : 0, y: Number.isFinite(box?.top) ? box.top : 0 }
+	const prepared = Array.isArray(routes) ? new Map(routes.map(item => [item.edge.id, item.route])) : null
 	for (const [index, edge] of (Array.isArray(edges) ? edges : []).entries()) {
-		const route = knowledgeEdgeRoute(nodes, edge, origin)
+		const route = prepared ? prepared.get(edge.id) : knowledgeEdgeRoute(nodes, edge, origin)
 		if (!route) continue
 		const color = /^#[0-9a-f]{6}$/i.test(edge.color) ? edge.color : defaultColor
 		if (edge.arrow) definitions.push(`<marker id="edge-${index}" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M 0 0 L 7 3.5 L 0 7 Z" fill="${color}"/></marker>`)
 		const width = Number.isInteger(edge.width) && edge.width >= 1 && edge.width <= 6 ? edge.width : 2
+		if (edge.id === selectedId) paths.push(`<path d="${route.d}" fill="none" stroke="${defaultColor}" stroke-width="${width + 7}" stroke-opacity=".3" stroke-linecap="round"/>`)
 		paths.push(`<path d="${route.d}" fill="none" stroke="${color}" stroke-width="${width}"${edge.style === 'dashed' ? ' stroke-dasharray="7 5"' : ''}${edge.arrow ? ` marker-end="url(#edge-${index})"` : ''}/>`)
 	}
 	const width = Number.isFinite(box?.width) ? box.width : 1
 	const height = Number.isFinite(box?.height) ? box.height : 1
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${definitions.join('')}</defs>${paths.join('')}</svg>`
+}
+
+/** Pick the rendered curve or its arrowhead, with a constant screen-space margin. */
+export function pickKnowledgeEdge(routes, point, scale = 1) {
+	if (!edgeFinite(point)) return ''
+	const zoom = Number.isFinite(scale) && scale > 0 ? scale : 1
+	let selected = '', nearest = Infinity
+	for (const { edge, route } of [...(routes || [])].reverse()) {
+		if (!route?.samples?.length) continue
+		const points = route.samples, width = Number(edge.width) || 2
+		const margin = 8 / zoom + width / 2
+		let distance = Infinity
+		for (let i = 1; i < points.length; i++) {
+			const a = points[i - 1], b = points[i], dx = b.x - a.x, dy = b.y - a.y
+			const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+			distance = Math.min(distance, Math.hypot(point.x - a.x - t * dx, point.y - a.y - t * dy))
+		}
+		if (edge.arrow && points.length > 1) {
+			const end = points.at(-1), before = points.at(-2), length = Math.hypot(end.x - before.x, end.y - before.y) || 1
+			const ux = (end.x - before.x) / length, uy = (end.y - before.y) / length
+			const along = (point.x - end.x) * ux + (point.y - end.y) * uy
+			const across = Math.abs((point.x - end.x) * -uy + (point.y - end.y) * ux)
+			if (along >= -6 * width && along <= width && across <= (width - along) / 2) distance = 0
+		}
+		if (distance <= margin && distance < nearest) { selected = edge.id; nearest = distance }
+	}
+	return selected
 }

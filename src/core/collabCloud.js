@@ -209,5 +209,6 @@ export async function getSharedNote({ noteId } = {}) {
 	// 私有共享笔记的 ownerId 仍是作者，permissions.canReadNote() 只认本人；
 	// 详情页拿到这个标记后可以渲染本条，但仍保持只读（canEditNote 不会因此变 true）。
 	note.sharedRead = true
+	note.readerId=requireSession().user?.uid||''
 	return note
 }

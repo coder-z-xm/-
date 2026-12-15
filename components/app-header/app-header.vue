@@ -29,6 +29,7 @@
 			</view>
 
 			<view class="actions">
+				<button v-if="dueReviewCount" class="review-badge" :aria-label="dueReviewCount + ' 篇笔记待复习'" @click="openReviewQueue">复习 · {{ dueReviewCount }}</button>
 				<text v-if="status" class="save-status">{{ status }}</text>
 				<view class="utility-tabs" role="group" aria-label="鼠标效果与深浅切换">
 					<!-- #ifdef H5 -->
@@ -49,6 +50,7 @@ import { computed, onMounted } from 'vue'
 import { isDark, syncTabBar, toggleTheme } from '../../src/theme.js'
 import { cyclePointerEffect, POINTER_EFFECT_LABELS, pointerEffectMode, pointerEffectState } from '../../src/core/pointerEffects.js'
 import { observeTabNavigation, previousTabRoute, recordTabRoute } from '../../src/core/navigation.js'
+import { dueReviewCount, openReviewQueue } from '../../src/core/reviewStore.js'
 
 const effectLabel = computed(() => POINTER_EFFECT_LABELS[pointerEffectMode.value])
 const effectHint = computed(() => {
@@ -243,4 +245,5 @@ function goBack() {
 	.nav-link, .pointer-toggle, .theme-toggle, .back, .action { transition: none; }
 }
 
+.review-badge{margin:0;padding:6px 10px;border:1px solid var(--blue-line);border-radius:999px;background:var(--blue-wash);color:var(--blue);font-size:11px;line-height:18px;white-space:nowrap}.review-badge::after{border:0}
 </style>

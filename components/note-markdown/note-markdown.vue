@@ -31,6 +31,7 @@ const rendered = computed(() => renderMarkdown(props.content || ''))
 </script>
 
 <style scoped>
+/* 阅读正文使用独立字号，不跟随全站 UI 的 --type-* 缩放。 */
 .note-markdown {
 	width: 100%;
 	max-width: 100%;
@@ -38,13 +39,13 @@ const rendered = computed(() => renderMarkdown(props.content || ''))
 	box-sizing: border-box;
 	color: var(--ink, #19191c);
 	font-family: var(--font-sans, "Zhixu LaTeX", "PingFang SC", "Microsoft YaHei", sans-serif);
-	font-size: var(--type-p1-size);
-	line-height: var(--type-p1-line);
+	font-size: 15px;
+	font-weight: 400;
+	letter-spacing: normal;
+	line-height: 1.75;
 	text-align: left;
 	overflow-wrap: anywhere;
 	word-break: break-word;
-	letter-spacing: var(--type-p1-track);
-	font-weight: var(--type-p1-weight);
 }
 
 .note-markdown__body {
@@ -57,20 +58,14 @@ const rendered = computed(() => renderMarkdown(props.content || ''))
 .note-markdown__empty {
 	display: block;
 	color: var(--faint, #8c8c93);
-	font-size: var(--type-p2-size);
-	line-height: var(--type-p2-line);
-	letter-spacing: var(--type-p2-track);
-	font-weight: var(--type-p2-weight);
+	font-size: 14px;
 }
 
 .note-markdown__truncated {
 	display: block;
 	margin-top: 10px;
 	color: var(--faint, #8c8c93);
-	font-size: var(--type-p2-size);
-	line-height: var(--type-p2-line);
-	letter-spacing: var(--type-p2-track);
-	font-weight: var(--type-p2-weight);
+	font-size: 12px;
 }
 
 /* 以下 :deep 适用于 H5 v-html 生成的节点；rich-text 端主要依赖渲染器写入的行内样式 */
@@ -86,12 +81,12 @@ const rendered = computed(() => renderMarkdown(props.content || ''))
 	margin-top: 0;
 }
 
-.note-markdown :deep(.md-h1) { font-size: var(--type-h1-size); line-height: var(--type-h1-line); letter-spacing: var(--type-h1-track); font-weight: var(--type-h1-weight); }
-.note-markdown :deep(.md-h2) { font-size: var(--type-h2-size); line-height: var(--type-h2-line); letter-spacing: var(--type-h2-track); font-weight: var(--type-h2-weight); }
-.note-markdown :deep(.md-h3) { font-size: var(--type-h3-size); line-height: var(--type-h3-line); letter-spacing: var(--type-h3-track); font-weight: var(--type-h3-weight); }
-.note-markdown :deep(.md-h4) { font-size: var(--type-h4-size); line-height: var(--type-h4-line); letter-spacing: var(--type-h4-track); font-weight: var(--type-h4-weight); }
-.note-markdown :deep(.md-h5) { font-size: var(--type-h5-size); line-height: var(--type-h5-line); letter-spacing: var(--type-h5-track); font-weight: var(--type-h5-weight); }
-.note-markdown :deep(.md-h6) { font-size: var(--type-h6-size); color: var(--muted, #6e6e75); line-height: var(--type-h6-line); letter-spacing: var(--type-h6-track); font-weight: var(--type-h6-weight); }
+.note-markdown :deep(.md-h1) { font-size: 24px; }
+.note-markdown :deep(.md-h2) { font-size: 21px; }
+.note-markdown :deep(.md-h3) { font-size: 18px; }
+.note-markdown :deep(.md-h4) { font-size: 16px; }
+.note-markdown :deep(.md-h5) { font-size: 15px; }
+.note-markdown :deep(.md-h6) { font-size: 14px; color: var(--muted, #6e6e75); }
 .note-markdown :deep(.md-h4), .note-markdown :deep(.md-h5), .note-markdown :deep(.md-h6) { font-family: var(--font-sans); }
 
 .note-markdown :deep(.md-p) {
@@ -115,11 +110,8 @@ const rendered = computed(() => renderMarkdown(props.content || ''))
 	background: var(--blue-wash, rgba(107, 87, 255, 0.08));
 	color: var(--ink, #19191c);
 	font-family: var(--font-code, "JetBrains Mono", Consolas, monospace);
-	font-size: var(--type-code-snippet-size);
+	font-size: 0.9em;
 	overflow-wrap: anywhere;
-	line-height: var(--type-code-snippet-line);
-	letter-spacing: var(--type-code-snippet-track);
-	font-weight: var(--type-code-snippet-weight);
 }
 
 .note-markdown :deep(.md-pre) {
@@ -140,14 +132,12 @@ const rendered = computed(() => renderMarkdown(props.content || ''))
 	min-width: max-content;
 	color: var(--ink, #19191c);
 	font-family: var(--font-code, "JetBrains Mono", Consolas, monospace);
-	font-size: var(--type-code-snippet-size);
-	line-height: var(--type-code-snippet-line);
+	font-size: 13px;
+	line-height: 1.6;
 	white-space: pre;
 	word-break: normal;
 	overflow-wrap: normal;
 	tab-size: 4;
-	letter-spacing: var(--type-code-snippet-track);
-	font-weight: var(--type-code-snippet-weight);
 }
 
 .note-markdown :deep(.md-quote) {

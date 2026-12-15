@@ -82,6 +82,8 @@ export function fromCloudNote(doc) {
 		// 老版本云对象不认识 cards 时，不用空数组抹掉本机知识块。
 		...(Array.isArray(doc.cards) ? { cards: normalizeFormulaCards(doc.cards) } : {}),
 		published: Boolean(doc.published),
+		...(doc.visibility===undefined?{}:{visibility:doc.visibility,visibilityIds:Array.isArray(doc.visibilityIds)?doc.visibilityIds:[]}),
+		...(doc.sharedRead&&doc.readerId?{sharedRead:true,readerId:String(doc.readerId)}:{}),
 		author: String(doc.author || '知序用户'),
 		createdAt: toMillis(doc.createdAt),
 		updatedAt: toMillis(doc.updatedAt),
@@ -100,7 +102,8 @@ export function toCloudPayload(note) {
 		category: String(note?.category || '未分类'),
 		tags: Array.isArray(note?.tags) ? note.tags.map(tag => String(tag)).filter(Boolean) : [],
 		cards: normalizeFormulaCards(note?.cards),
-		shared: Boolean(note?.published)
+		shared: Boolean(note?.published),
+		...(note?.visibility===undefined?{}:{visibility:note.visibility,visibilityIds:Array.isArray(note.visibilityIds)?note.visibilityIds:[]})
 	}
 }
 

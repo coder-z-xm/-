@@ -4,8 +4,9 @@
 
 		<view class="shell">
 			<view class="page-head">
+				<text class="eyebrow" lang="en">Following · {{ pad(followed.length) }} Authors</text>
 				<text class="page-title">关注列表</text>
-				<text class="title-english" lang="en">Following · {{ pad(followed.length) }} Authors</text>
+				<text class="title-english" lang="en">Follow curious minds.</text>
 				<text class="page-desc">在共享广场关注作者后，会在这里看到他们的公开笔记。</text>
 			</view>
 			<view class="social-sync">

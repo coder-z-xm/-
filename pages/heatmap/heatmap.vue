@@ -4,8 +4,9 @@
 
 		<view class="shell">
 			<view class="page-head">
+				<text class="eyebrow" lang="en">Knowledge Heatmap</text>
 				<text class="page-title">知识，长成一片星云。</text>
-				<text class="title-english" lang="en">Knowledge Heatmap</text>
+				<text class="title-english" lang="en">Return. Discover more.</text>
 				<text class="page-desc">
 					上方是你过去一年的记录日历，方格越亮代表当天留下的记录越多；下方是知识点气泡图，圆圈越大，关联的笔记越多。点击方格查看当天，点击圆圈查看知识点。
 				</text>
@@ -158,7 +159,7 @@
 
 			<view v-if="selectedNode" class="related-card">
 				<view class="related-head">
-					<view><text class="related-title">{{ selectedNode.label }} · 关联笔记</text><text class="heading-english" lang="en">Related Notes</text></view>
+					<view><text class="eyebrow" lang="en">Related Notes</text><text class="related-title">{{ selectedNode.label }} · 关联笔记</text></view>
 					<text class="related-count">{{ relatedNotes.length }} 篇</text>
 				</view>
 				<view v-for="note in relatedNotes" :key="note.id" class="related-note" @click="openNote(note.id)" @contextmenu.prevent="requestNoteDelete(note)">
@@ -1801,7 +1802,7 @@ function nodeStyle(node, index) {
 .day-head { width: 100%; box-sizing: border-box; justify-content: space-between; align-items: flex-start; padding: 20px; border-bottom: 1px solid var(--hm-line); }
 .day-heading { display: grid; flex: 1; min-width: 0; gap: 7px; }
 .day-head .zoom-close { margin-left: auto; }
-.day-date { color: var(--hm-ink); font-size: var(--type-h4-size); font-weight: var(--type-h4-weight); line-height: var(--type-h4-line); letter-spacing: var(--type-h4-track); }
+.day-date { color: var(--hm-ink); font-size: 18px; font-weight: 500; line-height: 26px; letter-spacing: var(--type-h4-track); }
 .day-summary { color: var(--hm-ink-muted); font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
 
 .day-scroll {
@@ -1828,10 +1829,10 @@ function nodeStyle(node, index) {
 	margin-bottom: 6px;
 	color: var(--hm-accent-bright);
 	font-family: var(--font-mono);
-	font-size: var(--type-h5-size);
+	font-size: 13px;
 	letter-spacing: var(--type-h5-track);
-	line-height: var(--type-h5-line);
-	font-weight: var(--type-h5-weight);
+	line-height: 20px;
+	font-weight: 500;
 }
 
 .day-item {
@@ -1852,11 +1853,11 @@ function nodeStyle(node, index) {
 
 .day-item-title {
 	color: var(--hm-ink);
-	font-size: var(--type-h4-size);
-	line-height: var(--type-h4-line);
+	font-size: 15px;
+	line-height: 23px;
 	overflow-wrap: anywhere;
 	letter-spacing: var(--type-h4-track);
-	font-weight: var(--type-h4-weight);
+	font-weight: 400;
 }
 
 .day-item-meta {
@@ -1882,7 +1883,7 @@ function nodeStyle(node, index) {
 	font-weight: var(--type-p2-weight);
 }
 
-.day-empty-title { color: var(--hm-ink-soft); font-size: var(--type-h4-size); line-height: var(--type-h4-line); letter-spacing: var(--type-h4-track); font-weight: var(--type-h4-weight); }
+.day-empty-title { color: var(--hm-ink-soft); font-size: 15px; line-height: 23px; letter-spacing: var(--type-h4-track); font-weight: 500; }
 
 @keyframes zoom-fade-in {
 	from {
@@ -2010,6 +2011,8 @@ function nodeStyle(node, index) {
 
 .heatmap-stage {
 	position: relative;
+	isolation: isolate;
+	contain: paint;
 	height: clamp(440px, 64vh, 680px);
 	overflow: hidden;
 	background:
@@ -2345,9 +2348,9 @@ function nodeStyle(node, index) {
 
 .related-title {
 	color: var(--ink);
-	font-size: var(--type-h4-size);
-	font-weight: var(--type-h4-weight);
-	line-height: var(--type-h4-line);
+	font-size: 16px;
+	font-weight: 500;
+	line-height: 24px;
 	letter-spacing: var(--type-h4-track);
 }
 
@@ -2391,10 +2394,10 @@ function nodeStyle(node, index) {
 
 .related-note-title {
 	color: var(--ink);
-	font-size: var(--type-h4-size);
-	line-height: var(--type-h4-line);
+	font-size: 15px;
+	line-height: 23px;
 	letter-spacing: var(--type-h4-track);
-	font-weight: var(--type-h4-weight);
+	font-weight: 500;
 }
 
 .related-arrow {
@@ -2530,4 +2533,6 @@ function nodeStyle(node, index) {
 		margin: 2px 6px 8px;
 	}
 }
+.day-summary,.day-item-meta,.day-demo-notice{font-size:11px;line-height:18px}
+.related-summary{font-size:12px;line-height:20px}
 </style>

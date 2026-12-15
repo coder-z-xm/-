@@ -1,8 +1,10 @@
 import { escapeHtml, MAX_MARKDOWN_LENGTH, renderMarkdownHtml, renderMarkdownInline, sanitizeUrl } from './markdown.js'
 
+import { normalizeTextColor } from './textColor.js'
+
 const tag = node => String(node?.tagName || '').toLowerCase()
 const children = node => Array.from(node.childNodes || [])
-const escapeText = text => String(text).replace(/\u00a0/g, ' ').replace(/([\\`*_~\[\]$=])/g, '\\$1').replace(/(^|\n)([ \t]*)([#>+-]|\d+[.)])/g, '$1$2\\$3')
+const escapeText = text => String(text).replace(/\u00a0/g, ' ').replace(/([\\`*_~\[\]$=<])/g, '\\$1').replace(/(^|\n)([ \t]*)([#>+-]|\d+[.)])/g, '$1$2\\$3')
 const fence = (text, minimum = 1) => '`'.repeat(Math.max(minimum, ...Array.from(String(text).matchAll(/`+/g), match => match[0].length + 1)))
 
 function inline(node) {
@@ -15,6 +17,10 @@ function inline(node) {
 	}
 	if (node.hasAttribute?.('data-md-checked')) return ''
 	if (name === 'br') return '\n'
+	if (name === 'span' || name === 'font') {
+		const color = normalizeTextColor(node.style?.color || node.getAttribute('color'))
+		if (color) return '<span style="color:' + color + '">' + text() + '</span>'
+	}
 	if (['strong', 'b', 'em', 'i', 'mark', 'u', 'del', 's', 'strike'].includes(name)) {
 		const marker = ({ strong: '**', b: '**', em: '*', i: '*', mark: '==', u: '~', del: '~~', s: '~~', strike: '~~' })[name]
 		const value = text(); return value ? marker + value + marker : ''
@@ -87,6 +93,31 @@ export function bindMarkdownEditing(root, callbacks = {}) {
 	// Preserve the space after a shortcut, so subsequent typing stays outside its inline mark.
 	root.style.whiteSpace = 'pre-wrap'
 	let emitted = null, composing = false, leading = '', trailing = '', stable = '', disabled = false, overlong = false
+	let savedRange = null
+	function rememberSelection() {
+		const selection = win.getSelection()
+		if (selection?.rangeCount && root.contains(selection.anchorNode) && root.contains(selection.focusNode)) savedRange = selection.getRangeAt(0).cloneRange()
+	}
+	function format(command, value) {
+		if (disabled || overlong || composing) return false
+		root.focus()
+		const selection = win.getSelection()
+		if (savedRange && root.contains(savedRange.startContainer) && root.contains(savedRange.endContainer)) { selection.removeAllRanges(); selection.addRange(savedRange) }
+		else if (!root.contains(selection?.anchorNode)) caret(root)
+		const commands = { bold: 'bold', italic: 'italic', underline: 'underline', strikeThrough: 'strikeThrough', unordered: 'insertUnorderedList', ordered: 'insertOrderedList', indent: 'indent', outdent: 'outdent' }
+		if (commands[command]) { doc.execCommand('styleWithCSS', false, false); doc.execCommand(commands[command], false, null) }
+		else if (command === 'heading' || command === 'quote') doc.execCommand('formatBlock', false, command === 'quote' ? 'blockquote' : /^(p|h[1-3])$/.test(value) ? value : 'p')
+		else if (command === 'color' || command === 'highlight' || command === 'code') {
+			if (command === 'color' && !normalizeTextColor(value)) return false
+			if (!selection.rangeCount) return false
+			const range = selection.getRangeAt(0), wrapper = doc.createElement(command === 'color' ? 'span' : command === 'highlight' ? 'mark' : 'code')
+			if (command === 'color') wrapper.style.color = normalizeTextColor(value)
+			wrapper.append(range.collapsed ? doc.createTextNode('文字') : range.extractContents()); range.insertNode(wrapper)
+			range.selectNodeContents(wrapper); selection.removeAllRanges(); selection.addRange(range)
+		} else if (command === 'table' || command === 'rule') doc.execCommand('insertHTML', false, command === 'rule' ? '<hr><p><br></p>' : renderMarkdownHtml('| 列一 | 列二 |\n| --- | --- |\n| 内容 | 内容 |') + '<p><br></p>')
+		else return false
+		publish(); rememberSelection(); return true
+	}
 	const listen = (type, fn) => { root.addEventListener(type, fn); handlers.push([type, fn]) }
 	const decorate = () => {
 		root.querySelectorAll('[data-md-latex], .md-task-box').forEach(node => node.setAttribute('contenteditable', 'false'))
@@ -155,10 +186,11 @@ export function bindMarkdownEditing(root, callbacks = {}) {
 		const marker = doc.createTextNode(''), suffix = doc.createTextNode(after)
 		template.content.append(marker, suffix); node.replaceWith(template.content); decorate(); caret(marker, 0)
 	}
+	listen('mouseup', rememberSelection); listen('touchend', rememberSelection); listen('keyup', rememberSelection)
 	listen('input', event => { if (root.contentEditable !== 'false' && !composing && !event.isComposing) { autoformat(); publish() } })
 	listen('compositionstart', () => { composing = true })
 	listen('compositionend', () => { composing = false; publish() })
-	listen('blur', () => { publish(); callbacks.onBlur?.() })
+	listen('blur', () => { rememberSelection(); publish(); callbacks.onBlur?.() })
 	listen('keyup', () => { if (!composing) callbacks.onCursor?.(state().cursor) })
 	listen('click', event => {
 		const box = event.target.closest('.md-task-box')
@@ -190,5 +222,5 @@ export function bindMarkdownEditing(root, callbacks = {}) {
 		while ((node = walker.nextNode())) { const at = node.data.indexOf(token); if (at >= 0) { node.deleteData(at, token.length); caret(node, at); break } }
 		publish()
 	})
-	return { setValue, setDisabled(value) { disabled = value; root.contentEditable = String(!disabled && !overlong) }, destroy() { for (const [type, fn] of handlers) root.removeEventListener(type, fn) } }
+	return { setValue, format, setDisabled(value) { disabled = value; root.contentEditable = String(!disabled && !overlong) }, destroy() { for (const [type, fn] of handlers) root.removeEventListener(type, fn) } }
 }

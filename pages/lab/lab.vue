@@ -3,14 +3,17 @@
 		<app-header :back="true" :back-hook="handleBack" />
 		<view class="shell">
 			<view class="page-head">
+				<text class="eyebrow" lang="en">More Than Formulas</text>
 				<text class="page-title">公式不只是文本</text>
-				<text class="title-english" lang="en">More Than Formulas</text>
+				<text class="title-english" lang="en">Change. Observe. Learn.</text>
 				<text class="page-desc">选一个公式，改参数、看曲线、验证结论，再把当前卡片加入笔记。</text>
 			</view>
 			<view class="lab-toolbar">
-				<button class="tool-button" :aria-expanded="showCatalog" aria-controls="formula-catalog" @click="toggleCatalog">{{ showCatalog ? '返回当前卡片' : '公式目录 · ' + templates.length }}</button>
-				<button class="tool-button" @click="selectFormula('custom')">自由绘图</button>
-				<button v-if="activeCard.type !== 'custom'" class="tool-button" @click="toggleFavorite(activeCard.type)">{{ favoriteIds.includes(activeCard.type) ? '★ 已收藏公式' : '☆ 收藏公式' }}</button>
+				<view class="lab-tool-capsule" role="group" aria-label="公式工具">
+				<button class="tool-button" :class="{'is-active':showCatalog}" :aria-expanded="showCatalog" aria-controls="formula-catalog" @click="toggleCatalog">{{ showCatalog ? '返回当前卡片' : '公式目录 · ' + templates.length }}</button>
+				<button class="tool-button" :class="{'is-active':!showCatalog && activeCard.type==='custom'}" @click="selectFormula('custom')">自由绘图</button>
+				<button v-if="activeCard.type !== 'custom'" class="tool-button" :class="{'is-active':favoriteIds.includes(activeCard.type)}" :aria-pressed="favoriteIds.includes(activeCard.type)" @click="toggleFavorite(activeCard.type)">{{ favoriteIds.includes(activeCard.type) ? '★ 已收藏公式' : '☆ 收藏公式' }}</button>
+				</view>
 				<text class="toolbar-note">{{ activeTemplate.name }} · 参数在当前页面保留</text>
 			</view>
 			<view v-if="showCatalog" id="formula-catalog" class="catalog">
@@ -181,4 +184,12 @@ function toggleFavorite(id) {
 @media (max-width:760px) { .catalog-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; } .categories { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; } .category-caption { width: 100%; padding: 2px 4px 4px; } .category-button { gap: 6px; padding: 7px 9px; border-color: var(--line); font-size: var(--type-cta-size); line-height: var(--type-cta-line); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); } .favorite-filter { margin-top: 0; } }
 @media (max-width:600px) { .catalog-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; } .catalog-item { padding: 14px; } .catalog-title { font-size: var(--type-h5-size); line-height: var(--type-h5-line); letter-spacing: var(--type-h5-track); font-weight: var(--type-h5-weight); } }
 @media (max-width:360px) { .catalog-grid { grid-template-columns: 1fr; } }
+.lab-tool-capsule{display:inline-flex;align-items:center;gap:4px;max-width:100%;box-sizing:border-box;padding:4px;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);overflow-x:auto}
+.lab-tool-capsule .tool-button{flex-shrink:0;padding:9px 15px;border:0;border-radius:999px;background:transparent;color:var(--muted);white-space:nowrap}
+.lab-tool-capsule .tool-button.is-active{background:var(--blue-wash);color:var(--blue)}
+.lab-tool-capsule .tool-button:hover{background:var(--line)}
+.page-lab :deep(.formula-card .card-title){font-size:clamp(20px,3vw,24px);line-height:1.3}
+.page-lab :deep(.entry-label){font-size:13px;line-height:21px}
+.page-lab :deep(.entry-input){font-size:14px;height:38px}
+.page-lab :deep(.entry-hint),.page-lab :deep(.entry-error){font-size:11.5px;line-height:19px}
 </style>

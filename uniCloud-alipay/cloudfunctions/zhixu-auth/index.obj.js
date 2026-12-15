@@ -104,7 +104,7 @@ module.exports = {
 		return authCore.ok({ user: authCore.publicUser(user) })
 	},
 
-	async updateProfile({ token, nickname, bio } = {}) {
+	async updateProfile({ token, nickname, bio, avatar } = {}) {
 		const checked = authCore.verifyToken(token)
 		if (!checked.ok) return authCore.fail(checked.code, checked.message)
 
@@ -116,9 +116,14 @@ module.exports = {
 		const invalid = authCore.validateProfile(nick, intro)
 		if (invalid) return authCore.fail('INVALID_PARAM', invalid)
 
+		if (avatar !== undefined) {
+			const avatarError = authCore.validateAvatar(avatar)
+			if (avatarError) return authCore.fail('INVALID_AVATAR', avatarError)
+		}
 		await users.doc(user._id).update({
 			nickname: nick,
 			bio: intro,
+			...(avatar === undefined ? {} : { avatar }),
 			updated_at: new Date()
 		})
 
@@ -135,7 +140,8 @@ module.exports = {
 			user: {
 				...authCore.publicUser(user),
 				nickname: nick,
-				bio: intro
+				bio: intro,
+				...(avatar === undefined ? {} : { avatar })
 			}
 		})
 	},

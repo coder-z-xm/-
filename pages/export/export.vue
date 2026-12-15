@@ -4,8 +4,9 @@
 
 		<view class="shell">
 			<view class="page-head">
+				<text class="eyebrow" lang="en">Export · {{ pad(exportable.length) }} Notes</text>
 				<text class="page-title">导出到本地</text>
-				<text class="title-english" lang="en">Export · {{ pad(exportable.length) }} Notes</text>
+				<text class="title-english" lang="en">Keep what matters.</text>
 				<text class="page-desc">
 					Markdown 直接下载；PDF 通过浏览器打印窗口「另存为 PDF」。附件只保存在本机，不随文件导出。
 				</text>

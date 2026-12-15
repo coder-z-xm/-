@@ -4,8 +4,9 @@
 
 		<view class="shell">
 			<view class="page-head">
+				<text class="eyebrow" lang="en">Saved · {{ pad(favoriteNotes.length) }} Notes</text>
 				<text class="page-title">我的收藏</text>
-				<text class="title-english" lang="en">Saved · {{ pad(favoriteNotes.length) }} Notes</text>
+				<text class="title-english" lang="en">Keep what stays with you.</text>
 				<text class="page-desc">把想再读一遍的笔记留在这里。</text>
 			</view>
 			<view class="social-sync">

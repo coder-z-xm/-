@@ -120,6 +120,10 @@
 	],
 	"subPackages": [
 		{
+			"root": "prdone-app",
+			"pages": [{ "path": "pages/index/index", "style": { "navigationBarTitleText": "PRdone Flow" } }]
+		},
+		{
 			"root": "segplus-app",
 			"pages": [
 				{

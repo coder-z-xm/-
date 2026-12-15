@@ -4,14 +4,32 @@
 		<view class="shell">
 			<view class="page-head">
 				<view>
+					<text class="eyebrow" lang="en">Knowledge Tree · {{ pad(nodes.length) }} Blocks</text>
 					<text class="page-title">知识树</text>
-					<text class="title-english" lang="en">Knowledge Tree · {{ pad(nodes.length) }} Blocks</text>
-					<text class="page-desc">连接笔记、词语、公式和资料。拖动节点，靠近上一级末端的挂钩即可挂为子级；右键节点打开菜单。</text>
+					<text class="title-english" lang="en">One thought leads onward.</text>
+					<text class="page-desc">连接笔记、词语、公式和资料。拖动节点整理，点击连线选中，右键修改连线样式或删除。</text>
 				</view>
 			</view>
 			<knowledge-map-tools ref="mapToolsRef" v-model="mapData" :notes="notes" :selected-id="selectedId" @select="selectNode" @saved="onNodeSaved" @removed="onNodeRemoved" @panel="onToolsPanel" />
+			<view class="touch-tree-tools" data-tree-controls="true">
+				<button class="tree-box-tool" :class="{ active: selectionMode }" :aria-pressed="String(selectionMode)" title="框选节点：向右完全包含，向左相交选择；Shift 追加" @click="selectionMode = !selectionMode"><view class="tree-box-icon" aria-hidden="true"></view><text>框选</text></button>
+				<button :class="{ active: connectMode }" :aria-pressed="String(connectMode)" @click="connectMode = !connectMode">{{ connectMode ? '连线已开启' : '连线模式' }}</button>
+				<button :class="{ active: freeDrag }" :aria-pressed="String(freeDrag)" @click="freeDrag = !freeDrag">{{ freeDrag ? '自由拖动' : '吸附已开启' }}</button>
+				<button :disabled="!selectedId" @click="selectedNodeMenu">所选节点菜单</button>
+				<button v-if="selectedEdgeId" @click="openEdgeMenu(selectedEdgeId, { clientX: 24, clientY: 160 })">所选连线菜单</button>
+				<button :disabled="!selectedId" @click="openNote(nodes.find(node => node.id === selectedId)?.note)">打开所选</button>
+				<button @click="undoLayout">撤销布局</button><button @click="redoLayout">重做布局</button>
+			</view>
+			<view class="tree-search" data-tree-controls="true" role="search">
+				<input v-model="searchText" aria-label="查找知识树节点" placeholder="查找节点标题或分类" @confirm="findNextNode" />
+				<text v-if="searchText.trim()">{{ searchMatches.length ? searchIndex % searchMatches.length + 1 : 0 }} / {{ searchMatches.length }}</text>
+				<button :disabled="!searchMatches.length" @click="findNextNode">{{ searchFocused ? '下一处' : '定位' }}</button>
+				<button v-if="searchText" @click="clearSearch">清除</button>
+				<view v-if="searchText.trim()" class="tree-search-results"><button v-for="node in searchMatches.slice(0,8)" :key="node.id" @click="focusSearchNode(node.id)">{{ node.note.title || '无题笔记' }}</button><text v-if="!searchMatches.length">没有匹配的节点</text></view>
+			</view>
+			<view class="canvas-style-bar" role="group" aria-label="画布背景"><button v-for="item in canvasStyles" :key="item.id" :class="{'is-active':canvasStyle===item.id}" :aria-pressed="canvasStyle===item.id" @click="setCanvasStyle(item.id)"><view class="canvas-style-icon" :class="'icon-'+item.id" aria-hidden="true"></view>{{item.label}}</button></view>
 			<view
-				ref="viewportRef" class="tree-viewport" :class="{ 'is-panning': panning, 'is-moving': !!draggingId }"
+				ref="viewportRef" class="tree-viewport" :class="[{ 'is-panning': panning, 'is-moving': !!draggingId, 'is-box-selecting': selectionMode },'canvas-'+canvasStyle]"
 				tabindex="0" role="region" aria-label="知识树画布，可拖动节点或空白处，右键打开菜单，使用底部工具缩放"
 				@contextmenu.prevent="openCanvasMenu($event)"
 			>
@@ -24,7 +42,9 @@
 						v-for="node in nodes" :key="node.id" class="tree-topic"
 						:class="{
 							'is-left': node.x < 0,
-							'is-selected': selectedId === node.id,
+							'is-selected': selectedId === node.id || selectedNodeIds.includes(node.id),
+							'is-search-match': searchMatches.some(match => match.id === node.id),
+							'is-search-target': searchFocused === node.id,
 							'is-dragging': draggingId === node.id,
 							'is-settling': settlingId === node.id,
 							'is-hook-target': hookTargetId === node.id,
@@ -33,7 +53,7 @@
 						}"
 						:style="topicStyle(node)" :data-tree-node="node.id" tabindex="0" role="button"
 						:aria-label="node.note.title + '，可拖动调整位置，右键打开菜单，按 Enter 打开内容'"
-						@click.stop="selectNode(node.id)" @dblclick.stop="openNote(node.note)"
+						@click.stop="selectNode(node.id, $event)" @dblclick.stop="openNote(node.note)"
 						@contextmenu.prevent.stop="openNodeMenu(node, $event)"
 					>
 						<view class="topic-copy">
@@ -44,6 +64,7 @@
 						<view class="topic-line"><view class="topic-dot"></view></view>
 					</view>
 				</view>
+				<view v-if="selectionRect" class="tree-selection-rect" :class="{crossing:selectionRect.crossing}" :style="{left:selectionRect.left+'px',top:selectionRect.top+'px',width:selectionRect.width+'px',height:selectionRect.height+'px'}" aria-hidden="true"></view>
 				<view v-if="!nodes.length" class="tree-empty">
 					<text>从一篇笔记，长出自己的知识树。</text>
 					<button class="tool-button tool-label" @click="goToNotes">前往笔记仓库 ↗</button>
@@ -72,7 +93,7 @@
 			@click.stop
 			@contextmenu.prevent.stop
 		>
-			<text class="tree-menu-title">{{ menu.nodeId ? menu.title : '画布' }}</text>
+			<text class="tree-menu-title">{{ menu.edgeId ? '所选连线' : menu.nodeId ? menu.title : '画布' }}</text>
 			<template v-if="menu.pickParent">
 				<text v-if="!parentOptions.length" class="tree-menu-note">没有可选的父节点</text>
 				<view v-for="option in parentOptions" :key="option.id" class="tree-menu-row">
@@ -105,15 +126,17 @@ import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import {
-	childTreePosition, createTreePointer, defaultTreePositions, descendantsOf, endPointOf, findHookTarget,
+	childTreePosition, createTreePointer, defaultTreePositions, descendantsOf, endPointOf, findHookTarget, treeNodesInBox,
 	hookPointOf, MAX_SCALE, MIN_SCALE, readTreeParents, readTreePositions, sanitizeTreeParents,
 	settleChildTreeNode, settleTreeNode, treeBounds, zoomTreeAt
 } from '../../src/core/treeLayout.js'
 import AppHeader from '../../components/app-header/app-header.vue'
 import KnowledgeMapTools from '../../components/knowledge-map-tools/knowledge-map-tools.vue'
-import { EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeSvg } from '../../src/core/knowledgeMap.js'
+import { EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeRoute, knowledgeEdgeSvg, pickKnowledgeEdge } from '../../src/core/knowledgeMap.js'
 import { currentAccent } from '../../src/core/palette.js'
 
+const connectMode = ref(false), freeDrag = ref(false)
+function selectedNodeMenu() { const node = nodes.value.find(node => node.id === selectedId.value); if (node) openNodeMenu(node, { clientX: 24, clientY: 160 }) }
 const LAYOUT_KEY = 'zhixu-tree-layout:v2'
 const PARENTS_KEY = 'zhixu-tree-parents:v1'
 const mapData = ref({ nodes: [], edges: [] })
@@ -130,12 +153,15 @@ const draggingId = ref('')
 const dragAlt = ref(false)
 const settlingId = ref('')
 const selectedId = ref('')
+const selectedEdgeId = ref('')
+const selectionMode = ref(false), selectedNodeIds = ref([]), selectionRect = ref(null), groupPreview = ref({})
+const searchText = ref(''), searchIndex = ref(0), searchFocused = ref('')
 const hookTargetId = ref('')
 const panning = ref(false)
 const storageWarning = ref('')
 const undoStack = ref([])
 const redoStack = ref([])
-const menu = reactive({ open: false, x: 0, y: 0, nodeId: '', title: '', custom: false, canvas: false, worldPoint: null, pickParent: false })
+const menu = reactive({ open: false, x: 0, y: 0, nodeId: '', edgeId: '', title: '', custom: false, canvas: false, worldPoint: null, pickParent: false })
 let pendingInsert = null
 let viewport = null
 let resizeObserver = null
@@ -149,9 +175,25 @@ let capturedPointer = null
 const defaults = computed(() => defaultTreePositions(allEntries.value.map(note => note.id).sort()))
 const nodes = computed(() => allEntries.value.map(note => {
 	const saved = Object.prototype.hasOwnProperty.call(positions.value, note.id) ? positions.value[note.id] : null
-	const point = preview.value?.id === note.id ? preview.value : saved || defaults.value[note.id]
+	const point = Object.hasOwn(groupPreview.value,note.id) ? groupPreview.value[note.id] : (preview.value?.id === note.id ? preview.value : saved || defaults.value[note.id])
 	return { id: note.id, note, x: point.x, y: point.y }
 }))
+const searchMatches = computed(() => {
+	const query=searchText.value.trim().toLocaleLowerCase()
+	return query ? nodes.value.filter(node => `${node.note.title || ''} ${node.note.category || ''}`.toLocaleLowerCase().includes(query)) : []
+})
+watch(searchText,()=>{searchIndex.value=0;searchFocused.value=''})
+function clearSearch(){ searchText.value='';searchFocused.value='' }
+function focusSearchNode(id){
+	const node=nodes.value.find(node=>node.id===id);if(!node)return
+	pointer.cancel();stopMotion();closeMenu();selectedEdgeId.value='';selectedId.value=id;selectedNodeIds.value=[id];searchFocused.value=id
+	searchIndex.value=Math.max(0,searchMatches.value.findIndex(node=>node.id===id))
+	const scale=Math.max(.8,view.scale);Object.assign(view,{scale,x:viewportSize.width/2-node.x*scale,y:viewportSize.height/2-node.y*scale})
+}
+function findNextNode(){
+	const matches=searchMatches.value;if(!matches.length)return
+	const next=searchFocused.value?(searchIndex.value+1)%matches.length:0;focusSearchNode(matches[next].id)
+}
 const parentMap = computed(() => sanitizeTreeParents(nodes.value, parents.value))
 const childIds = computed(() => {
 	const result = new Set()
@@ -160,19 +202,22 @@ const childIds = computed(() => {
 	return result
 })
 const bounds = computed(() => treeBounds(nodes.value))
-const customLinkStyle = computed(() => {
-	if (!mapData.value.edges.length) return {}
+const edgeRouteNodes = computed(() => [...nodes.value, { id: '__root__', x: 0, y: 0, width: 96, height: 96 }])
+const edgeRouteBox = computed(() => {
 	const box = bounds.value
 	// 绕行曲线可能超出节点包围盒，单独给自定义连线留出更大的 SVG 画布。
-	const routeBox = {
+	return {
 		left: box.left - EDGE_ROUTE_PADDING,
 		top: box.top - EDGE_ROUTE_PADDING,
 		width: box.width + EDGE_ROUTE_PADDING * 2,
 		height: box.height + EDGE_ROUTE_PADDING * 2
 	}
-	// 根节点不参与父子关系，但同样不能被连线穿过。
-	const routeNodes = [...nodes.value, { id: '__root__', x: 0, y: 0, width: 96, height: 96 }]
-	const svg = knowledgeEdgeSvg(routeNodes, mapData.value.edges, routeBox, currentAccent(isDark.value))
+})
+const edgeRoutes = computed(() => mapData.value.edges.map(edge => ({ edge, route: knowledgeEdgeRoute(edgeRouteNodes.value, edge, { x: edgeRouteBox.value.left, y: edgeRouteBox.value.top }) })))
+const customLinkStyle = computed(() => {
+	if (!mapData.value.edges.length) return {}
+	const routeBox = edgeRouteBox.value
+	const svg = knowledgeEdgeSvg(edgeRouteNodes.value, mapData.value.edges, routeBox, currentAccent(isDark.value), { selectedId: selectedEdgeId.value, routes: edgeRoutes.value })
 	return { left: routeBox.left + 'px', top: routeBox.top + 'px', width: routeBox.width + 'px', height: routeBox.height + 'px', backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` }
 })
 const worldStyle = computed(() => ({ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})` }))
@@ -211,6 +256,9 @@ const linkStyle = computed(() => {
 	}
 })
 const canvasHint = computed(() => {
+	if (selectionRect.value) return selectionRect.value.crossing ? '交叉框选 · 相交即选中 · Esc 取消' : '窗口框选 · 完全框住即选中 · Esc 取消'
+	if (selectedNodeIds.value.length>1) return `已选中 ${selectedNodeIds.value.length} 个节点 · 拖动其中一个整体移动 · Shift 点击增减选择`
+	if (selectionMode.value) return '拖动框选节点 · 向右完全包含，向左相交选择 · Shift 追加'
 	const draggedParent = draggingId.value ? parentMap.value[draggingId.value] : ''
 	if (draggingId.value && draggedParent) {
 		if (dragAlt.value) {
@@ -227,6 +275,7 @@ const canvasHint = computed(() => {
 		return `松开挂到「${target?.note?.title || '该节点'}」下`
 	}
 	if (draggingId.value) return '松手落位 · Esc 取消'
+	if (selectedEdgeId.value) return '已选中连线 · 右键修改样式或删除 · Esc 取消选择'
 	if (selectedId.value) {
 		const node = nodes.value.find(item => item.id === selectedId.value)
 		return `已选起点「${node?.note?.title || '节点'}」· 按住 Ctrl 点击终点连线 · 右键节点打开菜单`
@@ -236,6 +285,7 @@ const canvasHint = computed(() => {
 const menuStyle = computed(() => ({ left: menu.x + 'px', top: menu.y + 'px' }))
 const menuItems = computed(() => {
 	if (!menu.open) return []
+	if (menu.edgeId) return [{ key: 'edit-edge', label: '更改样式…' }, { key: 'delete-edge', label: '删除连线' }, { key: 'undo-graph', label: '撤销知识图修改' }]
 	if (!menu.nodeId) return [{ key: 'insert', label: '插入节点' }]
 	const items = []
 	if (menu.custom) {
@@ -293,6 +343,7 @@ function stopMotion() {
 	// #endif
 	motionFrame = 0
 	preview.value = null
+	groupPreview.value = {}
 	settlingId.value = ''
 }
 function animateReturn(id, from, to) {
@@ -326,10 +377,20 @@ function finishEdge(data) {
 const pointer = createTreePointer({
 	onStart(data) {
 		if (data.kind === 'node') draggingId.value = data.id
+		else if(data.kind==='group')draggingId.value=selectedId.value
 		else if (data.kind === 'pan') panning.value = true
 	},
 	onMove({ data, dx, dy }) {
-		if (data.kind === 'node') {
+		if (data.kind === 'marquee') {
+			const end={x:data.origin.x+dx/data.view.scale,y:data.origin.y+dy/data.view.scale}
+			const hits=treeNodesInBox(nodes.value,data.origin,end)
+			selectedNodeIds.value=[...new Set([...(data.additive?data.before:[]),...hits])];selectedId.value=selectedNodeIds.value.at(-1)||''
+			selectionRect.value={left:Math.min(data.local.x,data.local.x+dx),top:Math.min(data.local.y,data.local.y+dy),width:Math.abs(dx),height:Math.abs(dy),crossing:dx<0}
+		} else if (data.kind === 'group') {
+			const entries=Object.entries(data.origins),xs=entries.map(([,p])=>p.x),ys=entries.map(([,p])=>p.y)
+			const x=Math.max(-6000-Math.min(...xs),Math.min(6000-Math.max(...xs),dx/data.view.scale)),y=Math.max(-6000-Math.min(...ys),Math.min(6000-Math.max(...ys),dy/data.view.scale))
+			groupPreview.value=Object.fromEntries(entries.map(([id,p])=>[id,{x:p.x+x,y:p.y+y}]))
+		} else if (data.kind === 'node') {
 			const point = {
 				id: data.id,
 				x: Math.max(-6000, Math.min(6000, data.origin.x + dx / data.view.scale)),
@@ -346,6 +407,14 @@ const pointer = createTreePointer({
 		detachDragListeners()
 		draggingId.value = ''
 		panning.value = false
+		if (data.kind === 'marquee') {
+			selectionRect.value=null;selectionMode.value=false;if(!moved&&!data.additive){selectedNodeIds.value=[];selectedId.value=''}
+			suppressClickUntil=Date.now()+350;return
+		}
+		if (data.kind === 'group') {
+			if(moved){rememberLayout();positions.value={...positions.value,...groupPreview.value};persistLayout();suppressClickUntil=Date.now()+350}
+			groupPreview.value={};return
+		}
 		if (data.kind === 'edge') {
 			hookTargetId.value = ''
 			dragAlt.value = false
@@ -396,32 +465,45 @@ const pointer = createTreePointer({
 		hookTargetId.value = ''
 		dragAlt.value = false
 		if (moved) suppressClickUntil = Date.now() + 350
+		if(data.kind==='marquee'){selectionRect.value=null;selectedNodeIds.value=data.before;selectedId.value=data.before.at(-1)||''}
+		if(data.kind==='group')groupPreview.value={}
 		if (data.kind === 'node') animateReturn(data.id, preview.value || data.origin, data.restore)
 		else if (data.kind === 'pan') { view.x = data.view.x; view.y = data.view.y }
 	}
 })
 function onPointerDown(event) {
-	if (suspended || toolsOpen.value || event.target.closest?.('[data-tree-controls], .tree-empty')) return
+	if (suspended || toolsOpen.value || pointer.active || event.isPrimary === false || event.target.closest?.('[data-tree-controls], .tree-empty')) return
 	if (menu.open) { closeMenu(); return }
 	const element = event.target.closest?.('[data-tree-node]')
 	const node = element && nodes.value.find(item => item.id === element.getAttribute('data-tree-node'))
-	if (!node && event.target.closest?.('.tree-root, .canvas-caption')) return
+	if (!selectionMode.value && !node && (event.button === 0 || event.button === undefined)) {
+		const edgeId = pickKnowledgeEdge(edgeRoutes.value, screenToWorld(event, false), view.scale)
+		if (edgeId) { selectedEdgeId.value = edgeId; selectedId.value = ''; event.preventDefault?.(); viewport?.focus?.({ preventScroll: true }); return }
+	}
+	if (!selectionMode.value && !node && event.target.closest?.('.tree-root, .canvas-caption')) return
 	const restore = node && (Object.prototype.hasOwnProperty.call(positions.value, node.id) ? positions.value[node.id] : defaults.value[node.id])
 	const interrupted = node && preview.value?.id === node.id
-	const withEdge = node && (event.ctrlKey || event.metaKey)
+	const withEdge = node && (event.ctrlKey || event.metaKey || connectMode.value)
 	const edgeMode = withEdge && !!selectedId.value && selectedId.value !== node.id
-	const data = edgeMode
+	const group = !selectionMode.value && !edgeMode && !event.shiftKey && node && selectedNodeIds.value.length>1 && selectedNodeIds.value.includes(node.id)
+	const origin=screenToWorld(event,false),local={x:origin.x*view.scale+view.x,y:origin.y*view.scale+view.y}
+	const data = selectionMode.value
+		? {kind:'marquee',origin,local,view:{...view},before:[...selectedNodeIds.value],additive:Boolean(event.shiftKey)}
+		: group ? {kind:'group',origins:Object.fromEntries(nodes.value.filter(node=>selectedNodeIds.value.includes(node.id)).map(node=>[node.id,{x:node.x,y:node.y}])),view:{...view}}
+		: edgeMode
 		? { kind: 'edge', id: node.id, edgeFrom: selectedId.value, edgeTo: node.id, origin: { x: node.x, y: node.y }, restore, view: { ...view } }
 		: node
 			? { kind: 'node', id: node.id, origin: { x: node.x, y: node.y }, restore, view: { ...view } }
 			: { kind: 'pan', view: { ...view } }
 	if (!pointer.start(data, event)) return
+	if(data.kind!=='marquee'&&data.kind!=='group'&&!event.shiftKey)selectedNodeIds.value=node?[node.id]:[]
+	selectedEdgeId.value = ''
 	stopMotion()
-	dragAlt.value = Boolean(event.altKey)
+	dragAlt.value = Boolean(event.altKey || freeDrag.value)
 	hookTargetId.value = ''
 	if (interrupted) preview.value = { id: node.id, x: node.x, y: node.y }
 	if (edgeMode) suppressClickUntil = Date.now() + 400
-	else selectedId.value = node ? node.id : ''
+	else if(data.kind!=='marquee')selectedId.value = node ? node.id : ''
 	;(element || viewport)?.focus?.({ preventScroll: true })
 	event.preventDefault()
 	// #ifdef H5
@@ -438,11 +520,11 @@ function onPointerDown(event) {
 	// #endif
 }
 function onPointerMove(event) {
-	dragAlt.value = Boolean(event.altKey)
+	dragAlt.value = Boolean(event.altKey || freeDrag.value)
 	if (pointer.move(event)) event.preventDefault()
 }
 function onPointerUp(event) {
-	dragAlt.value = Boolean(event.altKey)
+	dragAlt.value = Boolean(event.altKey || freeDrag.value)
 	pointer.end(event)
 }
 function onPointerCancel(event) {
@@ -488,7 +570,7 @@ function clampMenuPosition(x, y, boxHeight = 380) {
 		y: Math.max(8, Math.min(size.height - boxHeight - 8, top))
 	}
 }
-function screenToWorld(event) {
+function screenToWorld(event, bounded = true) {
 	let left = 0
 	let top = 0
 	// #ifdef H5
@@ -501,10 +583,8 @@ function screenToWorld(event) {
 	const clientX = Number.isFinite(event?.clientX) ? event.clientX : 0
 	const clientY = Number.isFinite(event?.clientY) ? event.clientY : 0
 	const scale = view.scale || 1
-	return {
-		x: Math.max(-6000, Math.min(6000, (clientX - left - view.x) / scale)),
-		y: Math.max(-6000, Math.min(6000, (clientY - top - view.y) / scale))
-	}
+	const x = (clientX - left - view.x) / scale, y = (clientY - top - view.y) / scale
+	return bounded ? { x: Math.max(-6000, Math.min(6000, x)), y: Math.max(-6000, Math.min(6000, y)) } : { x, y }
 }
 function attachMenuListeners() {
 	// #ifdef H5
@@ -529,6 +609,7 @@ function closeMenu() {
 	if (!menu.open) return
 	menu.open = false
 	menu.nodeId = ''
+	menu.edgeId = ''
 	menu.custom = false
 	menu.canvas = false
 	menu.worldPoint = null
@@ -543,6 +624,9 @@ function closeMenu() {
 function openNodeMenu(node, event) {
 	if (suspended || !node) return
 	pendingInsert = null
+	selectedEdgeId.value = ''
+	if(!selectedNodeIds.value.includes(node.id))selectedNodeIds.value=[node.id]
+	menu.edgeId = ''
 	const point = clampMenuPosition(Number(event?.clientX), Number(event?.clientY))
 	menu.open = true
 	menu.x = point.x
@@ -557,17 +641,27 @@ function openNodeMenu(node, event) {
 }
 function openCanvasMenu(event) {
 	if (suspended) return
+	const edgeId = pickKnowledgeEdge(edgeRoutes.value, screenToWorld(event, false), view.scale) || selectedEdgeId.value
+	if (edgeId && mapData.value.edges.some(edge => edge.id === edgeId)) { openEdgeMenu(edgeId, event); return }
 	pendingInsert = null
 	const point = clampMenuPosition(Number(event?.clientX), Number(event?.clientY), 96)
 	menu.open = true
 	menu.x = point.x
 	menu.y = point.y
 	menu.nodeId = ''
+	menu.edgeId = ''
 	menu.title = ''
 	menu.custom = false
 	menu.canvas = true
 	menu.worldPoint = screenToWorld(event)
 	menu.pickParent = false
+	attachMenuListeners()
+}
+function openEdgeMenu(id, event) {
+	if (suspended || !mapData.value.edges.some(edge => edge.id === id)) return
+	closeMenu(); selectedEdgeId.value = id; selectedId.value = ''
+	const point = clampMenuPosition(Number(event?.clientX), Number(event?.clientY), 180)
+	Object.assign(menu, { open: true, x: point.x, y: point.y, edgeId: id, nodeId: '', title: '所选连线', custom: false, canvas: false, pickParent: false })
 	attachMenuListeners()
 }
 function menuInsert() {
@@ -622,8 +716,11 @@ function detachParent(id) {
 }
 function runMenu(key) {
 	const id = menu.nodeId
+	const edgeId = menu.edgeId
 	const node = id ? nodes.value.find(item => item.id === id) : null
 	switch (key) {
+		case 'edit-edge': closeMenu(); mapToolsRef.value?.editEdgeById?.(edgeId); return
+		case 'delete-edge': closeMenu(); if (mapToolsRef.value?.deleteEdge?.(edgeId)) selectedEdgeId.value = ''; return
 		case 'insert': return menuInsert()
 		case 'set-parent': {
 			if (!node) { closeMenu(); return }
@@ -687,13 +784,18 @@ function onNodeRemoved(payload) {
 	if (hookTargetId.value === id) hookTargetId.value = ''
 	persistLayout()
 }
-function selectNode(id) { if (Date.now() >= suppressClickUntil) selectedId.value = id }
+function selectNode(id,event={}) {
+	if(Date.now()<suppressClickUntil||selectionMode.value)return
+	selectedEdgeId.value=''
+	selectedNodeIds.value=event.shiftKey?(selectedNodeIds.value.includes(id)?selectedNodeIds.value.filter(item=>item!==id):[...selectedNodeIds.value,id]):[id]
+	selectedId.value=selectedNodeIds.value.at(-1)||''
+}
 function onToolsPanel(open) {
 	toolsOpen.value = Boolean(open)
 	if (open) { pointer.cancel(); closeMenu() }
 }
 function openNote(note) {
-	if (Date.now() < suppressClickUntil || pointer.active) return
+	if (!note || Date.now() < suppressClickUntil || pointer.active) return
 	if (note.mapNode) { selectedId.value = note.id; mapToolsRef.value?.inspectNode(note.id); return }
 	uni.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(note.id) })
 }
@@ -760,7 +862,9 @@ function onCanvasKey(event) {
 	if (event.key === 'Escape') {
 		event.preventDefault()
 		if (menu.open) { closeMenu(); return }
+		selectedEdgeId.value = ''
 		pointer.cancel()
+		selectionMode.value=false;selectedNodeIds.value=[];selectedId.value=''
 		return
 	}
 	if (event.ctrlKey || event.metaKey) {
@@ -769,6 +873,11 @@ function onCanvasKey(event) {
 			if (event.shiftKey) redoLayout()
 			else undoLayout()
 		}
+		return
+	}
+	if (selectedEdgeId.value && (event.key === 'Delete' || event.key === 'Backspace')) {
+		event.preventDefault()
+		if (mapToolsRef.value?.deleteEdge?.(selectedEdgeId.value)) selectedEdgeId.value = ''
 		return
 	}
 	// 统一使用原生 KeyboardEvent 处理方向键和 Ctrl / Cmd 组合键。
@@ -840,7 +949,10 @@ function disconnectViewport() {
 	resizeObserver = null
 	viewport = null
 }
-onMounted(() => { suspended = false; connectViewport() })
+const canvasStyles=[{id:'dots',label:'点阵'},{id:'grid',label:'格子'},{id:'fine',label:'细格子'},{id:'plain',label:'空白'}]
+const canvasStyle=ref('dots')
+function setCanvasStyle(value){if(!canvasStyles.some(item=>item.id===value))return;canvasStyle.value=value;try{uni.setStorageSync('zhixu:tree-canvas:v1',value)}catch{uni.showToast({title:'本次已切换，背景偏好未能保存',icon:'none'})}}
+onMounted(() => {try{const value=uni.getStorageSync('zhixu:tree-canvas:v1');if(canvasStyles.some(item=>item.id===value))canvasStyle.value=value}catch{}suspended = false; connectViewport() })
 onShow(async () => {
 	const epoch = ++visibilityEpoch
 	suspended = false
@@ -854,7 +966,12 @@ onShow(async () => {
 })
 onHide(disconnectViewport)
 onUnmounted(disconnectViewport)
+watch(() => mapData.value.edges, edges => {
+	if (selectedEdgeId.value && !edges.some(edge => edge.id === selectedEdgeId.value)) selectedEdgeId.value = ''
+	if (menu.open && menu.edgeId && !edges.some(edge => edge.id === menu.edgeId)) closeMenu()
+})
 watch(() => allEntries.value.map(note => note.id).join('\u0000'), () => {
+	selectedNodeIds.value=selectedNodeIds.value.filter(id=>allEntries.value.some(note=>note.id===id))
 	if (pointer.active?.data.kind === 'node' && !allEntries.value.some(note => note.id === pointer.active.data.id)) pointer.cancel()
 	if (selectedId.value && !allEntries.value.some(note => note.id === selectedId.value)) selectedId.value = ''
 	if (hookTargetId.value && !allEntries.value.some(note => note.id === hookTargetId.value)) hookTargetId.value = ''
@@ -864,6 +981,24 @@ watch(() => allEntries.value.map(note => note.id).join('\u0000'), () => {
 </script>
 
 <style scoped>
+.tree-box-tool { display: inline-flex; align-items: center; gap: 8px; }
+.tree-box-icon { position: relative; width: 18px; height: 18px; border: 1.5px solid currentColor; border-radius: 3px; }
+.tree-box-icon::before { content: ''; position: absolute; left: 3px; top: -5px; height: 26px; border-left: 1.5px solid currentColor; }
+.tree-box-icon::after { content: ''; position: absolute; top: 3px; left: -5px; width: 26px; border-top: 1.5px solid currentColor; }
+.tree-viewport.is-box-selecting, .tree-viewport.is-box-selecting .tree-topic { cursor: crosshair; }
+.tree-selection-rect { position: absolute; z-index: 30; pointer-events: none; box-sizing: border-box; border: 1px solid #328dd4; background: #328dd422; }
+.tree-selection-rect.crossing { border: 1px dashed #2aa974; background: #2aa97422; }
+.tree-topic.is-search-match .topic-copy { background: var(--blue-wash); outline: 1px solid var(--blue-line); outline-offset: 3px; }
+.tree-topic.is-search-target .topic-copy { outline: 2px solid var(--blue); box-shadow: 0 0 20px var(--blue-wash); }
+.tree-search { position: relative; z-index: 12; display: flex; align-items: center; gap: 8px; margin: 12px 0; max-width: 620px; }
+.tree-search input { flex: 1; min-width: 80px; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-size: 13px; }
+.tree-search > text { flex-shrink: 0; color: var(--muted); font-size: 12px; }
+.tree-search button { margin: 0; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font-size: 12px; line-height: 20px; }
+.tree-search button::after { border: 0; }
+.tree-search-results { position: absolute; top: 44px; left: 0; width: min(420px,100%); max-height: 240px; overflow-y: auto; padding: 6px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: var(--shadow-sm); }
+.tree-search-results button { display: block; width: 100%; border: 0; border-radius: 6px; text-align: left; }
+.tree-search-results button:hover { background: var(--blue-wash); }
+.tree-search-results > text { display: block; padding: 8px; color: var(--muted); font-size: 12px; }
 .tree-custom-links { position: absolute; pointer-events: none; background-repeat: no-repeat; background-size: 100% 100%; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-top: 48px; }
 .page-title { display: block; margin-top: 10px; font-family: var(--font-display); font-size: var(--type-h1-size); font-weight: var(--type-h1-weight); letter-spacing: var(--type-h1-track); line-height: var(--type-h1-line); }
@@ -979,4 +1114,15 @@ watch(() => allEntries.value.map(note => note.id).join('\u0000'), () => {
 	.topic-copy, .topic-line, .topic-hook, .tool-button, .zoom-button, .zoom-value, .zoom-fit { transition: none; }
 	.tree-topic:hover .topic-copy, .tree-topic.is-dragging .topic-copy, .tree-topic.is-hook-target .topic-copy { transform: none; }
 }
+.touch-tree-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.touch-tree-tools button { margin: 0; padding: 9px 12px; min-height: 40px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 13px; line-height: 1.5; }
+.touch-tree-tools button.active { background: var(--blue-wash); color: var(--blue); }
+.touch-tree-tools button[disabled] { opacity: .4; }
+@media (max-width: 600px) { .canvas-bottom, .tree-footer { flex-wrap: wrap; gap: 12px; } .zoom-tools { flex-wrap: wrap; } .tree-menu { max-width: calc(100vw - 24px); } }
+.canvas-style-bar{display:flex;width:fit-content;max-width:100%;gap:4px;margin-top:14px;padding:4px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:999px;background:var(--card);overflow-x:auto}
+.canvas-style-bar button{display:inline-flex;align-items:center;gap:7px;flex-shrink:0;margin:0;padding:8px 13px;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:12px;line-height:20px;white-space:nowrap}.canvas-style-bar button::after{border:0}.canvas-style-bar button.is-active{background:var(--blue-wash);color:var(--blue)}
+.canvas-style-icon{width:15px;height:15px;opacity:.8;border:1px solid currentColor;border-radius:3px}.icon-dots{background:radial-gradient(currentColor .7px,transparent 1px) 1px 1px/5px 5px}.icon-grid,.icon-fine{background-image:linear-gradient(currentColor 1px,transparent 1px),linear-gradient(90deg,currentColor 1px,transparent 1px);background-size:7px 7px}.icon-fine{background-size:4px 4px}
+.tree-viewport.canvas-grid{background-image:linear-gradient(var(--line-strong) 1px,transparent 1px),linear-gradient(90deg,var(--line-strong) 1px,transparent 1px);background-size:32px 32px}
+.tree-viewport.canvas-fine{background-image:linear-gradient(var(--line-strong) 1px,transparent 1px),linear-gradient(90deg,var(--line-strong) 1px,transparent 1px),linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:40px 40px,40px 40px,8px 8px,8px 8px}
+.tree-viewport.canvas-plain{background-image:none}
 </style>

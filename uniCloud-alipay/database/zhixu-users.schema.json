@@ -28,6 +28,13 @@
 			"maxLength": 40,
 			"defaultValue": ""
 		},
+		"avatar": {
+			"bsonType": "string",
+			"label": "头像",
+			"description": "客户端裁切压缩后的 JPEG data URL，由账号云对象校验",
+			"maxLength": 87408,
+			"defaultValue": ""
+		},
 		"password_hash": {
 			"bsonType": "string",
 			"label": "scrypt 密码哈希",

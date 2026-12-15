@@ -224,6 +224,11 @@ function saveEdge() {
 	} catch (error) { message.value = error.message; return false }
 }
 function editEdge(edge) { editingEdge.value = edge.id; fromId.value = edge.from; toId.value = edge.to; lineStyle.value = edge.style; lineWidth.value = edge.width; lineColor.value = edge.color; arrow.value = edge.arrow }
+function editEdgeById(id) {
+	const edge = state.value.edges.find(edge => edge.id === id)
+	if (!edge || !visibleEdges.value.some(item => item.id === id)) return false
+	openLinks(); editEdge(edge); return true
+}
 function deleteEdge(id) {
 	if (!persist({ ...state.value, edges: state.value.edges.filter(edge => edge.id !== id) })) return false
 	if (editingEdge.value === id) resetEdgeDraft()
@@ -233,7 +238,7 @@ function deleteEdge(id) {
 function openLink(value) { const url = safeMapUrl(value); if (!url) return; if (typeof window !== 'undefined') { window.open(url, '_blank', 'noopener,noreferrer'); return }; uni.setClipboardData({ data: url }) }
 defineExpose({
 	inspectNode, startNode, editNodeById, deleteNodeById, load, openLinks, undoGraph, redoGraph, createEdge, saveDefaults, defaultWidth, defaultColor,
-	state, draft, saveNode, message, key, deleteNode, editing, showLinks, inspected, editNode, saveEdge, closePanels
+	state, draft, saveNode, message, key, deleteNode, editing, showLinks, inspected, editNode, saveEdge, closePanels, editEdgeById, deleteEdge
 })
 </script>
 <style scoped>

@@ -369,6 +369,7 @@ test('[BUG] server toClient must omit cards for legacy docs without a cards fiel
 		shared: true, version: 1, created_at: new Date(1), updated_at: new Date(2)
 	}
 	const authCore = {
+		noteAccess:async(db,note,uid)=>({canRead:note.shared===true||note.owner_id===uid}),
 		verifyToken: () => ({ ok: true, payload: { uid: 'owner-a' } }),
 		ok: value => ({ ok: true, ...value }),
 		fail: (code, message) => ({ ok: false, code, message })

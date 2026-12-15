@@ -267,6 +267,17 @@ export function createFogWindowEffect(host, layer) {
 	listen(host, 'pointermove', move, { passive: true })
 	listen(host, 'pointerleave', leave, { passive: true })
 	listen(host, 'pointercancel', leave, { passive: true })
+	// Native touch scrolling otherwise cancels pointermove after the first frame.
+	// One finger draws inside the glass; controls and multi-touch keep their defaults.
+	function touchMove(event) {
+		if (!canAnimate() || event.touches?.length !== 1 || event.target?.closest?.('button,a,input,textarea,[role="button"]')) return
+		if (event.cancelable) event.preventDefault()
+		move(event.touches[0])
+	}
+	listen(host, 'touchstart', event => { if (event.touches?.length === 1) move(event.touches[0]); else leave() }, { passive: true })
+	listen(host, 'touchmove', touchMove, { passive: false })
+	listen(host, 'touchend', leave, { passive: true })
+	listen(host, 'touchcancel', leave, { passive: true })
 	listen(doc, 'scroll', rebasePointer, { passive: true, capture: true })
 	listen(doc, 'visibilitychange', sync)
 	listen(win, 'focus', sync)

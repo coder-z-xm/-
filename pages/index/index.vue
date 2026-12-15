@@ -4,8 +4,6 @@
 		<app-header active="home" action="新建笔记" @action="create" />
 
 		<view class="hero-band">
-			<view class="hero-bands"></view>
-			<geometry-art kind="crest" class="hero-corner" />
 
 			<view class="shell">
 				<!-- 首屏 -->
@@ -16,13 +14,12 @@
 						</view>
 						<text class="title-english" lang="en">Let every idea find its place.</text>
 
-						<text class="hero-desc">
-							一间安静的线上书房：记录、归档，再把值得的部分分享出去。
-						</text>
-
+						<handwritten-intro />
+						<view class="hero-action-scene"><view class="hero-bands-soft" aria-hidden="true"><view class="hero-bands"></view></view><geometry-art kind="crest" class="hero-corner" />
 						<view class="hero-actions">
 							<view class="btn btn-primary" @click="create">开始书写</view>
 							<view class="btn btn-ghost" @click="goNotes">浏览笔记仓库</view>
+						</view>
 						</view>
 					</view>
 
@@ -64,8 +61,13 @@
 			<view class="rule"></view>
 
 			<!-- 中部背景：动态书页螺旋 + 知识树功能叙述 -->
-			<view class="knowledge-book" role="region" aria-label="知识树与功能翻阅卡组" tabindex="0">
-			<view ref="knowledgeStack" class="knowledge-stack" @touchstart.passive="startKnowledgeSwipe" @touchend.passive="endKnowledgeSwipe">
+			<view ref="knowledgeWindow" class="knowledge-book" role="region" aria-label="知识树与功能浏览" tabindex="0">
+			<view class="knowledge-rail" aria-label="滚动选择功能">
+				<view class="knowledge-track"><view class="knowledge-progress" aria-hidden="true"><view :style="{ top: knowledgeIndex / knowledgeTitles.length * 100 + '%', height: 100 / knowledgeTitles.length + '%' }"></view></view></view>
+				<view v-for="(name, index) in knowledgeTitles" :key="name" data-knowledge-stop class="knowledge-stop" :class="{ 'is-current': knowledgeIndex === index }"><button :aria-pressed="String(knowledgeIndex === index)" @click="selectKnowledge(index)"><text>{{ pad(index + 1) }}</text><text>{{ name }}</text></button></view>
+			</view>
+			<view class="knowledge-preview">
+			<view class="knowledge-stack">
 			<view class="spiral-section book-page" :class="bookPosition(0)" :inert="knowledgeIndex !== 0 ? '' : null" :aria-hidden="String(knowledgeIndex !== 0)">
 				<view class="spiral-art" aria-hidden="true">
 					<view class="page-spiral">
@@ -80,8 +82,9 @@
 
 				<view class="spiral-content">
 					<view class="section-title-wrap">
+						<text class="eyebrow" lang="en">Knowledge Tree</text>
 						<text class="section-title">把散落的想法，拖成一棵会生长的树。</text>
-						<text class="heading-english" lang="en">Knowledge Tree</text>
+						<text class="heading-english" lang="en">One thought leads onward.</text>
 					</view>
 
 					<text class="hero-desc">
@@ -92,32 +95,36 @@
 
 					<view class="lab-card book-page book-feature-page" :class="bookPosition(1)" :inert="knowledgeIndex !== 1 ? '' : null" :aria-hidden="String(knowledgeIndex !== 1)">
 						<geometry-art kind="loops" class="lab-art" />
+						<text class="eyebrow" lang="en">KNOWLEDGE HEATMAP</text>
 						<text class="lab-title">让反复出现的知识，慢慢显出温度。</text>
-						<text class="heading-english" lang="en">KNOWLEDGE HEATMAP</text>
+						<text class="heading-english" lang="en">Return. Discover more.</text>
 						<text class="lab-desc">把笔记里反复出现的知识点聚在一起，让关联笔记和最近记录留下深浅不同的痕迹。你可以顺着热度回看内容，找到经常思考的主题，也看见那些值得再次拾起的角落。</text>
 						<button class="lab-link book-link" @click="goHeatmap">打开热力图 →</button>
 					</view>
 
 					<view class="lab-card book-page book-feature-page" :class="bookPosition(2)" :inert="knowledgeIndex !== 2 ? '' : null" :aria-hidden="String(knowledgeIndex !== 2)">
 						<geometry-art kind="sweep" class="lab-art" />
+						<text class="eyebrow" lang="en">FORMULAB</text>
 						<text class="lab-title">把抽象的公式，变成可以观察的变化。</text>
-						<text class="heading-english" lang="en">FORMULAB</text>
+						<text class="heading-english" lang="en">Change. Observe. Learn.</text>
 						<text class="lab-desc">改一改参数，看看公式里的每个数怎样影响曲线。振幅、频率、位置和形状不再只停留在纸上；你可以观察图像、试着比较，再把需要的公式放回笔记，让推导和直觉一起留下来。</text>
 						<button class="lab-link book-link" @click="goLab">打开公式实验室 →</button>
 					</view>
 
 					<view class="lab-card book-page book-feature-page" :class="bookPosition(3)" :inert="knowledgeIndex !== 3 ? '' : null" :aria-hidden="String(knowledgeIndex !== 3)">
 						<geometry-art kind="prism" class="lab-art" />
+						<text class="eyebrow" lang="en">KNOWLEDGE MAP</text>
 						<text class="lab-title">顺着知识的枝条，找到想法之间的联系。</text>
-						<text class="heading-english" lang="en">KNOWLEDGE MAP</text>
+						<text class="heading-english" lang="en">Connect what you know.</text>
 						<text class="lab-desc">从同一个根节点出发，把每篇笔记放到适合它的位置。拖动枝条整理思路，平移、缩放查看整张地图；需要时撤销刚才的调整。分类写在枝上，布局留在这台设备上，下次回来还能接着整理。</text>
 						<button class="lab-link book-link" @click="goTree">打开知识树 →</button>
 					</view>
 
 					<view class="lab-card lab-card-palette book-page book-feature-page" :class="bookPosition(4)" :inert="knowledgeIndex !== 4 ? '' : null" :aria-hidden="String(knowledgeIndex !== 4)">
 						<geometry-art kind="petals" class="lab-art" />
+						<text class="eyebrow" lang="en">APPEARANCE</text>
 						<text class="lab-title">为此刻的思考，换一种合适的底色。</text>
-						<text class="heading-english" lang="en">APPEARANCE</text>
+						<text class="heading-english" lang="en">A new shade. A new thought.</text>
 						<text class="lab-desc">在靛蓝、苔绿、珊瑚和琥珀之间，选一种适合此刻的颜色。白天与夜晚各有深浅，也可以交给自动轮播，每二十秒换一套。页面、按钮和选项一起跟随，让阅读与书写保持同一种节奏。</text>
 
 						<view class="lab-palettes">
@@ -151,42 +158,41 @@
 
 					<view class="lab-card book-page book-feature-page" :class="bookPosition(5)" :inert="knowledgeIndex !== 5 ? '' : null" :aria-hidden="String(knowledgeIndex !== 5)">
 						<geometry-art kind="cone" class="lab-art" />
+						<text class="eyebrow" lang="en">FILE IMPORT</text>
 						<text class="lab-title">把散落的文件，收进同一间书房。</text>
-						<text class="heading-english" lang="en">FILE IMPORT</text>
+						<text class="heading-english" lang="en">Gather what matters.</text>
 						<text class="lab-desc">把 Markdown 变成可以继续编辑的正文，把图片和 PDF 留作笔记附件。多篇 Markdown 也能在笔记仓库里按文件夹批量导入，沿用原来的目录分类；整理好的内容先保存在本机，再由你决定如何分享。</text>
 						<button class="lab-link book-link" @click="goImport">打开批量导入 →</button>
 					</view>
 
 					<view class="lab-card book-page book-feature-page" :class="bookPosition(6)" :inert="knowledgeIndex !== 6 ? '' : null" :aria-hidden="String(knowledgeIndex !== 6)">
 						<geometry-art kind="portal" class="lab-art" />
+						<text class="eyebrow" lang="en">IDENTITY</text>
 						<text class="lab-title">让自己的笔记，跟着同一个账号走。</text>
-						<text class="heading-english" lang="en">IDENTITY</text>
+						<text class="heading-english" lang="en">Take your thoughts along.</text>
 						<text class="lab-desc">用知序账号保存自己的身份，也在 Segplus 里继续使用它。笔记先留在本机，连接云服务后再同步；新笔记默认私有，是否公开由你决定。登录、退出和资料修改共用一个入口，让归属和权限清楚地跟着账号走。</text>
 						<button class="lab-link book-link" @click="goLogin">打开登录 →</button>
 					</view>
 
 					<view class="lab-card book-page book-feature-page" :class="bookPosition(7)" :inert="knowledgeIndex !== 7 ? '' : null" :aria-hidden="String(knowledgeIndex !== 7)">
 						<geometry-art kind="knot" class="lab-art" />
+						<text class="eyebrow" lang="en">SEGPLUS</text>
 						<text class="lab-title">把长长的源码，拆成读得懂的段落。</text>
-						<text class="heading-english" lang="en">SEGPLUS</text>
+						<text class="heading-english" lang="en">Read one piece at a time.</text>
 						<text class="lab-desc">导入一个源码文件，或把整个目录带进来，让函数和类各自成为便于阅读的段落。沿着文件树浏览，用语法高亮辨认结构，再展开需要细看的部分。阅读可以留在本地，登录后也能使用云端代码库与只读分享。</text>
 						<button class="lab-link book-link" @click="goSegplus">打开 segplus →</button>
 					</view>
 
-					<view class="lab-card lab-card-reserved book-page book-feature-page" :class="bookPosition(8)" :inert="knowledgeIndex !== 8 ? '' : null" :aria-hidden="String(knowledgeIndex !== 8)">
+					<view class="lab-card book-page book-feature-page" :class="bookPosition(8)" :inert="knowledgeIndex !== 8 ? '' : null" :aria-hidden="String(knowledgeIndex !== 8)">
 						<geometry-art kind="steps" class="lab-art" />
-						<text class="lab-title">下一种可能，留给还没出现的想法。</text>
-						<text class="heading-english" lang="en">COMING NEXT</text>
-						<text class="lab-desc">有些想法还没有名字，也不急着马上填满。这里留一张空白的卡片，等下一次整理笔记时，出现一个真正需要的功能。先把眼前的内容收好，新的用途会慢慢长出来。</text>
+						<text class="eyebrow" lang="en">PRDONE FLOW</text>
+						<text class="lab-title">把待办清单，整理成可实现的计划。</text>
+						<text class="heading-english" lang="en">Small steps make ideas real.</text>
+						<text class="lab-desc">管理待办与优先级，生成实施顺序、验收清单和 PRD；支持 Mermaid 高亮、预览与图片导出。</text><button class="lab-link book-link" @click="goPrdone">打开 PRdone Flow →</button>
 					</view>
 				</view>
-				<view class="book-navigation">
-					<view class="book-dots" aria-label="选择功能卡">
-						<button v-for="(name, index) in knowledgeTitles" :key="name" class="book-dot" role="button" tabindex="0" :class="{ 'is-active': knowledgeIndex === index }" :aria-label="'第 ' + (index + 1) + ' 张：' + name" :aria-pressed="String(knowledgeIndex === index)" @click="knowledgeIndex = index" @keydown.enter.stop.prevent="knowledgeIndex = index" @keydown.space.stop.prevent="knowledgeIndex = index"><view></view></button>
-					</view>
-					<text class="book-hint">左右滑动翻牌 · 点击圆点切换</text>
-					<text class="book-sr" aria-live="polite">{{ knowledgeTitles[knowledgeIndex] }}，第 {{ knowledgeIndex + 1 }} 张，共 9 张</text>
-				</view>
+
+			</view>
 			</view>
 
 			<!-- 功能一览 -->
@@ -194,8 +200,9 @@
 				<geometry-art kind="ribbon" class="feature-ribbon" />
 				<view class="section-head">
 					<view class="section-title-wrap">
+						<text class="eyebrow" lang="en">Feature Index</text>
 						<text class="section-title">功能一览</text>
-						<text class="heading-english" lang="en">Feature Index</text>
+						<text class="heading-english" lang="en">Every tool opens a door.</text>
 					</view>
 				</view>
 
@@ -203,11 +210,11 @@
 					<view class="lab-card" @click="goHeatmap">
 						<geometry-art kind="loops" class="lab-art" />
 						<view class="lab-card-top">
-							<text class="lab-index">01</text>
+							<view class="lab-index" aria-label="Feature 01"><text class="serial-label">NO.</text><view class="serial-value" data-number="01"><text class="serial-digit">01</text></view></view>
 							<text class="lab-arrow">↗</text>
 						</view>
+						<text class="eyebrow" lang="en">Knowledge Heatmap</text>
 						<text class="lab-title">热力图</text>
-						<text class="heading-english" lang="en">Knowledge Heatmap</text>
 						<text class="lab-desc">按你的真实笔记聚合知识点，结合关联笔记与最近记录显示热度。</text>
 						<text class="lab-link">打开热力图 →</text>
 					</view>
@@ -215,11 +222,11 @@
 					<view class="lab-card" @click="goLab">
 						<geometry-art kind="sweep" class="lab-art" />
 						<view class="lab-card-top">
-							<text class="lab-index">02</text>
+							<view class="lab-index" aria-label="Feature 02"><text class="serial-label">NO.</text><view class="serial-value" data-number="02"><text class="serial-digit">02</text></view></view>
 							<text class="lab-arrow">↗</text>
 						</view>
+						<text class="eyebrow" lang="en">FormulaLab</text>
 						<text class="lab-title">Formulab实验室</text>
-						<text class="heading-english" lang="en">FormulaLab</text>
 						<text class="lab-desc">改一改振幅和频率，公式、曲线和周期会一起变化。</text>
 						<text class="lab-link">打开卡片 →</text>
 					</view>
@@ -227,11 +234,11 @@
 					<view class="lab-card" @click="goTree">
 						<geometry-art kind="prism" class="lab-art" />
 						<view class="lab-card-top">
-							<text class="lab-index">03</text>
+							<view class="lab-index" aria-label="Feature 03"><text class="serial-label">NO.</text><view class="serial-value" data-number="03"><text class="serial-digit">03</text></view></view>
 							<text class="lab-arrow">↗</text>
 						</view>
+						<text class="eyebrow" lang="en">KMatch Tree</text>
 						<text class="lab-title">KMatch树</text>
-						<text class="heading-english" lang="en">KMatch Tree</text>
 						<text class="lab-desc">每篇笔记是一根一级枝，可拖动整理、平移缩放，也能撤销重做。</text>
 						<text class="lab-link">打开知识树 →</text>
 					</view>
@@ -239,11 +246,11 @@
 					<view class="lab-card lab-card-palette">
 						<geometry-art kind="petals" class="lab-art" />
 						<view class="lab-card-top">
-							<text class="lab-index">04</text>
+							<view class="lab-index" aria-label="Feature 04"><text class="serial-label">NO.</text><view class="serial-value" data-number="04"><text class="serial-digit">04</text></view></view>
 							<text class="lab-arrow">✦</text>
 						</view>
+						<text class="eyebrow" lang="en">Appearance</text>
 						<text class="lab-title">多种皮肤选择</text>
-						<text class="heading-english" lang="en">Appearance</text>
 						<text class="lab-desc">自动每 20 秒轮播四套配色，也可以手动指定一套。</text>
 
 						<view class="lab-palettes">
@@ -278,11 +285,11 @@
 					<view class="lab-card" @click="goImport">
 						<geometry-art kind="cone" class="lab-art" />
 						<view class="lab-card-top">
-							<text class="lab-index">05</text>
+							<view class="lab-index" aria-label="Feature 05"><text class="serial-label">NO.</text><view class="serial-value" data-number="05"><text class="serial-digit">05</text></view></view>
 							<text class="lab-arrow">↗</text>
 						</view>
+						<text class="eyebrow" lang="en">Local File Import</text>
 						<text class="lab-title">本地文件导入</text>
-						<text class="heading-english" lang="en">Local File Import</text>
 						<text class="lab-desc">批量导入文件、文件夹或预处理包；MD 并入正文，图片与 PDF 存为本机附件。</text>
 						<text class="lab-link">打开批量导入 →</text>
 					</view>
@@ -290,11 +297,11 @@
 					<view class="lab-card" @click="goLogin">
 						<geometry-art kind="portal" class="lab-art" />
 						<view class="lab-card-top">
-							<text class="lab-index">06</text>
+							<view class="lab-index" aria-label="Feature 06"><text class="serial-label">NO.</text><view class="serial-value" data-number="06"><text class="serial-digit">06</text></view></view>
 							<text class="lab-arrow">↗</text>
 						</view>
+						<text class="eyebrow" lang="en">Cloud Account &amp; Permissions</text>
 						<text class="lab-title">云端账号与权限</text>
-						<text class="heading-english" lang="en">Cloud Account &amp; Permissions</text>
 						<text class="lab-desc">账号与笔记同步已接入，作者权限在服务端校验；能否使用以实际服务状态为准。</text>
 						<text class="lab-link">打开登录 →</text>
 					</view>
@@ -302,7 +309,7 @@
 					<view class="lab-card" @click="goSegplus">
 						<geometry-art kind="knot" class="lab-art" />
 						<view class="lab-card-top">
-							<text class="lab-index">07</text>
+							<view class="lab-index" aria-label="Feature 07"><text class="serial-label">NO.</text><view class="serial-value" data-number="07"><text class="serial-digit">07</text></view></view>
 							<text class="lab-arrow">↗</text>
 						</view>
 						<text class="lab-title">segplus IDE</text>
@@ -310,14 +317,16 @@
 						<text class="lab-link">打开 segplus →</text>
 					</view>
 
-					<view class="lab-card lab-card-reserved">
+					<view class="lab-card" @click="goPrdone">
 						<geometry-art kind="steps" class="lab-art" />
 						<view class="lab-card-top">
-							<text class="lab-index">08</text>
+							<view class="lab-index" aria-label="Feature 08"><text class="serial-label">NO.</text><view class="serial-value" data-number="08"><text class="serial-digit">08</text></view></view>
 							<text class="lab-arrow">↗</text>
 						</view>
-						<text class="lab-title">预留位置</text>
-						<text class="heading-english" lang="en">Coming Next</text>
+						<text class="eyebrow" lang="en">Todo to PRD</text>
+						<text class="lab-title">PRdone Flow</text>
+						<text class="lab-desc">管理待办和优先级，生成 PRD 与实施路线图，支持 Mermaid 预览与导出。</text>
+						<text class="lab-link">打开 PRdone Flow →</text>
 					</view>
 				</view>
 			</view>
@@ -330,13 +339,14 @@
 				<geometry-art kind="facets" class="featured-prism" />
 				<view class="section-head">
 					<view class="section-title-wrap">
+						<text class="eyebrow" lang="en">Featured</text>
 						<text class="section-title">本周精选</text>
-						<text class="heading-english" lang="en">Featured</text>
+						<text class="heading-english" lang="en">Good ideas deserve time.</text>
 					</view>
 					<text class="text-link" @click="goShare">发现更多 →</text>
 				</view>
 
-				<view ref="featureStage" class="feature-stage">
+				<view ref="featureStage" class="feature-stage" tabindex="0" role="region" aria-label="本周精选，左右拖动或使用方向键" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
 					<view class="feature-deck">
 						<view
 							v-for="(note, index) in featuredNotes"
@@ -390,21 +400,25 @@
 				<geometry-art kind="folds" class="recent-folds" />
 				<view class="section-head">
 					<view class="section-title-wrap">
+						<text class="eyebrow" lang="en">Recent</text>
 						<text class="section-title">最近更新</text>
-						<text class="heading-english" lang="en">Recent</text>
+						<text class="heading-english" lang="en">Let a thought keep growing.</text>
 					</view>
 					<text class="text-link" @click="goNotes">全部笔记 →</text>
 				</view>
 
+				<note-card-stack ref="recentStack" v-model="selectedRecentId" :notes="notes" :active="homeActive" @locate="locateRecentNote" @open="detail"><spaced-review :notes="notes" :active="homeActive" /></note-card-stack>
 				<view class="note-list">
 					<view
 						class="note"
+						:class="{ 'is-stack-selected': selectedRecentId === note.id }"
+						:id="'recent-note-' + index" :data-note-row="note.id"
 						v-for="(note, index) in notes"
 						:key="note.id"
 						@click="detail(note.id)"
 						@contextmenu.prevent="requestNoteDelete(note)"
 					>
-						<text class="note-index">{{ pad(index + 1) }}</text>
+						<view class="note-index" :aria-label="'第 '+(index+1)+' 条笔记'"><text class="note-index-label">NO.</text><text class="note-index-value">{{ pad(index + 1) }}</text></view>
 
 						<view class="note-mark" :class="'note-mark-' + index % 3" aria-hidden="true"><view class="mark-tile"></view><view class="mark-tile"></view><view class="mark-tile"></view></view>
 
@@ -416,11 +430,12 @@
 							>
 						</view>
 
-						<note-actions :note="note" compact />
+						<view class="note-actions-slot"><button class="note-card-preview" :aria-label="'在卡片中预览：' + note.title" @click.stop="previewRecentNote(note.id)">卡片 ↗</button><note-actions :note="note" compact /></view>
 						<text class="note-arrow">→</text>
 					</view>
 				</view>
 			</view>
+			<history-timeline :notes="notes" />
 			<view class="geometry-afterword" aria-hidden="true"><view v-for="layer in 3" :key="layer" class="afterword-layer" :style="{ '--layer': layer - 1 }"></view></view>
 		</view>
 		<app-footer />
@@ -429,7 +444,7 @@
 
 <script setup>
 import AppFooter from '../../components/app-footer/app-footer.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, openNewNote, visibleNotes as notes } from '../../src/core/notesStore.js'
 import { requestNoteDelete } from '../../src/core/noteActions.js'
@@ -449,37 +464,51 @@ import AppHeader from '../../components/app-header/app-header.vue'
 import GeometryArt from '../../components/geometry-art/geometry-art.vue'
 import HeroWordmark from '../../components/hero-wordmark/hero-wordmark.vue'
 import FogWindowEffect from '../../components/fog-window-effect/fog-window-effect.vue'
+import NoteCardStack from '../../components/note-card-stack/note-card-stack.vue'
 import NoteActions from '../../components/note-actions/note-actions.vue'
 import { notePreviewText } from '../../src/core/noteDocument.js'
 import { featuredCommunityNotes } from '../../src/data/sharedSamples.js'
 import { user, ensureUserLoaded } from '../../src/core/userStore.js'
 import { createHorizontalPager } from '../../src/core/horizontalPager.js'
-import { createEntranceReveal } from '../../src/core/entranceReveal.js'
+import { createCoverflow } from '../../src/core/coverflow.js'
+import { bindScrollFeatureWindow } from '../../src/core/scrollFeatureWindow.js'
+import HistoryTimeline from '../../components/history-timeline/history-timeline.vue'
+import SpacedReview from '../../components/spaced-review/spaced-review.vue'
+import HandwrittenIntro from '../../components/handwritten-intro/handwritten-intro.vue'
+import { reviewState } from '../../src/core/reviewStore.js'
 const featuredNotes = computed(() => featuredCommunityNotes(notes, user.id))
+const recentStack = ref(null), selectedRecentId = ref('')
+watch(() => reviewState.focusRequested, async value => { if (value) { await nextTick(); recentStack.value?.expand() } }, { immediate: true })
+function previewRecentNote(id) {
+	selectedRecentId.value = id; recentStack.value?.select(id)
+	// #ifdef H5
+	const element = recentStack.value?.$el
+	element?.scrollIntoView?.({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+	// #endif
+}
+function locateRecentNote(id) {
+	const index = notes.findIndex(note => note.id === id); if (index < 0) return
+	selectedRecentId.value = id
+	// #ifdef H5
+	const target = (homePage.value?.$el || homePage.value)?.querySelectorAll('[data-note-row]')
+	const row = Array.from(target || []).find(node => node.getAttribute('data-note-row') === id)
+	row?.scrollIntoView?.({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+	return
+	// #endif
+	// #ifndef H5
+	uni.pageScrollTo({ selector: '#recent-note-' + index, duration: 250 })
+	// #endif
+}
 const homePage = ref(null)
 const homeActive = ref(true)
 const fogVisit = ref(0)
-let stopEntrance
+let carousel, scrollFeatures
+const knowledgeWindow = ref(null)
+function selectKnowledge(index) { if (typeof window !== 'undefined' && window.innerWidth > 760) scrollFeatures?.select(index); knowledgeIndex.value = index }
 
 const knowledgeIndex = ref(0)
-const knowledgeTitles = ['知识树', '热力图', 'Formulab 实验室', 'KMatch 树', '多种皮肤选择', '本地文件导入', '云端账号与权限', 'segplus IDE', '预留位置']
-function turnKnowledge(direction) { knowledgeIndex.value = (knowledgeIndex.value + direction + knowledgeTitles.length) % knowledgeTitles.length }
-function bookPosition(index) {
-	const diff = (index - knowledgeIndex.value + knowledgeTitles.length) % knowledgeTitles.length
-	return diff === 0 ? 'book-current' : diff === 1 ? 'book-next' : diff === 2 ? 'book-third' : 'book-hidden'
-}
-let knowledgeTouch = null
-function startKnowledgeSwipe(event) {
-	knowledgeTouch = event.target?.closest?.('button, .lab-palettes') ? null : event.touches?.[0]
-}
-function endKnowledgeSwipe(event) {
-	const end = event.changedTouches?.[0], start = knowledgeTouch
-	knowledgeTouch = null
-	if (!start || !end) return
-	const dx = end.clientX - start.clientX, dy = end.clientY - start.clientY
-	if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.3) turnKnowledge(dx < 0 ? 1 : -1)
-}
-
+const knowledgeTitles = ['知识树', '热力图', 'Formulab 实验室', 'KMatch 树', '多种皮肤选择', '本地文件导入', '云端账号与权限', 'segplus IDE', 'PRdone Flow']
+function bookPosition(index) { return index === knowledgeIndex.value ? 'book-current' : 'book-hidden' }
 onShow(() => {
 	homeActive.value = true
 	fogVisit.value++
@@ -506,16 +535,17 @@ function cardPosition(index) {
 }
 
 function shuffle(step) {
+	if (carousel) { carousel.step(step); return }
 	if (!featuredNotes.value.length) return
 	activeIndex.value = (activeIndex.value + step + featuredNotes.value.length) % featuredNotes.value.length
 }
 
 function goCard(index) {
+	if (carousel) { carousel.select(index); return }
 	activeIndex.value = index
 }
 
 const onWheel = createHorizontalPager(shuffle)
-const onKnowledgeWheel = createHorizontalPager(turnKnowledge)
 
 // 手机触摸横滑
 let touchStartX = 0
@@ -524,6 +554,7 @@ let touchLocked = false
 let suppressClick = false
 
 function onTouchStart(event) {
+	if (carousel) return
 	if (event.target?.closest?.('.note-actions, button, [role="button"]')) { touchStartX = null; return }
 	const touch = event.touches && event.touches[0]
 
@@ -534,6 +565,7 @@ function onTouchStart(event) {
 }
 
 function onTouchEnd(event) {
+	if (carousel) return
 	if (touchLocked || touchStartX === null || event.target?.closest?.('.note-actions, button, [role="button"]')) return
 
 	const touch = event.changedTouches && event.changedTouches[0]
@@ -563,42 +595,22 @@ function openCard(id) {
 
 // uni-app 的 @wheel 在 H5 视图上不一定绑定成功，直接挂原生监听
 const featureStage = ref(null)
-const knowledgeStack = ref(null)
 let wheelTarget = null
-let knowledgeWheelTarget = null
-let knowledgeKeyTarget = null
-function onKnowledgeKeydown(event) {
-	if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-		event.preventDefault(); turnKnowledge(event.key === 'ArrowLeft' ? -1 : 1)
-	} else if (['Enter', ' '].includes(event.key) && event.target.closest?.('.book-dot')) {
-		event.preventDefault(); event.target.closest('.book-dot').click()
-	}
-}
-
 onMounted(() => {
 	// #ifdef H5
-	stopEntrance = createEntranceReveal(homePage.value?.$el || homePage.value, { offset: 0 })
 	const instance = featureStage.value
 	const target = instance && (instance.$el || instance)
-	const knowledge = knowledgeStack.value
-	knowledgeWheelTarget = knowledge && (knowledge.$el || knowledge)
-	knowledgeWheelTarget?.addEventListener('wheel', onKnowledgeWheel, { passive: false })
-	knowledgeKeyTarget = knowledgeWheelTarget?.closest('.knowledge-book')
-	knowledgeKeyTarget?.addEventListener('keydown', onKnowledgeKeydown)
+	scrollFeatures = bindScrollFeatureWindow(knowledgeWindow.value?.$el || knowledgeWindow.value, index => { knowledgeIndex.value = index }, { active: () => homeActive.value })
 
 	if (target && target.addEventListener) {
 		wheelTarget = target
-		target.addEventListener('wheel', onWheel, { passive: false })
-		target.addEventListener('touchstart', onTouchStart, { passive: true })
-		target.addEventListener('touchend', onTouchEnd, { passive: true })
+		carousel = createCoverflow(target, { initial: activeIndex.value, onChange: index => { activeIndex.value = index } })
 	}
 	// #endif
 })
 
 onBeforeUnmount(() => {
-	stopEntrance?.()
-	knowledgeWheelTarget?.removeEventListener('wheel', onKnowledgeWheel)
-	knowledgeKeyTarget?.removeEventListener('keydown', onKnowledgeKeydown)
+	carousel?.destroy(); scrollFeatures?.destroy()
 	if (wheelTarget) {
 		wheelTarget.removeEventListener('wheel', onWheel)
 		wheelTarget.removeEventListener('touchstart', onTouchStart)
@@ -606,6 +618,9 @@ onBeforeUnmount(() => {
 		wheelTarget = null
 	}
 })
+
+watch(homeActive, value => { carousel?.setActive(value); if (value) scrollFeatures?.refresh() })
+watch(() => featuredNotes.value.map(note => note.id).join(','), () => { carousel?.select(0); carousel?.refresh() }, { flush: 'post' })
 
 function noteLikes(note) {
 	return likeCount(note.id)
@@ -682,6 +697,8 @@ function goLogin() {
 	uni.navigateTo({ url: '/pages/login/login' })
 }
 
+function goPrdone() { uni.navigateTo({ url: '/prdone-app/pages/index/index' }) }
+
 function goSegplus() {
 	uni.navigateTo({ url: '/segplus-app/pages/index/index' })
 }
@@ -697,6 +714,8 @@ function create() {
 
 <style scoped>
 .page-home {
+	overflow: clip;
+	overflow-anchor: none;
 	--home-canvas: #ffffff;
 	--home-frame-bg: #ffffff;
 	--home-frame-line: rgba(25, 25, 28, .2);
@@ -903,6 +922,7 @@ function create() {
 .featured-section > .section-head,
 .featured-section > .feature-stage,
 .recent-section > .section-head,
+.recent-section > .recent-card-view,
 .recent-section > .note-list {
 	position: relative;
 	z-index: 1;
@@ -1665,15 +1685,6 @@ function create() {
 .knowledge-book .lab-palettes { max-width: 60%; }
 .book-link { align-self: flex-start; margin: 10px 0 0; padding: 10px 16px; min-height: 44px; line-height: var(--type-cta-line); font-size: var(--type-cta-size); background: var(--blue-wash); color: var(--blue); border: 1px solid var(--blue-line); border-radius: var(--r-sm); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
 .book-link::after { border: 0; }
-.book-navigation { position: relative; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 0; margin-top: 20px; }
-.book-dots { display: flex; align-items: center; justify-content: center; gap: 0; }
-.book-dot { display: flex; align-items: center; justify-content: center; margin: 0; padding: 12px 7px; width: 32px; height: 44px; min-height: 44px; border: 0; background: transparent; transition: width .3s ease; }
-.book-dot::after { border: 0; }
-.book-dot > view { width: 10px; height: 10px; border-radius: 99px; background: var(--faint); opacity: .6; transition: width .3s ease, background .3s ease, opacity .3s ease; }
-.book-dot.is-active { width: 48px; }
-.book-dot.is-active > view { width: 32px; background: var(--blue); opacity: 1; box-shadow: 0 0 0 1px var(--blue-line); }
-.book-hint { color: var(--faint); font-size: var(--type-caption-size); font-family: var(--font-mono); letter-spacing: var(--type-caption-track); line-height: var(--type-caption-line); font-weight: var(--type-caption-weight); }
-.book-sr { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 @media (max-width: 700px) {
 	.knowledge-stack { height: 600px; margin-left: 4px; margin-right: 4px; }
 	.knowledge-book .spiral-content { padding: 30px 25px; max-width: 100%; justify-content: flex-start; }
@@ -1895,10 +1906,10 @@ function create() {
 	display: block;
 	margin-top: 26px;
 	font-family: var(--font-display);
-	font-size: var(--type-h2-size);
-	font-weight: var(--type-h2-weight);
-	line-height: var(--type-h2-line);
-	letter-spacing: var(--type-h2-track);
+	font-size: var(--type-h3-size);
+	font-weight: var(--type-h3-weight);
+	line-height: var(--type-h3-line);
+	letter-spacing: var(--type-h3-track);
 }
 
 .feature-desc {
@@ -2001,8 +2012,10 @@ function create() {
 .note {
 	display: flex;
 	align-items: center;
-	gap: 16px;
-	padding: 20px 2px;
+	gap: 20px;
+	min-height:120px;
+	box-sizing:border-box;
+	padding: 26px 6px;
 	border-bottom: 1px solid var(--line);
 	cursor: pointer;
 	transition: background-color 0.2s ease;
@@ -2013,7 +2026,7 @@ function create() {
 }
 
 .note-index {
-	width: 26px;
+	width: 34px;
 	flex-shrink: 0;
 	font-family: var(--font-mono);
 	font-size: var(--type-meta-size);
@@ -2022,6 +2035,9 @@ function create() {
 	letter-spacing: var(--type-meta-track);
 	font-weight: var(--type-meta-weight);
 }
+.note-index-label{display:block;font:500 8px/12px var(--font-latin);letter-spacing:.16em;color:var(--faint);margin-bottom:3px}
+.note-index-value{display:block;font:500 25px/1 var(--font-display);letter-spacing:-.07em;font-variant-numeric:tabular-nums;color:transparent;-webkit-text-stroke:.7px var(--muted)}
+.note.is-stack-selected .note-index-value,.note:hover .note-index-value{color:var(--blue);-webkit-text-stroke:0}
 
 .note-mark {
 	background: linear-gradient(135deg, var(--tint-top), var(--tint-bottom));
@@ -2055,16 +2071,17 @@ function create() {
 	flex: 1;
 	min-width: 0;
 }
+.note-actions-slot { display: flex; flex-shrink: 0; }
 
 .note-title {
 	display: block;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
-	font-size: var(--type-h4-size);
+	font-size: clamp(16px, 1.6vw, 18px);
 	font-weight: var(--type-h4-weight);
 	letter-spacing: var(--type-h4-track);
-	line-height: var(--type-h4-line);
+	line-height: 1.4;
 }
 
 .note-desc {
@@ -2240,10 +2257,10 @@ function create() {
 
 	.feature-title {
 		margin-top: 20px;
-		font-size: var(--type-h2-size);
-		line-height: var(--type-h2-line);
-		letter-spacing: var(--type-h2-track);
-		font-weight: var(--type-h2-weight);
+		font-size: var(--type-h3-size);
+		line-height: var(--type-h3-line);
+		letter-spacing: var(--type-h3-track);
+		font-weight: var(--type-h3-weight);
 	}
 }
 
@@ -2311,7 +2328,9 @@ function create() {
 .page-home .feature-desc,
 .page-home .feature-foot,
 .page-home .feature-dots { color: var(--muted); }
-.page-home .feature-index { color: var(--ink); opacity: .055; }
+.page-home .feature-index { color: transparent; opacity: 1; -webkit-text-stroke: 1px var(--ink); --index-fill: 0%; }
+.page-home .feature-card.is-active .feature-index { --index-fill: 100%; }
+.page-home .feature-card .feature-index { color: color-mix(in srgb, var(--ink) var(--flow-focus, var(--index-fill)), transparent); }
 .page-home .feature-foot { border-top-color: var(--line); }
 .page-home .pill-light { background: transparent; color: var(--ink); }
 .page-home .btn,
@@ -2349,4 +2368,71 @@ function create() {
 @media (prefers-reduced-motion: reduce) {
 	.page-home .hero-side::after { transition: none; }
 }
+/* Scroll-driven feature window: original cards remain the preview content. */
+.knowledge-book { isolation: isolate; overflow: clip; display: grid; grid-template-columns: minmax(155px, .25fr) minmax(0,1fr); gap: 30px; align-items: start; }
+.knowledge-rail { position: relative; padding-left: 18px; }
+.knowledge-track { position: absolute; inset: 0 auto 0 0; width: 3px; pointer-events: none; }
+.knowledge-progress { position: sticky; top: 130px; height: min(430px, calc(100vh - 180px)); width: 3px; background: var(--line-strong); margin: 0; }
+.knowledge-progress > view { position: absolute; width: 100%; background: var(--blue); transition: top .25s ease; }
+.knowledge-stop { min-height: 220px; display: flex; align-items: center; opacity: .35; transition: opacity .4s ease; }
+.knowledge-stop.is-current { opacity: 1; }
+.knowledge-stop button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 12px; padding: 12px 4px; margin: 0; color: var(--ink); background: transparent; font: inherit; }
+.knowledge-stop button::after { border: 0; }
+.knowledge-stop button > text:first-child { font-size: 12px; color: var(--blue); }
+.knowledge-preview { position: sticky; top: 125px; min-width: 0; }
+.knowledge-stack { margin: 0; }
+.knowledge-book .book-current { transform: none; }
+.knowledge-book .book-next, .knowledge-book .book-third, .knowledge-book .book-hidden { transform: translateY(18px); opacity: 0; visibility: hidden; }
+.knowledge-book .book-feature-page { background: var(--home-canvas); }
+.feature-stage { overflow: hidden; padding: 20px 0 0; touch-action: pan-y; }
+.feature-deck { width: 60%; transform-style: preserve-3d; perspective: 4800px; }
+.feature-deck::before { display: none; }
+.feature-card { transition: box-shadow .3s ease; background: var(--home-canvas); color: var(--ink); border-color: var(--blue-line); }
+.feature-card:not(.is-active) .feature-body, .feature-card:not(.is-active) .feature-foot, .feature-card:not(.is-active) .feature-index { opacity: 1; }
+.feature-card.is-next, .feature-card.is-prev { filter: none; }
+.feature-card.flow-current { border-color: var(--blue); }
+@media (max-width: 760px) {
+ .knowledge-book { display: block; }
+ .knowledge-preview { position: relative; top: auto; }
+ .knowledge-rail { display: flex; overflow-x: auto; padding: 0; gap: 18px; scroll-snap-type: x proximity; }
+ .knowledge-progress { display: none; }
+ .knowledge-stop { min-height: 82px; flex: 0 0 auto; scroll-snap-align: center; }
+ .knowledge-stop button { flex-direction: row; align-items: center; }
+ .feature-deck { width: 76%; }
+ .recent-section .note { display: grid; grid-template-columns: 22px 32px minmax(0,1fr) 16px; column-gap: 9px; row-gap: 12px; }
+ .recent-section .note-mark { width: 32px; height: 40px; }
+ .recent-section .note-main { min-width: 0; }
+ .recent-section .note .note-actions-slot { grid-column: 3; grid-row: 2; justify-content: flex-end; flex-wrap: wrap; }
+ .recent-section .note-arrow { grid-column: 4; grid-row: 1; }
+ .note-title { white-space: normal; overflow-wrap: anywhere; }
+ .note-meta { overflow-wrap: anywhere; }
+ .section-head { gap: 14px; flex-wrap: wrap; }
+ .book-dots { max-width: 100%; flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { .knowledge-progress > view, .knowledge-stop { transition: none; } }
+.page-home .feature-title { color: color-mix(in srgb, var(--blue) var(--flow-focus, 100%), var(--ink)); }
+.page-home .feature-card { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) var(--flow-focus, 100%), var(--home-frame-line)); }
+.page-home .feature-card-art { opacity: calc(.4 + var(--flow-energy, 1) * .3); }
+.note-actions-slot { gap: 8px; }
+.note-card-preview { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 9px 12px; min-height: 40px; background: var(--home-canvas); color: var(--muted); border: 1px solid var(--line-strong); border-radius: 9px; font-family: inherit; font-size: 12px; line-height: 18px; white-space: nowrap; }
+.note-card-preview::after { border: 0; }
+.recent-section .note.is-stack-selected { position:relative;box-shadow:none; }
+.recent-section .note.is-stack-selected::before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:3px;background:var(--blue);pointer-events:none}
+.note.is-stack-selected .note-card-preview { color: var(--blue); border-color: var(--blue); }
+.lab-index{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.serial-label{font:600 8px/1.2 var(--font-mono);letter-spacing:.12em;color:var(--muted)}
+.serial-value{position:relative;display:inline-block;font:500 25px/1 var(--font-display);letter-spacing:-.07em;font-variant-numeric:tabular-nums;color:var(--muted);-webkit-text-stroke:0}
+.serial-value::before,.serial-value::after{content:attr(data-number);position:absolute;inset:0;opacity:0;pointer-events:none;background:linear-gradient(110deg,var(--hero-bands-b),var(--blue),var(--hero-bands-c));background-clip:text;-webkit-background-clip:text;color:transparent;transition:transform .24s ease,opacity .18s ease}
+.serial-value::before{clip-path:inset(0 0 calc(66.666% + .35px) 0)}
+.serial-value::after{clip-path:inset(calc(66.666% + .35px) 0 0 0)}
+.serial-digit{display:block;transition:transform .24s ease}
+.lab-card:hover .serial-digit,.lab-card:focus-within .serial-digit{clip-path:inset(calc(33.333% + .35px) 0 calc(33.333% + .35px) 0);background:linear-gradient(110deg,var(--hero-bands-b),var(--blue),var(--hero-bands-c));background-clip:text;-webkit-background-clip:text;color:transparent;transform:translateX(1px)}
+.lab-card:hover .serial-value::before,.lab-card:focus-within .serial-value::before{opacity:1;transform:translateX(-2px)}
+.lab-card:hover .serial-value::after,.lab-card:focus-within .serial-value::after{opacity:1;transform:translateX(-1px)}
+@media(prefers-reduced-motion:reduce){.serial-value::before,.serial-value::after,.serial-digit{transition:none}}
+.hero-action-scene{position:relative;margin-top:24px;padding:14px 0 24px;clip-path:inset(0 -100vw -1200px -100vw)}
+.hero-action-scene>.hero-bands{inset:0 auto auto 50%;width:100vw;height:900px;transform:translateX(-50%);pointer-events:none}
+.hero-action-scene .hero-actions{position:relative;z-index:1;margin-top:0}
+.hero-bands-soft{position:absolute;top:0;left:50%;width:100vw;height:900px;transform:translateX(-50%);pointer-events:none;-webkit-mask-image:linear-gradient(180deg,transparent,#000 110px,#000 65%,transparent);mask-image:linear-gradient(180deg,transparent,#000 110px,#000 65%,transparent)}
+.hero-bands-soft>.hero-bands{inset:-30px;filter:blur(24px);opacity:.6}
 </style>

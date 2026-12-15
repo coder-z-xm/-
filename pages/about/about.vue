@@ -4,8 +4,9 @@
 
 		<view class="shell">
 			<view class="page-head">
+				<text class="eyebrow" lang="en">About · v0.1</text>
 				<text class="page-title">关于知序</text>
-				<text class="title-english" lang="en">About · v0.1</text>
+				<text class="title-english" lang="en">Small notes. Big worlds.</text>
 				<text class="page-desc">把零散的笔记，整理成可以继续生长的知识。</text>
 			</view>
 

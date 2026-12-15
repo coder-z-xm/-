@@ -12,6 +12,7 @@
  */
 
 import { user } from './userStore.js'
+import { isBlockedAuthor } from './contactsStore.js'
 
 export function currentAuthorName() {
 	return user.loggedIn && user.name ? user.name : '我'
@@ -40,7 +41,9 @@ export function canEditNote(note) {
  */
 export function canReadNote(note) {
 	if (!note) return false
+	if(isBlockedAuthor(note.ownerId))return false
 	if (note.published) return true
+	if (note.sharedRead && note.readerId && user.cloud && user.loggedIn && note.readerId===user.id) return true
 	if (note.ownerId === 'local') return !user.cloud
 	if (note.ownerId === 'demo-other') return false
 

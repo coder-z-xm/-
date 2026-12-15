@@ -225,7 +225,7 @@ export function buildPrintHtml(list, docTitle = '知序笔记') {
 	.formula-block h2 { font-size: 18px; }
 	.formula-block svg { display: block; width: 100%; height: auto; }
 	.attachments { margin-top: 26px; padding-top: 10px; border-top: 1px solid #e5e5e5; color: #888; font-size: 12px; }
-	@media print { body { padding: 0; } .note { max-width: none; } }
+	@media print { body { padding: 0; } .note { max-width: none; } * { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
 </style>
 </head>
 <body>

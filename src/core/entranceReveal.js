@@ -9,7 +9,8 @@ export const ENTRANCE_SELECTORS = [
 	'.section-head',
 	'.feature-index-section .lab-card',
 	'.featured-section .feature-stage',
-	'.recent-section .note'
+	'.recent-section .note',
+	'.history-section .history-window'
 ]
 
 export function createEntranceReveal(root, options = {}) {

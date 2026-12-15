@@ -5,8 +5,9 @@
 		<view class="shell">
 			<!-- 页头 -->
 			<view class="page-head">
+				<text class="eyebrow" lang="en">{{ eyebrow }}</text>
 				<text class="page-title">{{ pageTitle }}</text>
-				<text class="title-english" lang="en">{{ eyebrow }}</text>
+				<text class="title-english" lang="en">Be yourself. Keep growing.</text>
 				<text class="page-desc">{{ pageDesc }}</text>
 			</view>
 
@@ -16,6 +17,8 @@
 					<text class="account-badge">云端账号</text>
 					<text class="account-name">{{ user.account }}</text>
 				</view>
+
+				<view class="field"><avatar-picker v-model="avatar" :name="name" :identity="user.id" :disabled="busy" @busy="avatarBusy = $event" /></view>
 
 				<view class="field">
 					<text class="label">昵称 / Name</text>
@@ -120,6 +123,7 @@
 
 			<!-- 本机身份（未连接云服务空间时的兜底） -->
 			<view v-else class="panel">
+				<view class="field"><avatar-picker v-model="avatar" :name="name" :identity="user.id" :disabled="busy" @busy="avatarBusy = $event" /></view>
 				<view class="field">
 					<text class="label">昵称 / Name</text>
 					<input
@@ -177,11 +181,12 @@
 
 <script setup>
 import AppFooter from '../../components/app-footer/app-footer.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
+import AvatarPicker from '../../components/avatar-picker/avatar-picker.vue'
 import {
 	cloudAvailable,
 	cloudLogin,
@@ -201,7 +206,11 @@ const name = ref('')
 const account = ref('')
 const password = ref('')
 const bio = ref('')
+const avatar = ref('')
+const avatarBusy = ref(false)
 const busy = ref(false)
+watch(() => user.id, () => { avatar.value = user.avatar || '' }, { immediate: true })
+watch(() => user.avatar, (value, previous) => { if (avatar.value === (previous || '')) avatar.value = value || '' })
 
 const eyebrow = computed(() => {
 	if (user.cloud) return 'Identity · Cloud'
@@ -293,7 +302,7 @@ async function submitCloud() {
 }
 
 async function saveCloudProfile() {
-	if (busy.value) return
+	if (busy.value || avatarBusy.value) return
 
 	const nick = name.value.trim()
 	if (!nick) {
@@ -304,7 +313,7 @@ async function saveCloudProfile() {
 	busy.value = true
 
 	try {
-		await updateCloudProfile({ nickname: nick, bio: bio.value.trim() })
+		await updateCloudProfile({ nickname: nick, bio: bio.value.trim(), avatar: avatar.value })
 		uni.showToast({ title: '资料已更新', icon: 'none' })
 	} catch (error) {
 		uni.showToast({ title: error?.message || '保存失败', icon: 'none' })
@@ -314,6 +323,7 @@ async function saveCloudProfile() {
 }
 
 function submitLocal() {
+	if (busy.value || avatarBusy.value) return
 	const nick = name.value.trim()
 
 	if (!nick) {
@@ -322,7 +332,7 @@ function submitLocal() {
 	}
 
 	const wasLoggedIn = user.loggedIn
-	login({ name: nick, account: account.value, bio: bio.value })
+	login({ name: nick, account: account.value, bio: bio.value, avatar: avatar.value })
 
 	uni.showToast({
 		title: wasLoggedIn ? '资料已更新' : '已登录',

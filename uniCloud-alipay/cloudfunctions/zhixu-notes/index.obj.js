@@ -98,7 +98,11 @@ function normalizeInput(input, fallback = {}) {
 	const content = String(raw.content ?? fallback.content ?? '')
 	const summary = String(raw.summary ?? fallback.summary ?? '').trim()
 	const category = String(raw.category ?? fallback.category ?? '未分类').trim() || '未分类'
-	const shared = Boolean(raw.shared ?? fallback.shared)
+	const visibility = raw.visibility === undefined ? fallback.visibility : raw.visibility
+	if (visibility !== undefined && !['public','private','selected','excluded'].includes(visibility)) return {ok:false,code:'INVALID_PARAM',message:'可见范围无效'}
+	const visibilityIds = raw.visibilityIds === undefined ? fallback.visibility_ids : raw.visibilityIds
+	if (visibilityIds !== undefined && (!Array.isArray(visibilityIds) || visibilityIds.length > 500 || visibilityIds.some(id=>typeof id!=='string'||!/^u_[a-zA-Z0-9_-]{6,60}$/.test(id)))) return {ok:false,code:'INVALID_PARAM',message:'请选择有效的好友，最多 500 人'}
+	const shared = visibility === undefined ? Boolean(raw.shared ?? fallback.shared) : visibility === 'public'
 	const cards = cleanCards(raw.cards === undefined ? fallback.cards || [] : raw.cards)
 	if (!cards) return { ok: false, code: 'INVALID_PARAM', message: '知识卡片格式不合法，最多 20 张' }
 	const tags =
@@ -143,6 +147,7 @@ function normalizeInput(input, fallback = {}) {
 			tags,
 			cards,
 			shared,
+			...(visibility === undefined ? {} : {visibility,visibility_ids:['selected','excluded'].includes(visibility)?[...new Set(visibilityIds||[])]:[]}),
 			status: shared ? 'published' : 'draft'
 		}
 	}
@@ -156,7 +161,7 @@ function toMillis(value) {
 }
 
 /** 数据库文档 → 前端笔记模型 */
-function toClient(doc) {
+function toClient(doc, uid = '') {
 	return {
 		id: doc._id,
 		ownerId: doc.owner_id,
@@ -167,6 +172,7 @@ function toClient(doc) {
 		tags: Array.isArray(doc.tags) ? doc.tags : [],
 		...(Array.isArray(doc.cards) ? { cards: cleanCards(doc.cards) || [] } : {}),
 		published: Boolean(doc.shared),
+		...(doc.visibility===undefined?{}:{visibility:authCore.noteVisibility(doc),...(uid===doc.owner_id?{visibilityIds:Array.isArray(doc.visibility_ids)?doc.visibility_ids:[]}:{})}),
 		author: doc.author_name || '知序用户',
 		createdAt: toMillis(doc.created_at),
 		updatedAt: toMillis(doc.updated_at),
@@ -181,6 +187,7 @@ function clampLimit(value, fallback = 50) {
 }
 
 module.exports = {
+	async visibilityInfo(){return authCore.ok({version:1,modes:['public','private','selected','excluded']})},
 	_before() {
 		// 预留：统一日志 / 频率限制
 	},
@@ -197,13 +204,15 @@ module.exports = {
 			.get()
 
 		return authCore.ok({
-			notes: (res.data || []).map(toClient),
+			notes: (res.data || []).map(doc=>toClient(doc,auth.uid)),
 			hasMore: (res.data || []).length === clampLimit(limit)
 		})
 	},
 
-	async listPublic({ limit, skip } = {}) {
+	async listPublic({ limit, skip, token } = {}) {
 		const take = clampLimit(limit, 30)
+		const auth = token ? await requireUser(token) : {uid:''}
+		if(auth.error)return auth.error
 
 		const res = await notes
 			.where({ shared: true })
@@ -212,8 +221,10 @@ module.exports = {
 			.limit(take)
 			.get()
 
+		const accessible = (await Promise.all((res.data||[]).map(async doc=>(await authCore.noteAccess(db,doc,auth.uid)).canRead?doc:null))).filter(Boolean)
 		return authCore.ok({
-			notes: (res.data || []).map(toClient),
+			notes: accessible.map(doc=>toClient(doc,auth.uid)),
+			nextSkip:Math.max(0,Number(skip)||0)+(res.data||[]).length,
 			hasMore: (res.data || []).length === take
 		})
 	},
@@ -229,15 +240,16 @@ module.exports = {
 
 		let uid = ''
 		if (token) {
-			const checked = authCore.verifyToken(token)
-			if (checked.ok) uid = checked.payload.uid
+			const auth=await requireUser(token)
+			if(auth.error)return auth.error
+			uid=auth.uid
 		}
 
-		if (!note.shared && note.owner_id !== uid) {
+		if (!(await authCore.noteAccess(db,note,uid)).canRead) {
 			return authCore.fail('FORBIDDEN', '没有权限查看这条笔记')
 		}
 
-		return authCore.ok({ note: toClient(note) })
+		return authCore.ok({ note: {...toClient(note,uid),...(!note.shared&&note.owner_id!==uid?{sharedRead:true,readerId:uid}:{})} })
 	},
 
 	async create({ token, note } = {}) {
@@ -254,7 +266,7 @@ module.exports = {
 		const existing = await findNote(id)
 		if (existing) {
 			// 网络重试造成的重复创建：同作者直接返回原记录，不报错
-			if (existing.owner_id === auth.uid) return authCore.ok({ note: toClient(existing) })
+			if (existing.owner_id === auth.uid) return authCore.ok({ note: toClient(existing,auth.uid) })
 			return authCore.fail('ID_CONFLICT', '笔记 ID 已被占用')
 		}
 
@@ -276,7 +288,7 @@ module.exports = {
 			return authCore.fail('DB_ERROR', '保存到云端失败，请稍后重试')
 		}
 
-		return authCore.ok({ note: toClient(doc) })
+		return authCore.ok({ note: toClient(doc,auth.uid) })
 	},
 
 	async update({ token, id, patch, baseVersion } = {}) {
@@ -296,7 +308,7 @@ module.exports = {
 		if (expected > 0 && expected !== currentVersion) {
 			return {
 				...authCore.fail('VERSION_CONFLICT', '云端已有更新的版本'),
-				note: toClient(current)
+				note: toClient(current,auth.uid)
 			}
 		}
 
@@ -321,7 +333,7 @@ module.exports = {
 
 			const updated = Number(result && result.updated) || 0
 			if (updated > 0) {
-				return authCore.ok({ note: toClient({ ...current, ...next }) })
+				return authCore.ok({ note: toClient({ ...current, ...next },auth.uid) })
 			}
 		} catch (error) {
 			console.error('[zhixu-notes] update failed', error)
@@ -335,7 +347,7 @@ module.exports = {
 
 		return {
 			...authCore.fail('VERSION_CONFLICT', '云端已有更新的版本'),
-			note: toClient(fresh)
+			note: toClient(fresh,auth.uid)
 		}
 	},
 

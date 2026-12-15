@@ -1,10 +1,16 @@
 // 多语言语法高亮：纯 JS、不依赖 DOM，App / H5 / 小程序通用。
 // 输出按行组织的 token 数组，页面里用嵌套 <text> 着色渲染。
+import { colorCRoles, colorBracketPairs } from './cSyntaxRoles.js'
 
 const COLORS = {
   plain: 'var(--sp-syntax-plain)',
   keyword: 'var(--sp-syntax-keyword)',
   control: 'var(--sp-syntax-control)',
+  type: 'var(--sp-syntax-type)',
+  parameter: 'var(--sp-syntax-parameter)',
+  bracketgold: 'var(--sp-syntax-bracketgold)',
+  bracketpurple: 'var(--sp-syntax-bracketpurple)',
+  bracketblue: 'var(--sp-syntax-bracketblue)',
   func: 'var(--sp-syntax-function)',
   string: 'var(--sp-syntax-string)',
   number: 'var(--sp-syntax-number)',
@@ -80,6 +86,7 @@ function makeConfig(o) {
   const set = arr => new Set((arr || []).map(k => (lower ? String(k).toLowerCase() : k)))
   return {
     keywords: set(o.keywords),
+    types: set(o.types),
     builtins: set(o.builtins),
     lineComments: o.lineComments || [],
     blockComments: o.blockComments || [],
@@ -97,12 +104,12 @@ function makeConfig(o) {
 }
 
 const LANGS = {
-  c: makeConfig({ ...C_LIKE, preproc: true, keywords: KW.c.concat(KW.cTypes), builtins: ['NULL', 'EOF'] }),
-  cpp: makeConfig({ ...C_LIKE, preproc: true, keywords: KW.cpp.concat(KW.cppTypes), builtins: ['NULL', 'EOF', 'true', 'false', 'nullptr'] }),
-  java: makeConfig({ ...C_LIKE, tripleStrings: ['"""'], keywords: KW.java }),
-  csharp: makeConfig({ ...C_LIKE, keywords: KW.csharp }),
+  c: makeConfig({ ...C_LIKE, preproc: true, keywords: KW.c, types: KW.cTypes, builtins: ['NULL', 'EOF'] }),
+  cpp: makeConfig({ ...C_LIKE, preproc: true, keywords: KW.cpp, types: KW.cppTypes, builtins: ['NULL', 'EOF', 'true', 'false', 'nullptr'] }),
+  java: makeConfig({ ...C_LIKE, tripleStrings: ['"""'], keywords: KW.java, types: 'boolean byte char double float int long short void String'.split(' ') }),
+  csharp: makeConfig({ ...C_LIKE, keywords: KW.csharp, types: 'bool byte char decimal double float int long object sbyte short string uint ulong ushort void'.split(' ') }),
   js: makeConfig({ ...C_LIKE, strings: ['"', "'", '`'], keywords: KW.js, builtins: KW.jsBuiltins }),
-  ts: makeConfig({ ...C_LIKE, strings: ['"', "'", '`'], keywords: KW.js.concat(KW.ts), builtins: KW.jsBuiltins }),
+  ts: makeConfig({ ...C_LIKE, strings: ['"', "'", '`'], keywords: KW.js.concat(KW.ts), types: 'any unknown never string number boolean bigint symbol object void'.split(' '), builtins: KW.jsBuiltins }),
   go: makeConfig({ ...C_LIKE, strings: ['"', "'", '`'], keywords: KW.go, builtins: KW.goBuiltins }),
   rust: makeConfig({ ...C_LIKE, keywords: KW.rust, builtins: KW.rustBuiltins }),
   php: makeConfig({ ...C_LIKE, keywords: KW.php }),
@@ -126,7 +133,7 @@ const LANGS = {
     lineComments: ['--'],
     blockComments: [['/*', '*/']],
     strings: ["'", '"'],
-    keywords: KW.sql.concat(KW.sqlTypes),
+    keywords: KW.sql, types: KW.sqlTypes,
     caseInsensitive: true
   }),
   lua: makeConfig({
@@ -140,7 +147,7 @@ const LANGS = {
   kotlin: makeConfig({ ...C_LIKE, tripleStrings: ['"""'], keywords: KW.kotlin, builtins: KW.kotlinTypes }),
   scala: makeConfig({ ...C_LIKE, tripleStrings: ['"""'], keywords: KW.scala, builtins: KW.scalaTypes }),
   dart: makeConfig({ ...C_LIKE, keywords: KW.dart, builtins: KW.dartTypes }),
-  objc: makeConfig({ ...C_LIKE, preproc: true, decorator: true, keywords: KW.cpp.concat(KW.cppTypes), builtins: ['nil', 'Nil', 'YES', 'NO', 'NULL'] }),
+  objc: makeConfig({ ...C_LIKE, preproc: true, decorator: true, keywords: KW.cpp, types: KW.cppTypes, builtins: ['nil', 'Nil', 'YES', 'NO', 'NULL'] }),
   perl: makeConfig({ lineComments: ['#'], strings: ['"', "'"], keywords: KW.perl }),
   r: makeConfig({ lineComments: ['#'], strings: ['"', "'"], keywords: KW.r, builtins: KW.rBuiltins }),
   powershell: makeConfig({
@@ -307,7 +314,7 @@ function tokenizeCode(src, cfg) {
     if (cfg.preproc && ch === '#' && lineStart) {
       let j = i
       while (j < n && src[j] !== '\n') j++
-      pushDirective(src.slice(i, j), push)
+      pushDirective(src.slice(i, j), push, cfg)
       i = j
       continue
     }
@@ -360,7 +367,8 @@ function tokenizeCode(src, cfg) {
       const key = cfg.caseInsensitive ? word.toLowerCase() : word
       let color = COLORS.variable
 
-      if (cfg.keywords.has(key)) color = CONTROL_KEYWORDS.has(key) ? COLORS.control : COLORS.keyword
+      if (cfg.types.has(key)) color = COLORS.type
+      else if (cfg.keywords.has(key)) color = CONTROL_KEYWORDS.has(key) ? COLORS.control : COLORS.keyword
       else if (cfg.builtins.has(key)) color = COLORS.builtin
       else {
         let k = i + word.length
@@ -383,7 +391,7 @@ function tokenizeCode(src, cfg) {
 }
 
 /** 处理 #include "x.h" 这类预处理行。 */
-function pushDirective(line, push) {
+function pushDirective(line, push, cfg) {
   const m = /^(#\s*[A-Za-z_]\w*)([\s\S]*)$/.exec(line)
   if (!m) {
     push(line, COLORS.pre)
@@ -391,6 +399,10 @@ function pushDirective(line, push) {
   }
   push(m[1], COLORS.pre)
   const rest = m[2]
+  if (!/^#\s*(?:include|include_next|import)$/.test(m[1])) {
+    for (const token of tokenizeCode(rest, { ...cfg, preproc: false })) push(token.text, token.color)
+    return
+  }
   let i = 0
   while (i < rest.length) {
     const ch = rest[i]
@@ -607,12 +619,19 @@ function mergeRuns(line) {
  * 把代码高亮并按行返回：[[{text,color}, ...], ...]
  * lang 由 common/languages.js 的 langFromName 得到，缺省按 C 处理。
  */
-export function highlightLines(code, lang) {
+export function createHighlightContext(code, lang) {
+  if (!['c', 'cpp', 'objc'].includes(lang)) return null
+  return colorCRoles(tokenizeCode(String(code ?? ''), LANGS[lang]), COLORS)
+}
+
+export function highlightLines(code, lang, context) {
   const src = String(code == null ? '' : code)
   let tokens
   if (lang === 'html' || lang === 'xml') tokens = highlightMarkup(src)
   else if (lang === 'markdown') tokens = highlightMarkdown(src)
   else tokens = tokenizeCode(src, LANGS[lang] || LANGS.c)
+  if (['c', 'cpp', 'objc'].includes(lang)) colorCRoles(tokens, COLORS, context || {})
+  if (!['plain', 'html', 'xml', 'markdown', 'yaml', 'ini', 'toml'].includes(lang)) colorBracketPairs(tokens, COLORS)
 
   const lines = [[]]
   for (let i = 0; i < tokens.length; i++) {

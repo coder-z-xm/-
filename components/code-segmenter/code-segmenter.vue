@@ -1,7 +1,7 @@
 <template>
 	<view class="code-segmenter">
+		<text class="eyebrow" lang="en">Code Segmentation</text>
 		<text class="segment-title">代码分割</text>
-		<text class="heading-english" lang="en">Code Segmentation</text>
 		<text class="segment-hint">导入或粘贴源码，按函数、类型或段落分割，选择需要的片段保存为私有笔记。自动分割结果请核对。</text>
 		<view class="segment-tools">
 			<input v-model="filename" :disabled="busy" class="segment-input" placeholder="文件名，例如 main.py" maxlength="160" />
@@ -84,8 +84,8 @@ async function saveSelected() {
 </script>
 <style scoped>
 .code-segmenter { display: grid; gap: 12px; margin: 20px 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--r-sm); }
-.segment-title { font-size: var(--type-h4-size); font-weight: var(--type-h4-weight); line-height: var(--type-h4-line); letter-spacing: var(--type-h4-track); }
-.segment-hint { font-size: var(--type-caption-size); color: var(--muted); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
+.segment-title { font-size: 18px; font-weight: 600; }
+.segment-hint { font-size: 12px; color: var(--muted); line-height: 1.8; }
 .segment-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .segment-input {
 	box-sizing: border-box;
@@ -96,14 +96,12 @@ async function saveSelected() {
 	padding: 0 10px;
 	border: 1px solid var(--line);
 	font-family: var(--font-sans);
-	font-size: var(--type-p1-size);
-	line-height: var(--type-p1-line);
+	font-size: 14px;
+	line-height: 22px;
 	color: var(--ink);
-	letter-spacing: var(--type-p1-track);
-	font-weight: var(--type-p1-weight);
 }
-.segment-source { width: 100%; height: 200px; padding: 10px; box-sizing: border-box; border: 1px solid var(--line); font-family: var(--font-code); font-size: var(--type-code-snippet-size); line-height: var(--type-code-snippet-line); letter-spacing: var(--type-code-snippet-track); font-weight: var(--type-code-snippet-weight); }
-.segment-button { margin: 0; padding: 5px 10px; font-size: var(--type-cta-size); line-height: var(--type-cta-line); background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-sm); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
+.segment-source { width: 100%; height: 200px; padding: 10px; box-sizing: border-box; border: 1px solid var(--line); font-family: var(--font-code); font-size: 12px; }
+.segment-button { margin: 0; padding: 5px 10px; font-size: 12px; line-height: 1.7; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .segment-item { padding: 12px 0; border-top: 1px solid var(--line); }
-.segment-code { max-height: 240px; margin-top: 10px; white-space: pre; font-family: var(--font-code); font-size: var(--type-code-snippet-size); line-height: var(--type-code-snippet-line); letter-spacing: var(--type-code-snippet-track); font-weight: var(--type-code-snippet-weight); }
+.segment-code { max-height: 240px; margin-top: 10px; white-space: pre; font-family: var(--font-code); font-size: 12px; line-height: 1.6; }
 </style>

@@ -4,8 +4,9 @@
 
 		<view class="shell">
 			<view class="page-head">
+				<text class="eyebrow" lang="en">Share · QR</text>
 				<text class="page-title">分享二维码</text>
-				<text class="title-english" lang="en">Share · QR</text>
+				<text class="title-english" lang="en">Small code. Big ideas.</text>
 				<text class="page-desc">
 					已同步的公开笔记使用云端链接，长文也能扫码阅读；本机短笔记使用内容快照。接收者无需登录，站点地址需能从手机访问。
 				</text>

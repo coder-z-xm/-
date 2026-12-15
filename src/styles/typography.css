@@ -1,5 +1,7 @@
 /* 字号来源：用户提供的 Desktop/openai字效/字号/字号变量.css（2026-12-14）。
- * 保留原响应式 size / line / track / weight；字体族由 App.vue 统一管理。
+ * 页面主标题在参考规格上缩小 7px；正文与辅助文字按笔记应用密度收紧。
+ * 调整依据：同目录「知序字号调整建议.md」及用户反馈；字体族由 App.vue 管理。
+ * 笔记正文、编辑区与公式内容保留组件内的独立字号，不在这里缩放。
  * 1rem = 16px；矢量字标、图标和数学字形不作为正文缩放。 */
 :root {
   font-size: 16px;
@@ -7,8 +9,8 @@
   --type-xl-line: 1.05;
   --type-xl-track: -.02em;
   --type-xl-weight: 500;
-  --type-h1-size: clamp(2rem, calc(2rem + 2 * ((100vw - 23.4375rem) / 66.5625)), 4rem);
-  --type-h1-line: clamp(2.28rem, calc(2.28rem + 1.72 * ((100vw - 23.4375rem) / 66.5625)), 4rem);
+  --type-h1-size: clamp(1.5625rem, calc(1.5625rem + 2 * ((100vw - 23.4375rem) / 66.5625)), 3.5625rem);
+  --type-h1-line: clamp(1.8425rem, calc(1.8425rem + 1.72 * ((100vw - 23.4375rem) / 66.5625)), 3.5625rem);
   --type-h1-track: -.03em;
   --type-h1-weight: 500;
   --type-h2-size: clamp(2rem, calc(2rem + 1 * ((100vw - 23.4375rem) / 66.5625)), 3rem);
@@ -35,24 +37,24 @@
   --type-h6-line: clamp(1.25rem, calc(1.25rem + .235 * ((100vw - 23.4375rem) / 66.5625)), 1.485rem);
   --type-h6-track: -.01em;
   --type-h6-weight: 500;
-  --type-p1-size: 1.0625rem;
-  --type-p1-line: 1.74994rem;
+  --type-p1-size: .9375rem;
+  --type-p1-line: 1.5rem;
   --type-p1-track: -.01em;
   --type-p1-weight: 400;
-  --type-p2-size: .875rem;
-  --type-p2-line: 1.435rem;
+  --type-p2-size: .8125rem;
+  --type-p2-line: 1.3125rem;
   --type-p2-track: -.01em;
   --type-p2-weight: 400;
-  --type-meta-size: .875rem;
-  --type-meta-line: 1.225rem;
+  --type-meta-size: .75rem;
+  --type-meta-line: 1.125rem;
   --type-meta-track: 0em;
   --type-meta-weight: 500;
-  --type-cta-size: .875rem;
-  --type-cta-line: .875rem;
+  --type-cta-size: .8125rem;
+  --type-cta-line: 1rem;
   --type-cta-track: 0em;
   --type-cta-weight: 500;
-  --type-caption-size: .875rem;
-  --type-caption-line: 1.435rem;
+  --type-caption-size: .75rem;
+  --type-caption-line: 1.2rem;
   --type-caption-track: 0em;
   --type-caption-weight: 400;
   --type-nav-size: clamp(.875rem, calc(.875rem + .125 * ((90rem - 100vw) / 66.5625)), 1rem);
@@ -75,8 +77,8 @@
   --type-nav-header-secondary-line: 1.05rem;
   --type-nav-header-secondary-track: -.01em;
   --type-nav-header-secondary-weight: 600;
-  --type-code-snippet-size: clamp(.8125rem, calc(.8125rem + .0625 * ((100vw - 23.4375rem) / 66.5625)), .875rem);
-  --type-code-snippet-line: clamp(1.3325rem, calc(1.3325rem + .1025 * ((100vw - 23.4375rem) / 66.5625)), 1.435rem);
+  --type-code-snippet-size: clamp(.78125rem, calc(.78125rem + .03125 * ((100vw - 23.4375rem) / 66.5625)), .8125rem);
+  --type-code-snippet-line: clamp(1.25rem, calc(1.25rem + .0625 * ((100vw - 23.4375rem) / 66.5625)), 1.3125rem);
   --type-code-snippet-track: 0em;
   --type-code-snippet-weight: 400;
   --type-supply-accent-size: .875rem;
@@ -98,27 +100,43 @@ body, .page {
   letter-spacing: var(--type-p1-track);
   font-weight: var(--type-p1-weight);
 }
-input, textarea, select, button { font-size: inherit; }
+input, textarea, select, button { font-size: var(--type-cta-size); }
 .page .title-english,
 .page .heading-english {
   display: block;
   margin-top: 8px;
-  color: var(--muted);
+  color: #000000;
   font-family: var(--font-latin), var(--font-sans);
   font-style: normal;
   text-transform: none;
+  white-space: nowrap;
 }
 .page .title-english {
-  font-size: var(--type-p1-size);
-  line-height: var(--type-p1-line);
-  letter-spacing: var(--type-p1-track);
-  font-weight: var(--type-p1-weight);
+  font-size: calc(var(--type-h1-size) * .6875);
+  line-height: 1.25;
+  letter-spacing: var(--type-h2-track);
+  font-weight: var(--type-h2-weight);
 }
+.page.theme-dark .title-english,
+.page.theme-dark .heading-english { color: #ffffff; }
+.page-home .hero-copy > .title-english { font-size: calc(var(--type-h2-size) - 4px); }
+.page-share .banner .title-english { font-size: calc(var(--type-h3-size) * 2 / 3); }
 .page .heading-english {
-  font-size: var(--type-p2-size);
-  line-height: var(--type-p2-line);
-  letter-spacing: var(--type-p2-track);
-  font-weight: var(--type-p2-weight);
+  font-size: calc(var(--type-h3-size) * 2 / 3);
+  line-height: 1.32;
+  letter-spacing: var(--type-h3-track);
+  font-weight: var(--type-h3-weight);
+}
+.page .title-english::before,
+.page .heading-english::before {
+  content: '“';
+  margin-right: .08em;
+}
+@media (max-width: 600px) {
+  .page-home .hero-copy > .title-english { font-size: min(calc(var(--type-h2-size) - 4px), 5vw); }
+}
+@media (max-width: 360px) {
+  .page .title-english, .page .heading-english { white-space: normal; }
 }
 body uni-modal .uni-modal__title {
   font-size: var(--type-h4-size); line-height: var(--type-h4-line); font-weight: var(--type-h4-weight);
@@ -128,6 +146,13 @@ body uni-modal .uni-modal__bd {
 }
 body uni-modal .uni-modal__btn {
   font-size: var(--type-cta-size); font-weight: var(--type-cta-weight);
+}
+body .uni-picker-container .uni-picker-item,
+body .uni-actionsheet__cell {
+  font-size: var(--type-cta-size); font-weight: var(--type-cta-weight);
+}
+body .uni-actionsheet__title {
+  font-size: var(--type-caption-size); line-height: var(--type-caption-line); font-weight: var(--type-caption-weight);
 }
 body uni-tabbar .uni-tabbar__label {
   font-size: var(--type-nav-header-size) !important; line-height: var(--type-nav-header-line); font-weight: var(--type-nav-header-weight);

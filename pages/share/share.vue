@@ -5,8 +5,9 @@
 		<view class="shell">
 			<!-- 页头 -->
 			<view class="page-head">
+				<text class="eyebrow" lang="en">Commons · {{ pad(sharedNotes.length) }} Shared</text>
 				<text class="page-title">共享广场</text>
-				<text class="title-english" lang="en">Commons · {{ pad(sharedNotes.length) }} Shared</text>
+				<text class="title-english" lang="en">Ideas grow when shared.</text>
 				<text class="page-desc">看看大家正在记录什么。</text>
 			</view>
 			<view class="social-sync">
@@ -17,8 +18,9 @@
 			<!-- 横幅 -->
 			<view class="banner">
 				<view class="banner-copy">
+					<text class="eyebrow eyebrow-light" lang="en">Open Notebook</text>
 					<text class="banner-title">好想法，值得被看见。</text>
-					<text class="title-english" lang="en">Open Notebook</text>
+					<text class="title-english" lang="en">Let good ideas be seen.</text>
 					<text class="banner-desc">把笔记分享给更多人，下一次灵感也许就来自这里。</text>
 					<view class="banner-action" @click="manageShares">
 						<text>分享我的笔记</text>
@@ -40,7 +42,7 @@
 			<view class="feed">
 				<view class="post card-depth" v-for="(note, index) in sharedNotes" :key="note.id" @click="detail(note.id)" @contextmenu.prevent="requestNoteDelete(note)">
 					<view class="post-head">
-						<view class="avatar">{{ note.author.slice(0, 1) }}</view>
+						<view class="avatar"><profile-avatar :src="user.loggedIn && note.ownerId === user.id ? user.avatar : ''" :name="note.author" /></view>
 
 						<view class="author">
 							<text class="author-name">{{ note.author }}</text>
@@ -92,6 +94,7 @@
 </template>
 
 <script setup>
+import ProfileAvatar from '../../components/profile-avatar/profile-avatar.vue'
 import NoteMetrics from '../../components/note-metrics/note-metrics.vue'
 import NoteActions from '../../components/note-actions/note-actions.vue'
 import AppFooter from '../../components/app-footer/app-footer.vue'
@@ -245,10 +248,10 @@ function refreshSocial() {
 	margin-top: 16px;
 	color: var(--ink);
 	font-family: var(--font-display);
-	font-size: var(--type-h2-size);
-	font-weight: var(--type-h2-weight);
-	line-height: var(--type-h2-line);
-	letter-spacing: var(--type-h2-track);
+	font-size: var(--type-h3-size);
+	font-weight: var(--type-h3-weight);
+	line-height: var(--type-h3-line);
+	letter-spacing: var(--type-h3-track);
 }
 
 .banner-desc {
@@ -256,10 +259,10 @@ function refreshSocial() {
 	max-width: 420px;
 	margin-top: 12px;
 	color: var(--muted);
-	font-size: var(--type-p2-size);
-	line-height: var(--type-p2-line);
-	letter-spacing: var(--type-p2-track);
-	font-weight: var(--type-p2-weight);
+	font-size: var(--type-meta-size);
+	line-height: var(--type-meta-line);
+	letter-spacing: var(--type-meta-track);
+	font-weight: var(--type-meta-weight);
 }
 
 .banner-action {
@@ -418,18 +421,18 @@ function refreshSocial() {
 }
 
 .author-name {
-	font-size: var(--type-h5-size);
+	font-size: var(--type-p2-size);
 	font-weight: var(--type-h5-weight);
-	line-height: var(--type-h5-line);
+	line-height: var(--type-p2-line);
 	letter-spacing: var(--type-h5-track);
 }
 
 .author-meta {
 	font-family: var(--font-mono);
-	font-size: var(--type-h5-size);
+	font-size: var(--type-meta-size);
 	letter-spacing: var(--type-h5-track);
 	color: var(--faint);
-	line-height: var(--type-h5-line);
+	line-height: var(--type-meta-line);
 	font-weight: var(--type-h5-weight);
 }
 
@@ -459,18 +462,18 @@ function refreshSocial() {
 	display: block;
 	margin-top: 20px;
 	font-family: var(--font-display);
-	font-size: var(--type-h4-size);
-	font-weight: var(--type-h4-weight);
-	line-height: var(--type-h4-line);
-	letter-spacing: var(--type-h4-track);
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .post-desc {
 	display: block;
 	margin-top: 10px;
 	color: var(--muted);
-	font-size: var(--type-p2-size);
-	line-height: var(--type-p2-line);
+	font-size: 12px;
+	line-height: 20px;
 	letter-spacing: var(--type-p2-track);
 	font-weight: var(--type-p2-weight);
 }
@@ -584,4 +587,5 @@ function refreshSocial() {
 		padding: 26px;
 	}
 }
+@media (max-width: 600px) { .post-head, .post-foot { flex-wrap: wrap; gap: 12px; } .author { min-width: 100px; } .post-title { overflow-wrap: anywhere; } .social-sync { align-items: flex-start; } .banner { padding: 28px 22px; } }
 </style>

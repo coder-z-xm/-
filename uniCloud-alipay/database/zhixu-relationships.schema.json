@@ -1,0 +1,17 @@
+{
+  "bsonType": "object",
+  "required": ["kind", "updated_at"],
+  "permission": { "read": false, "create": false, "update": false, "delete": false },
+  "properties": {
+    "_id": { "bsonType": "string" },
+    "kind": { "bsonType": "string", "enum": ["friend", "block"] },
+    "a_id": { "bsonType": "string" },
+    "b_id": { "bsonType": "string" },
+    "requested_by": { "bsonType": "string" },
+    "status": { "bsonType": "string", "enum": ["pending", "accepted", "removed"] },
+    "owner_id": { "bsonType": "string" },
+    "target_id": { "bsonType": "string" },
+    "active": { "bsonType": "bool" },
+    "updated_at": { "bsonType": "timestamp" }
+  }
+}

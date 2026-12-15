@@ -301,30 +301,22 @@
 	}
 
 	.state-text {
-		font-size: var(--type-caption-size);
+		font-size: 14px;
 		color: var(--sp-muted);
-		line-height: var(--type-caption-line);
-		letter-spacing: var(--type-caption-track);
-		font-weight: var(--type-caption-weight);
 	}
 
 	.state-title {
-		font-size: var(--type-h4-size);
-		font-weight: var(--type-h4-weight);
+		font-size: 16px;
+		font-weight: 600;
 		color: var(--sp-ink);
 		text-align: center;
-		line-height: var(--type-h4-line);
-		letter-spacing: var(--type-h4-track);
 	}
 
 	.state-sub {
 		margin-top: 8px;
-		font-size: var(--type-caption-size);
+		font-size: 12px;
 		color: var(--sp-muted);
 		text-align: center;
-		line-height: var(--type-caption-line);
-		letter-spacing: var(--type-caption-track);
-		font-weight: var(--type-caption-weight);
 	}
 
 	.state-btn {
@@ -358,21 +350,16 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: var(--type-h5-size);
-		font-weight: var(--type-h5-weight);
+		font-size: 13px;
+		font-weight: 600;
 		color: var(--sp-ink);
-		line-height: var(--type-h5-line);
-		letter-spacing: var(--type-h5-track);
 	}
 
 	.side-sub {
 		display: block;
 		margin-top: 3px;
-		font-size: var(--type-p2-size);
+		font-size: 11px;
 		color: var(--sp-muted);
-		line-height: var(--type-p2-line);
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	.file-list {
@@ -419,7 +406,7 @@
 
 	.ico-letter {
 		font-size: 9px;
-		font-weight: 500;
+		font-weight: 700;
 		line-height: 1;
 		color: var(--sp-accent);
 	}
@@ -430,11 +417,8 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: var(--type-p2-size);
+		font-size: 12px;
 		color: var(--sp-ink-2);
-		line-height: var(--type-p2-line);
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	.file-empty {
@@ -442,11 +426,8 @@
 	}
 
 	.file-empty-text {
-		font-size: var(--type-p2-size);
+		font-size: 12px;
 		color: var(--sp-faint);
-		line-height: var(--type-p2-line);
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	.side-foot {
@@ -455,11 +436,8 @@
 	}
 
 	.side-foot-text {
-		font-size: var(--type-caption-size);
+		font-size: 11px;
 		color: var(--sp-faint);
-		line-height: var(--type-caption-line);
-		letter-spacing: var(--type-caption-track);
-		font-weight: var(--type-caption-weight);
 	}
 
 	/* ---------- 右侧内容 ---------- */
@@ -497,21 +475,16 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: var(--type-h4-size);
-		font-weight: var(--type-h4-weight);
+		font-size: 15px;
+		font-weight: 600;
 		color: var(--sp-ink);
-		line-height: var(--type-h4-line);
-		letter-spacing: var(--type-h4-track);
 	}
 
 	.sub {
 		display: block;
 		margin-top: 3px;
-		font-size: var(--type-caption-size);
+		font-size: 12px;
 		color: var(--sp-muted);
-		line-height: var(--type-caption-line);
-		letter-spacing: var(--type-caption-track);
-		font-weight: var(--type-caption-weight);
 	}
 
 	.header-actions {
@@ -529,11 +502,8 @@
 	}
 
 	.btn-text {
-		font-size: var(--type-cta-size);
+		font-size: 12px;
 		color: var(--sp-muted);
-		line-height: var(--type-cta-line);
-		letter-spacing: var(--type-cta-track);
-		font-weight: var(--type-cta-weight);
 	}
 
 	.body {
@@ -550,11 +520,8 @@
 	}
 
 	.empty-text {
-		font-size: var(--type-p2-size);
+		font-size: 13px;
 		color: var(--sp-muted);
-		line-height: var(--type-p2-line);
-		letter-spacing: var(--type-p2-track);
-		font-weight: var(--type-p2-weight);
 	}
 
 	.code-scroll {
@@ -565,11 +532,9 @@
 	.code {
 		display: inline-block;
 		padding: 12px 14px 12px 0;
-		font-family: var(--font-code);
-		font-size: var(--type-code-snippet-size);
-		line-height: var(--type-code-snippet-line);
-		letter-spacing: var(--type-code-snippet-track);
-		font-weight: var(--type-code-snippet-weight);
+		font-family: SegplusMono, Consolas, "Liberation Mono", monospace;
+		font-size: 12.5px;
+		line-height: 1.55;
 	}
 
 	.code-line {
@@ -582,7 +547,7 @@
 		flex: 0 0 auto;
 		width: 3.6em;
 		padding-right: 1em;
-		font-family: var(--font-code);
+		font-family: SegplusMono, Consolas, "Liberation Mono", monospace;
 		font-size: inherit;
 		line-height: 1.55;
 		color: var(--sp-faint);
@@ -595,11 +560,8 @@
 	}
 
 	.footer-text {
-		font-size: var(--type-caption-size);
+		font-size: 11px;
 		color: var(--sp-faint);
-		line-height: var(--type-caption-line);
-		letter-spacing: var(--type-caption-track);
-		font-weight: var(--type-caption-weight);
 	}
 
 	/* #ifdef H5 */
@@ -647,17 +609,11 @@
 		}
 
 		.side-title {
-			font-size: var(--type-h5-size);
-			line-height: var(--type-h5-line);
-			letter-spacing: var(--type-h5-track);
-			font-weight: var(--type-h5-weight);
+			font-size: 14px;
 		}
 
 		.side-sub {
-			font-size: var(--type-p2-size);
-			line-height: var(--type-p2-line);
-			letter-spacing: var(--type-p2-track);
-			font-weight: var(--type-p2-weight);
+			font-size: 12px;
 		}
 
 		.file-row {
@@ -675,10 +631,7 @@
 		}
 
 		.file-name {
-			font-size: var(--type-p2-size);
-			line-height: var(--type-p2-line);
-			letter-spacing: var(--type-p2-track);
-			font-weight: var(--type-p2-weight);
+			font-size: 13px;
 		}
 
 		.file-empty {
@@ -686,10 +639,7 @@
 		}
 
 		.file-empty-text {
-			font-size: var(--type-p2-size);
-			line-height: var(--type-p2-line);
-			letter-spacing: var(--type-p2-track);
-			font-weight: var(--type-p2-weight);
+			font-size: 13px;
 		}
 
 		.side-foot {
@@ -728,17 +678,11 @@
 		}
 
 		.h1 {
-			font-size: var(--type-h4-size);
-			line-height: var(--type-h4-line);
-			letter-spacing: var(--type-h4-track);
-			font-weight: var(--type-h4-weight);
+			font-size: 14px;
 		}
 
 		.sub {
-			font-size: var(--type-caption-size);
-			line-height: var(--type-caption-line);
-			letter-spacing: var(--type-caption-track);
-			font-weight: var(--type-caption-weight);
+			font-size: 11px;
 		}
 
 		.header-actions {
@@ -753,10 +697,7 @@
 		}
 
 		.header-actions .btn-text {
-			font-size: var(--type-cta-size);
-			line-height: var(--type-cta-line);
-			letter-spacing: var(--type-cta-track);
-			font-weight: var(--type-cta-weight);
+			font-size: 13px;
 		}
 
 		.empty {
@@ -776,4 +717,8 @@
 			padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
 		}
 	}
+
+.code-line { display: block; white-space: pre; letter-spacing: 0; tab-size: 4; font-weight: 400; }
+.code-line > text { font: inherit; white-space: pre; letter-spacing: 0; }
+.code-line > .ln { display: inline-block; box-sizing: border-box; width: 4.2em; padding-right: 1em; text-align: right; }
 </style>

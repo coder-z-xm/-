@@ -137,7 +137,7 @@ async function loadNotes() {
 			} else {
 				list = await seedDemoNotes()
 				markInstalled()
-				showToast('已载入示例笔记；内容仅保存在本机')
+				showToast('已准备好入门指南和示例笔记')
 			}
 		} else {
 			markInstalled()
@@ -193,6 +193,8 @@ function normalizeNote(raw) {
 		attachments: cloneAttachments(raw.attachments),
 		cards: normalizeFormulaCards(raw.cards),
 		published: Boolean(raw.published ?? raw.shared),
+		...(raw.visibility===undefined?{}:{visibility:raw.visibility,visibilityIds:Array.isArray(raw.visibilityIds)?raw.visibilityIds:[]}),
+		...(raw.sharedRead&&raw.readerId?{sharedRead:true,readerId:raw.readerId}:{}),
 		author: raw.author || '我',
 		color: raw.color || DEFAULT_COLORS[0],
 		createdAt: Number(raw.createdAt) || updatedAt || Date.now(),
@@ -217,18 +219,18 @@ function atDay(hour, minute, daysAgo) {
 }
 
 function buildSeedNotes() {
-	const seedTimes = [atDay(9, 20, 0), atDay(20, 10, 1), atDay(18, 0, 8)]
+	const seedTimes = [Date.now(), atDay(9, 20, 0), atDay(20, 10, 1), atDay(18, 0, 8)]
 
 	return demoNotes.map((note, index) => {
-		const updatedAt = seedTimes[index] || Date.now() - index * 86400000
+		const updatedAt = index === 0 ? seedTimes[0] : Math.min(seedTimes[index] || seedTimes[0] - index * 86400000, seedTimes[0] - index * 3600000)
 		const content =
 			note.content ||
 			`${note.summary}\n\n这是一条示例笔记，正文已经保存在浏览器本地。可以回到编辑页继续补充。`
 
 		return {
 			id: note._id,
-			// n1 / n2 代表共享广场里别人的笔记；n3 是「我」的示例笔记
-			ownerId: note._id === 'n3' ? 'local' : 'demo-other',
+			// Shared demo authors stay read-only; the starter guide and n3 are editable.
+			ownerId: note._id === 'n1' || note._id === 'n2' ? 'demo-other' : 'local',
 			title: note.title,
 			content,
 			summary: note.summary || summaryFromContent(content),
@@ -477,6 +479,7 @@ async function commitNote(snapshot, identity, epoch = 0) {
 		attachments: cloneAttachments(snapshot.attachments),
 		cards: normalizeFormulaCards(snapshot.cards || existing?.cards),
 		published: Boolean(snapshot.published),
+		...(snapshot.visibility===undefined && existing?.visibility===undefined?{}:{visibility:snapshot.visibility??existing?.visibility,visibilityIds:Array.from(snapshot.visibilityIds??existing?.visibilityIds??[],String)}),
 		author: existing?.author || snapshot.author || '我',
 		color: snapshot.color || DEFAULT_COLORS[0],
 		createdAt: existing?.createdAt || snapshot.createdAt || Date.now(),
@@ -559,9 +562,10 @@ async function fetchAllPages(fetcher, pageSize, maxPages) {
 		const batch = Array.isArray(result?.notes) ? result.notes : []
 
 		all.push(...batch)
-		if (!result?.hasMore || !batch.length) break
-
-		skip += batch.length
+		if (!result?.hasMore) break
+		if(Number.isSafeInteger(result.nextSkip)&&result.nextSkip>skip)skip=result.nextSkip
+		else if(batch.length)skip+=batch.length
+		else break
 	}
 
 	return all

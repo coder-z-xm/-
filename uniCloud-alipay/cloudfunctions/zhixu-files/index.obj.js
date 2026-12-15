@@ -109,13 +109,7 @@ async function optionalUid(token) {
 }
 
 async function canReadNote(note, uid) {
-	if (!note) return false
-	if (note.shared === true || (uid && note.owner_id === uid)) return true
-	if (!uid) return false
-	const id = 'g_' + crypto.createHash('sha256').update(note._id + '\0' + uid).digest('hex').slice(0, 40)
-	const grant = await getDocument(grants, id)
-	return Boolean(grant && grant.note_id === note._id && grant.owner_id === note.owner_id &&
-		grant.grantee_id === uid && ['reader', 'commenter'].includes(grant.role))
+	return (await authCore.noteAccess(db, note, uid)).canRead
 }
 
 function toMillis(value) {

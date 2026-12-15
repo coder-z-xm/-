@@ -168,6 +168,30 @@ function validateProfile(nickname, bio) {
 	return ''
 }
 
+/** Small raster-only avatar; bound both encoded bytes and JPEG dimensions. */
+function validateAvatar(value) {
+	if (value === '') return ''
+	if (typeof value !== 'string' || value.length > 87408 || !/^data:image\/jpeg;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) return '头像格式无效，请重新选择图片'
+	const bytes = Buffer.from(value.slice(23), 'base64')
+	if (bytes.length > 65536 || bytes[0] !== 255 || bytes[1] !== 216 || bytes[bytes.length - 2] !== 255 || bytes[bytes.length - 1] !== 217) return '头像格式或大小无效'
+	let offset = 2
+	while (offset + 3 < bytes.length) {
+		if (bytes[offset++] !== 255) break
+		while (bytes[offset] === 255) offset++
+		const marker = bytes[offset++]
+		if (marker === 217 || marker === 218) break
+		if (marker === 216 || marker === 1 || marker >= 208 && marker <= 215) continue
+		const length = bytes[offset] * 256 + bytes[offset + 1]
+		if (length < 2 || offset + length > bytes.length) break
+		if ([192, 193, 194, 195, 197, 198, 199, 201, 202, 203, 205, 206, 207].includes(marker) && length >= 7) {
+			const width = bytes[offset + 5] * 256 + bytes[offset + 6], height = bytes[offset + 3] * 256 + bytes[offset + 4]
+			return width > 0 && height > 0 && width <= 512 && height <= 512 ? '' : '头像尺寸无效，请重新选择图片'
+		}
+		offset += length
+	}
+	return '头像图片无法识别'
+}
+
 function toMillis(value) {
 	if (!value) return 0
 	if (value instanceof Date) return value.getTime()
@@ -181,6 +205,7 @@ function publicUser(doc) {
 		username: doc.username,
 		nickname: doc.nickname,
 		bio: doc.bio || '',
+		avatar: doc.avatar || '',
 		createdAt: toMillis(doc.created_at)
 	}
 }
@@ -193,7 +218,46 @@ function fail(code, message) {
 	return { ok: false, code, message }
 }
 
+function relationshipId(kind, first, second) {
+	const pair = kind === 'friend' ? [first, second].sort() : [first, second]
+	return (kind === 'friend' ? 'f_' : 'b_') + crypto.createHash('sha256').update(pair.join('\0')).digest('hex').slice(0, 40)
+}
+async function relationshipDoc(db, id) { const result = await db.collection('zhixu-relationships').doc(id).get(); return result?.data?.[0] || null }
+async function blockedBetween(db, first, second) {
+	if (!first || !second || first === second) return false
+	const rows = await Promise.all([relationshipId('block', first, second), relationshipId('block', second, first)].map(id => relationshipDoc(db, id)))
+	return rows.some(row => row?.active === true)
+}
+async function areFriends(db, first, second) {
+	if (!first || !second || first === second) return false
+	const row = await relationshipDoc(db, relationshipId('friend', first, second))
+	return Boolean(row?.status === 'accepted' && [row.a_id, row.b_id].includes(first) && [row.a_id, row.b_id].includes(second))
+}
+function noteVisibility(note) {
+	if (note.visibility === undefined) return note.shared === true ? 'public' : 'legacy-private'
+	return ['public', 'private', 'selected', 'excluded'].includes(note.visibility) ? note.visibility : 'private'
+}
+async function noteAccess(db, note, uid) {
+	const deny = { isOwner: false, canRead: false, canComment: false }
+	if (!note) return deny
+	if (uid && note.owner_id === uid) return { isOwner: true, canRead: true, canComment: true }
+	if (uid && await blockedBetween(db, note.owner_id, uid)) return deny
+	const mode = noteVisibility(note)
+	if (mode === 'public') return { isOwner: false, canRead: true, canComment: Boolean(uid) }
+	if (!uid || mode === 'private') return deny
+	if (mode === 'selected' || mode === 'excluded') {
+		if (!await areFriends(db, note.owner_id, uid)) return deny
+		const listed = Array.isArray(note.visibility_ids) && note.visibility_ids.includes(uid)
+		return (mode === 'selected' ? listed : !listed) ? { isOwner: false, canRead: true, canComment: true } : deny
+	}
+	// Keep explicit grants on old private notes until their author chooses a new scope.
+	const id = 'g_' + crypto.createHash('sha256').update(note._id + '\0' + uid).digest('hex').slice(0, 40)
+	const result = await db.collection('zhixu-note-grants').doc(id).get(), grant = result?.data?.[0]
+	return grant && grant.note_id === note._id && grant.owner_id === note.owner_id && grant.grantee_id === uid && ['reader', 'commenter'].includes(grant.role) ? { isOwner: false, canRead: true, canComment: grant.role === 'commenter' } : deny
+}
+
 module.exports = {
+	relationshipId, blockedBetween, areFriends, noteVisibility, noteAccess,
 	TOKEN_TTL_SECONDS,
 	signToken,
 	verifyToken,
@@ -203,6 +267,7 @@ module.exports = {
 	userIdFromUsername,
 	validateRegister,
 	validateProfile,
+	validateAvatar,
 	publicUser,
 	toMillis,
 	ok,

@@ -1,4 +1,14 @@
+import { starterNote } from './starterNote.js'
+
 export const notes = [
+	{
+		_id: 'zhixu_starter_v1',
+		...starterNote,
+		updatedAt: '刚刚',
+		shared: false,
+		author: '我',
+		color: '#e9efff'
+	},
 	{
 		_id: 'n1',
 		title: '把复杂的事拆成小步骤',

@@ -114,7 +114,7 @@ function harness(records = new Map()) {
 		defineProps: () => props, defineEmits: () => (name, value) => emitted.push([name, plain(value)]), defineExpose() {},
 		uni: { getStorageSync: key => records.get(key), setStorageSync(key, value) { if (fail) throw new Error('quota'); records.set(key, value) }, showModal(options) { modals.push(options) } }
 	}
-	const api = vm.runInNewContext(setup + '\n;({state,draft,startNode,saveNode,message,key,deleteNode,deleteNodeById,editNodeById,inspectNode,load,openLinks,undoGraph,redoGraph,createEdge,saveDefaults,defaultWidth,defaultColor,editing,showLinks,inspected,panelOpen,closePanels,resetEdgeDraft,saveEdge,editEdge,deleteEdge,editingEdge,fromId,toId,lineWidth,lineColor,lineStyle,arrow,edgeValidation,swapEndpoints});', context)
+	const api = vm.runInNewContext(setup + '\n;({state,draft,startNode,saveNode,message,key,deleteNode,deleteNodeById,editNodeById,inspectNode,load,openLinks,undoGraph,redoGraph,createEdge,saveDefaults,defaultWidth,defaultColor,editing,showLinks,inspected,panelOpen,closePanels,resetEdgeDraft,saveEdge,editEdge,editEdgeById,deleteEdge,editingEdge,fromId,toId,lineWidth,lineColor,lineStyle,arrow,edgeValidation,swapEndpoints});', context)
 	return { api, user, props, records, modals, emitted, tick: vue.nextTick, fail(value = true) { fail = value } }
 }
 
@@ -264,4 +264,32 @@ test('background selection cannot overwrite an open link edit and failed deletes
 	assert.ok(a.editingEdge.value); assert.equal(a.state.value.edges.length, 1)
 	h.fail(false); assert.equal(a.deleteEdge(a.editingEdge.value), true)
 	assert.equal(a.editingEdge.value, ''); assert.equal(a.state.value.edges.length, 0)
+})
+
+test('the canvas can open a particular edge style and delete it with persistent undo', () => {
+	const h = harness(), a = h.api
+	a.startNode(); a.draft.value.title = '目标'; a.saveNode()
+	a.createEdge('note_1', a.state.value.nodes[0].id)
+	const id = a.state.value.edges[0].id
+	a.closePanels(); assert.equal(a.editEdgeById(id), true)
+	assert.equal(a.showLinks.value, true); assert.equal(a.editingEdge.value, id)
+	a.lineColor.value = '#b24d0a'; a.lineWidth.value = 5; a.lineStyle.value = 'dashed'; a.arrow.value = false
+	assert.equal(a.saveEdge(), true); assert.equal(a.state.value.edges.length, 1)
+	assert.equal(a.state.value.edges[0].color, '#b24d0a')
+	assert.equal(a.deleteEdge(id), true); assert.equal(a.state.value.edges.length, 0)
+	a.undoGraph(); assert.equal(a.state.value.edges[0].id, id); assert.equal(a.state.value.edges[0].width, 5)
+	const restarted = harness(h.records); assert.equal(restarted.api.state.value.edges[0].color, '#b24d0a')
+	assert.equal(a.editEdgeById('missing_edge'), false)
+})
+
+test('curve and arrow picking keeps a screen-space margin across zoom and ignores blank space', () => {
+	const points = [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 600, y: 150 }]
+	const edge = { id: 'pick', from: 'a', to: 'b', width: 6, arrow: true }, route = model.knowledgeEdgeRoute(points, edge)
+	const routes = [{ edge, route }], mid = route.samples[Math.floor(route.samples.length / 2)]
+	for (const scale of [.2, 1, 2]) assert.equal(model.pickKnowledgeEdge(routes, { x: mid.x, y: mid.y + 5 / scale }, scale), 'pick')
+	const end = route.samples.at(-1), before = route.samples.at(-2), dx = end.x - before.x, dy = end.y - before.y, length = Math.hypot(dx, dy)
+	assert.equal(model.pickKnowledgeEdge(routes, { x: end.x - 4 * edge.width * dx / length - 2 * edge.width * dy / length, y: end.y - 4 * edge.width * dy / length + 2 * edge.width * dx / length }, 2), 'pick')
+	assert.equal(model.pickKnowledgeEdge(routes, { x: mid.x, y: mid.y + 100 }, 1), '')
+	assert.equal(model.pickKnowledgeEdge(routes, { x: NaN, y: 10 }), '')
+	assert.equal(model.pickKnowledgeEdge([{ edge: { ...edge, id: 'hidden' }, route: null }], mid), '')
 })

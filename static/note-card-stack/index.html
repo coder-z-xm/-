@@ -1,0 +1,1349 @@
+<!-- Adapted from the user-provided 卡片 reference; Three.js MIT header retained. No remote resources or note persistence. -->
+<!doctype html>
+<html lang="zh-CN" class="is-resetting">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知序 · 最近笔记卡片</title>
+<link rel="icon" href="data:,">
+<style>
+  @font-face { font-family: "NoteStackPixel"; src: url("./GeistPixel-Square.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: "Sohne"; src: url("./Sohne.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  :root {
+    --page: #121212;
+    --text: #ececec;
+    --muted: #8a8a8a;
+    --line: #3d3d3d;
+    --gutter: clamp(24px, 14vw - 24px, 240px);
+    --content: 1080px;
+    --copy: 28px;
+    --inset: calc(7px + var(--copy));
+    --left: calc(max(var(--gutter), (100vw - var(--content)) / 2) + var(--inset));
+    --stack-height: clamp(420px, 62svh, 640px);
+    --rest: min(calc(var(--stack-height) * .1744), 19.72vw);
+  }
+  @media (width <= 740px) {
+    :root { --copy: clamp(16px, 5vw, 28px); }
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--page);
+    color: var(--text);
+    font-family: Sohne, system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { min-height: 100svh; }
+
+  #gl {
+    position: fixed;
+    inset: 0 0 auto 0;
+    width: 100vw;
+    height: 100vh;
+    display: block;
+    z-index: 0;
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #gl.is-dragging { cursor: grabbing; }
+  #gl.is-pointer { cursor: pointer; }
+  .is-resetting .pack-stack-title, .is-resetting .pack-stack-lede, .is-resetting .pack-stack-fold, .is-resetting .pack-stack-fold > span, .is-resetting .pack-stack-apart { transition: none !important; animation: none !important; }
+
+  /* ================= 卡片堆上的标题层 ================= */
+  .pack-stack {
+    position: relative;
+    height: var(--stack-height);
+    width: 100%;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .pack-stack-frame {
+    position: absolute;
+    inset: 0 var(--left);
+    pointer-events: none;
+  }
+
+  .pack-stack-lede {
+    position: absolute;
+    top: 64px;
+    left: 0;
+    z-index: 1;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: .3em;
+    color: var(--text);
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -.01em;
+    transition: opacity .5s ease-out .5s;
+  }
+  .pack-stack-words > span { display: inline-block; }
+  .pack-stack-logo {
+    width: auto;
+    height: 1.3em;
+    translate: 0 .06em;
+  }
+  html:not([data-page-in]) .pack-stack-lede { visibility: hidden; }
+  [data-page-in] .pack-stack-words > span,
+  [data-page-in] .pack-stack-logo {
+    animation: .5s cubic-bezier(.22, 1, .36, 1) .2s backwards pack-rise;
+  }
+  [data-page-in] .pack-stack-words > :nth-child(2) { animation-delay: .27s; }
+  [data-page-in] .pack-stack-words > :nth-child(3) { animation-delay: .34s; }
+  [data-page-in] .pack-stack-logo { animation-delay: .43s; }
+  @keyframes pack-rise {
+    0% { opacity: 0; translate: 0 6px; }
+  }
+
+  .pack-stack-title {
+    --fold: .8s cubic-bezier(.65, 0, .35, 1);
+    position: absolute;
+    top: calc(49% - .47em);
+    inset-inline: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    color: #fff;
+    mix-blend-mode: difference;
+    font-family: "NoteStackPixel", monospace;
+    font-weight: 400;
+    line-height: 1;
+    white-space: pre;
+    font-size: min(var(--rest), calc((100vw - 2 * var(--left)) / var(--opening-chars, 9)));
+    transition: opacity .5s ease-out .5s, font-size var(--fold);
+    animation: .5s cubic-bezier(.22, 1, .36, 1) backwards pack-rise;
+  }
+  .pack-stack-fold {
+    display: grid;
+    grid-template-columns: 1fr;
+    transition: grid-template-columns var(--fold);
+  }
+  .pack-stack-fold > span {
+    min-width: 0;
+    overflow: clip;
+    transition: opacity var(--fold);
+  }
+  .pack-stack-apart { transition: flex-grow var(--fold); }
+  [data-page-in] .pack-stack-title { font-size: var(--rest); }
+  [data-page-in] .pack-stack-fold { grid-template-columns: 0fr; }
+  [data-page-in] .pack-stack-fold > span { opacity: 0; }
+  [data-page-in] .pack-stack-apart { flex-grow: 1; }
+  html:not([data-stack-expanded]) .pack-stack-fold{grid-template-columns:1fr}
+  html:not([data-stack-expanded]) .pack-stack-fold>span{opacity:1}
+  html:not([data-stack-expanded]) .pack-stack-apart{flex-grow:0}
+  html:not([data-stack-expanded]) .pack-stack-title{font-size:min(var(--rest),calc((100vw - 2 * var(--left)) / var(--opening-chars,9)))}
+  html[data-stack-expanded] .pack-stack-fold{grid-template-columns:0fr}
+  html[data-stack-expanded] .pack-stack-fold>span{opacity:0}
+  html[data-stack-expanded] .pack-stack-apart{flex-grow:1}
+  html[data-stack-expanded] .pack-stack-title{font-size:var(--rest)}
+
+  .pack-stack.is-viewing .pack-stack-lede,
+  .pack-stack.is-viewing .pack-stack-title {
+    opacity: 0;
+    transition: opacity .3s ease-out;
+  }
+  .pack-stack.is-viewing .pack-stack-title { transition: none; }
+
+  /* ================= 选中卡片时的文字与按钮 ================= */
+  .card-words {
+    position: fixed;
+    left: var(--left);
+    top: calc(var(--card-bottom, 72dvh) - 12px);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .35s;
+  }
+  .lw-home.is-viewing .card-words {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .card-words .lede {
+    margin: 0;
+    font: 500 24px/32px Sohne, system-ui, sans-serif;
+    letter-spacing: -.01em;
+    color: var(--text);
+    position: relative;
+  }
+  .card-words .lede .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .card-words .actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .button {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    font: 500 14px/1 Sohne, system-ui, sans-serif;
+    letter-spacing: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .button:hover { background: #1f1f1f; }
+  .button:active { background: #2a2a2a; }
+  .button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+  .hint {
+    position: fixed;
+    left: 0; right: 0; bottom: 18px;
+    z-index: 6;
+    text-align: center;
+    font: 12px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: .1em;
+    color: #5a5a5a;
+    pointer-events: none;
+    transition: opacity .8s ease;
+  }
+  html:not([data-page-in]) .hint { opacity: 0; }
+  .hint.is-hidden { opacity: 0; }
+
+  .fallback {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    color: #888; font: 14px/1.6 ui-monospace, monospace; text-align: center; padding: 24px;
+    z-index: 9;
+  }
+
+  @media (max-width: 639px) {
+    .pack-stack-lede { top: 28px; }
+    .card-words .lede { font-size: 20px; line-height: 26px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-page-in] .pack-stack-words > span,
+    [data-page-in] .pack-stack-logo,
+    .pack-stack-title { animation: none; }
+  }
+  :root { --page: transparent; --copy: 18px; --gutter: 24px; }
+  /* The opening owns its pixel type; note textures and the site keep Söhne. */
+  html:not([data-stack-ready]) .pack-stack { visibility: hidden; }
+  .pack-stack-title { color: var(--text); mix-blend-mode: normal; }
+  .pack-stack-lede { font-family: "NoteStackPixel", monospace; font-size: clamp(14px, 1.8vw, 22px); }
+  .pack-stack-lede { top: 18px; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .pack-stack-yesterday { font: inherit; color: var(--muted); }
+  .is-settled .pack-stack-title, .is-settled .pack-stack-lede, .is-settled .pack-stack-fold, .is-settled .pack-stack-fold > span, .is-settled .pack-stack-apart, .is-settled .pack-stack-words > span { animation: none !important; transition: none !important; }
+  html.is-settled[data-stack-expanded] .pack-stack-fold{transition:grid-template-columns .65s cubic-bezier(.22,1,.36,1) !important}
+  html.is-settled[data-stack-expanded] .pack-stack-fold>span{transition:opacity .45s ease .12s !important}
+  html.is-settled[data-stack-expanded] .pack-stack-apart{transition:flex-grow .65s cubic-bezier(.22,1,.36,1) !important}
+  html.is-settled[data-stack-expanded] .pack-stack-title{transition:font-size .65s cubic-bezier(.22,1,.36,1) !important}
+  @media (prefers-reduced-motion: reduce) {
+    .pack-stack-fold, .pack-stack-fold > span, .pack-stack-apart, .pack-stack-title { transition: none !important; }
+  }
+  .card-words { left: 24px; right: 24px; top: calc(var(--card-bottom, 360px) + 8px); gap: 8px; }
+  .card-words .lede { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.5; }
+  .card-words .button { font: inherit; font-size: 12px; padding: 8px 12px; }
+  .hint { font-size: 12px; }
+</style>
+</head>
+<body>
+
+<main class="lw-home" id="home">
+  <section class="pack-stack" id="packStack" aria-label="知序最近笔记卡片堆">
+    <div class="pack-stack-frame">
+      <p class="pack-stack-lede"><span class="pack-stack-words"><span id="weekCount">0</span> <span id="weekNoun">notes written</span> <span>in the past week</span></span><span class="pack-stack-words pack-stack-yesterday"><span id="yesterdayCount">0</span> <span id="yesterdayNoun">notes written</span> <span>yesterday</span></span></p>
+      <p class="pack-stack-title" id="openingTitle" aria-label="ZhiXu Notes 0"><span>Z</span><span class="pack-stack-fold"><span>hiXu </span></span><span>N</span><span class="pack-stack-fold"><span>otes</span></span><span class="pack-stack-apart"> </span><span id="noteCount">0</span></p>
+    </div>
+  </section>
+
+  <div class="card-words" id="cardWords">
+    <p class="lede"><span id="cwUser">@</span><span class="sr" id="cwSub"></span></p>
+    <div class="actions">
+      <button class="button" id="btnFlip" type="button">翻面</button>
+      <button class="button" id="btnPut" type="button"><span>收回卡堆</span></button>
+      <button class="button" id="btnLocate" type="button">在列表中定位</button>
+    </div>
+  </div>
+
+  <div class="hint" id="hint">拖动 / 滚轮 旋转卡片堆 · 点击卡片取出</div>
+</main>
+
+<script src="./three.global.js"></script>
+
+
+<script>
+(function () {
+  'use strict';
+
+  /* =====================================================================
+     卡片数据：对应原站卡片堆里的 24 张真实卡片（顺序一致）
+     ===================================================================== */
+  let CARDS = [], N_CARDS = 0;
+  const SLOTS = 64;
+
+  /* =====================================================================
+     原站几何参数
+     ===================================================================== */
+  const S = { twist: .72, plates: 40, scale: 1.65, rise: .56, thin: .5 };
+  const ML = S.twist * Math.PI * 2 / (S.plates - 1);
+  const LEAN = .35;
+  const FOV = 38;
+  const TAN = Math.tan(FOV * Math.PI / 360);
+  const CAM_POS = new THREE.Vector3(7.005, 1.436, -4.691);
+  const CAM_TARGET = new THREE.Vector3(0, -.046, -.034);
+  const DIST = CAM_POS.distanceTo(CAM_TARGET);
+
+  /* 原站动效常数 */
+  const T = {
+    outlineSeconds: .45, outlineStagger: .004, riseSeconds: .45, rise: 10,
+    dropStart: .72, dropStagger: .015, dropSeconds: .6, drop: .35,
+    flySeconds: .7, flipRate: 7, returnSeconds: .85,
+    drawSeconds: 1.1, hoverSeconds: .18, hoverLift: .08, clear: .3,
+    flow: .325, spinPerPx: .0388,
+  };
+
+  const Q = new URLSearchParams(location.search);
+  const _lineColor = new THREE.Color();
+  const DEBUG_SKIP_INTRO = Q.has('skipintro');
+  const DEBUG_FLOW = Q.has('flow') ? parseFloat(Q.get('flow')) : null;
+  const DEBUG_LEAN = Q.has('lean') ? parseFloat(Q.get('lean')) : null;
+
+  /* =====================================================================
+     全局状态
+     ===================================================================== */
+  let renderer, scene, camera;
+  let animationFrame = 0, paused = false, ready = false;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function requestFrame() { if (ready && !paused && !document.hidden && !animationFrame) animationFrame = requestAnimationFrame(frame); }
+  function pause() { paused = true; if (animationFrame) cancelAnimationFrame(animationFrame); animationFrame = 0; drag.mode = null; }
+  function resume() { paused = false; lastT = performance.now(); requestFrame(); }
+  function notifyStack(action, detail = {}) { window.dispatchEvent(new CustomEvent('card-stack:' + action, { detail })); }
+  function syncVisibility() { if (document.hidden) { if (animationFrame) cancelAnimationFrame(animationFrame); animationFrame = 0; } else if (!paused) resume(); }
+  document.addEventListener('visibilitychange', syncVisibility);
+  window.addEventListener('pageshow', syncVisibility);
+  let cards = [];            // 64 个卡位 { group, mesh, design, fill, line, ... }
+  let heroH = 496;
+  let viewT = 0;             // 0 = 正常，1 = 查看大卡（卡片堆上移）
+  let lean = LEAN;           // 当前倾斜角
+  let flowShift = 1.6;       // 卡片流偏移（单位：卡位）—— 让 19765207 停在中间
+  let flowVel = 0;           // 卡片/秒
+  let heading = 1;           // 流动方向
+
+  let introZ = 0, introActive = true, introDone = false, introTriggered = false, introTriggerZ = 3.2, introEndZ = 5, dropStartZ = 2.4;
+  const rets = new Array(SLOTS).fill(null); // 正在飞回卡堆的卡片动画
+  let fromLeft = new Int32Array(SLOTS), visibleSlots = [];
+
+  const VIEW = {             // 查看 / 选中大卡状态
+    active: false, leaving: false, leaveT: 0, slot: -1, design: 0, outFor: 0,
+  };
+  let flipped = 0, flipTarget = 0;   // 大卡绕 Y 轴旋转（单位：π）
+  const tilt = { x: 0, y: 0 };       // 指针看向
+  let tiltNear = 0;                  // 指针靠近大卡的程度 0..1
+  const pointer = { x: 0, y: 0, inside: false };
+
+  let hoverSlot = -1;
+  let hoverG = new Float32Array(SLOTS); // 悬停“抽出”进度（1.1s）
+  let hoverU = new Float32Array(SLOTS); // 悬停快速抬升（0.18s）
+
+  let hitStackSlot = -1, hitViewer = false;
+
+  /* 复用对象 */
+  const AXIS = new THREE.Vector3(-.556, 0, -.831).normalize();
+  const QK = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), AXIS);
+  const AXIS_X = new THREE.Vector3(1, 0, 0);
+  const Y_AXIS = new THREE.Vector3(0, 1, 0);
+  const Z_AXIS = new THREE.Vector3(0, 0, 1);
+  const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+  const _p = new THREE.Vector3(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+  const _m = new THREE.Matrix4();
+  const _camF = new THREE.Vector3(), _camU = new THREE.Vector3(), _camR = new THREE.Vector3();
+  const pe = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), widthPx: 0, bottomPx: 0 };
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+
+  const mod = (a, m) => ((a % m) + m) % m;
+  const smoothstep = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const smootherstep = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
+  const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+  const easeOutQuad = t => 1 - (1 - t) * (1 - t);
+  const jl = (t, a, b) => { const x = clamp((t - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+  function clamp(v, a, b) { return Math.min(Math.max(v, a), b); }
+
+  /* =====================================================================
+     几何体：圆角卡片（1 x .66 x .016）
+     ===================================================================== */
+  function roundedRectShape(w, h, r) {
+    const s = new THREE.Shape();
+    const x = -w / 2, y = -h / 2;
+    s.moveTo(x + r, y);
+    s.lineTo(x + w - r, y);
+    s.quadraticCurveTo(x + w, y, x + w, y + r);
+    s.lineTo(x + w, y + h - r);
+    s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    s.lineTo(x + r, y + h);
+    s.quadraticCurveTo(x, y + h, x, y + h - r);
+    s.lineTo(x, y + r);
+    s.quadraticCurveTo(x, y, x + r, y);
+    return s;
+  }
+  function roundedRectOutlinePoints(w, h, r, seg) {
+    const pts = [];
+    const x = -w / 2, y = -h / 2;
+    const corners = [
+      [x + w - r, y + r, -Math.PI / 2, 0],
+      [x + w - r, y + h - r, 0, Math.PI / 2],
+      [x + r, y + h - r, Math.PI / 2, Math.PI],
+      [x + r, y + r, Math.PI, Math.PI * 1.5],
+    ];
+    pts.push(new THREE.Vector3(x + r, y, 0));
+    for (const [cx, cy, a0, a1] of corners) {
+      for (let i = 0; i <= seg; i++) {
+        const a = a0 + (a1 - a0) * i / seg;
+        pts.push(new THREE.Vector3(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0));
+      }
+    }
+    pts.push(new THREE.Vector3(x + r, y, 0));
+    return pts;
+  }
+
+  let cardGeo, viewerGeo, edgeMat;
+  function buildGeometries() {
+    const shape = roundedRectShape(1, .66, .027);
+    cardGeo = new THREE.ExtrudeGeometry(shape, { depth: .016, bevelEnabled: false, curveSegments: 6 });
+    cardGeo.translate(0, 0, -.008);
+    {
+      const pos = cardGeo.attributes.position, uv = cardGeo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) + .5, (pos.getY(i) + .33) / .66);
+      uv.needsUpdate = true;
+    }
+    // Use the same solid geometry as the stack. Each physical face owns its
+    // texture; there are no detached cover planes or untextured caps to hide it.
+    viewerGeo = cardGeo.clone();
+    viewerGeo.clearGroups();
+    const pos = viewerGeo.attributes.position, normal = viewerGeo.attributes.normal, uv = viewerGeo.attributes.uv;
+    let start = 0, lastMaterial = -1;
+    for (let i = 0; i < pos.count; i++) {
+      const material = normal.getZ(i) > .5 ? 0 : normal.getZ(i) < -.5 ? 1 : 2;
+      if (material !== lastMaterial) {
+        if (i > start) viewerGeo.addGroup(start, i - start, lastMaterial);
+        start = i; lastMaterial = material;
+      }
+      uv.setXY(i, material === 1 ? .5 - pos.getX(i) : pos.getX(i) + .5, (pos.getY(i) + .33) / .66);
+    }
+    viewerGeo.addGroup(start, pos.count - start, lastMaterial);
+    uv.needsUpdate = true;
+    edgeMat = new THREE.MeshStandardMaterial({ color: theme.border, roughness: .85, metalness: 0 });
+  }
+
+  /* =====================================================================
+     贴图与材质
+     ===================================================================== */
+  const frontTex = [], backTex = [];
+  let frontMat = [], viewerFrontMat, viewerBackMat, viewerGroup, viewerSurface;
+
+  function placeholderDataURL(label, color) {
+    const c = document.createElement('canvas'); c.width = 500; c.height = 330;
+    const x = c.getContext('2d');
+    x.fillStyle = color; x.fillRect(0, 0, 500, 330);
+    x.fillStyle = '#bbb'; x.font = '36px "Sohne", monospace'; x.textAlign = 'center';
+    x.fillText(label, 250, 190);
+    return c.toDataURL('image/webp', .8);
+  }
+
+  async function loadTextures() {
+    for (let i = 0; i < N_CARDS; i++) {
+      frontTex[i] = new THREE.CanvasTexture(noteFace(CARDS[i], false));
+      backTex[i] = new THREE.CanvasTexture(noteFace(CARDS[i], true));
+      for (const texture of [frontTex[i], backTex[i]]) { texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); }
+    }
+  }
+
+  function buildMaterials() {
+    frontMat = frontTex.map(map => new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+    viewerFrontMat = new THREE.MeshBasicMaterial({ map: frontTex[0], toneMapped: false });
+    viewerBackMat = new THREE.MeshBasicMaterial({ map: backTex[0], toneMapped: false });
+
+    viewerGroup = new THREE.Group();
+    viewerSurface = new THREE.Mesh(viewerGeo, [viewerFrontMat, viewerBackMat, edgeMat]);
+    viewerGroup.add(viewerSurface);
+    viewerGroup.scale.set(S.scale, S.scale, S.scale);
+    viewerGroup.visible = false;
+    scene.add(viewerGroup);
+  }
+
+  /* =====================================================================
+     场景 / 相机
+     ===================================================================== */
+  function initScene() {
+    const canvas = document.createElement('canvas');
+    canvas.id = 'gl';
+    document.body.insertBefore(canvas, document.body.firstChild);
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NoToneMapping;
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(theme.background);
+
+    camera = new THREE.PerspectiveCamera(FOV, 1, .1, 100);
+    camera.position.copy(CAM_POS);
+    camera.lookAt(CAM_TARGET);
+    camera.updateMatrixWorld();
+
+    // 灯光：主光来自相机上方偏右，冷色补光
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x2c2c2c, .55);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xffffff, 2.5);
+    key.position.set(7.5, 5.5, -1.5);
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0xbcd2ff, .32);
+    fill.position.set(-5, 2, -6);
+    scene.add(fill);
+    const rim = new THREE.DirectionalLight(0xffffff, .25);
+    rim.position.set(2, 6, 5);
+    scene.add(rim);
+  }
+
+  function layout() {
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    const pxPerUnit1 = h / (2 * DIST * TAN);
+    const Je = Math.min(1, w / (2 * 1.1 * pxPerUnit1));
+    camera.zoom = Je;
+    heroH = clamp(.62 * h, 420, 640);
+    const baseOffset = (h - heroH) / 2;
+    const offY = baseOffset + viewT * heroH * 0.24;
+    camera.setViewOffset(w, h, 0, Math.round(offY), w, h);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  }
+
+  function updateCamBasis() {
+    _camF.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    _camU.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    _camR.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  }
+
+  /* =====================================================================
+     卡片排布（原站 AL 变换）
+     ===================================================================== */
+  function placeCard(group, n, leanAngle) {
+    _q1.setFromAxisAngle(AXIS_X, leanAngle - Math.PI / 2);
+    _q2.setFromAxisAngle(Y_AXIS, S.twist * Math.PI * 2 + n * ML);
+    group.quaternion.copy(QK).multiply(_q2).multiply(_q1);
+    _p.set(0, n * S.rise, 0).applyQuaternion(QK);
+    group.position.copy(_p);
+    group.scale.set(S.scale, S.scale, S.scale * S.thin);
+  }
+
+  function slotN(slot) {
+    const eff = mod(slot + flowShift, SLOTS);
+    return eff - (SLOTS - 1) / 2;
+  }
+
+  /* 计算静止状态下各卡位在屏幕上的左右顺序（用于入场描边波浪） */
+  function computeFromLeft() {
+    camera.updateMatrixWorld();
+    camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    const projected = cards.map((card, slot) => {
+      placeCard(card.group, slotN(slot), lean);
+      card.group.updateMatrixWorld(true);
+      card.mesh.updateMatrixWorld(true);
+      let left = Infinity, right = -Infinity, center = 0;
+      for (const [x, y] of [[-.5,-.33],[.5,-.33],[.5,.33],[-.5,.33]]) {
+        _v1.set(x, y, 0).applyMatrix4(card.mesh.matrixWorld).project(camera);
+        left = Math.min(left, _v1.x); right = Math.max(right, _v1.x); center += _v1.x / 4;
+      }
+      return { slot, left, right, center };
+    }).sort((a,b) => a.center - b.center);
+    const visible = projected.filter(card => card.right >= -1.1 && card.left <= 1.1);
+    visibleSlots = visible.map(card => card.slot);
+    fromLeft.fill(SLOTS);
+    visible.forEach((card, rank) => { fromLeft[card.slot] = rank; });
+  }
+
+  /* =====================================================================
+     构建 64 个卡位
+     ===================================================================== */
+  let outlineGeo, outlinePts;
+  function buildCards() {
+    const pts = roundedRectOutlinePoints(1, .66, .027, 6);
+    outlinePts = pts;
+    outlineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+
+    for (let i = 0; i < SLOTS; i++) {
+      const design = i % N_CARDS;
+      const group = new THREE.Group();
+
+      // 卡面（竖放在卷轴上）
+      const mesh = new THREE.Mesh(cardGeo, [frontMat[design], edgeMat]);
+      mesh.rotation.z = -Math.PI / 2;
+      group.add(mesh);
+
+      // 入场描边：半透明填充 + 逐段绘制的描边线
+      const fill = new THREE.Mesh(new THREE.ShapeGeometry(roundedRectShape(1, .66, .027), 4),
+        new THREE.MeshBasicMaterial({ color: 0x4a5054, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+      fill.rotation.z = -Math.PI / 2;
+      fill.position.z = -0.002;
+      fill.visible = false;
+      const line = new THREE.Line(outlineGeo.clone(),
+        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+      line.rotation.z = -Math.PI / 2;
+      line.position.z = 0.004;
+      line.visible = false;
+      group.add(fill, line);
+
+      // Pick against the unanimated slot. The visible mesh moves out of the
+      // pointer during hover, which otherwise switches neighbours every frame.
+      const pickGroup = new THREE.Group();
+      const pickMesh = new THREE.Mesh(cardGeo, [frontMat[design], edgeMat]);
+      pickMesh.rotation.z = mesh.rotation.z; pickGroup.add(pickMesh);
+      scene.add(group);
+      cards.push({ group, mesh, design, fill, line, pickGroup, pickMesh, hideStack: false, introHidden: true });
+    }
+  }
+
+  /* =====================================================================
+     观察者卡片（大卡）位置与姿态
+     ===================================================================== */
+  function viewerPose() {
+    const h = window.innerHeight;
+    const hero = clamp(.62 * h, 420, 640);
+    // 原站实测：宽 = 0.63636 * heroH，高 = 0.42 * heroH，底边 ≈ 0.86 * heroH
+    const widthPx = 0.63636 * hero;
+    const bottomPx = 0.86 * hero;
+    const centerYpx = bottomPx - 0.66 * widthPx / 2;
+    const ndcY = 1 - 2 * centerYpx / h;
+    const d = S.scale * h * camera.zoom / (2 * TAN * widthPx);
+    _v1.set(0, ndcY, 0.5).unproject(camera).sub(camera.position).normalize();
+    const denom = Math.max(_v1.dot(_camF), 1e-3);
+    pe.pos.copy(camera.position).addScaledVector(_v1, d / denom);
+
+    _q1.setFromEuler(new THREE.Euler(-tilt.y, tilt.x, 0, 'XYZ'));
+    _q2.setFromAxisAngle(Y_AXIS, Math.PI * flipped);
+    pe.quat.copy(camera.quaternion).multiply(_q1).multiply(_q2);
+    pe.widthPx = widthPx;
+    pe.bottomPx = bottomPx;
+  }
+
+  /* 悬停/抽卡：把卡片从卷轴位置拉向大卡位置（对应原站 Ot） */
+  function towardViewer(group, t, pose = pe) {
+    _v1.copy(pose.pos).sub(group.position).applyQuaternion(_q1.copy(group.quaternion).invert());
+    _v1.z = 0;
+    if (_v1.lengthSq() < 1e-8) return;
+    _v1.normalize();
+    const s = (Math.abs(_v1.x) * 1 + Math.abs(_v1.y) * .66) * S.scale;
+    _v1.applyQuaternion(group.quaternion);
+    _v2.copy(group.position).addScaledVector(_v1, s + T.clear);        // outside
+    const c = _camF.dot(camera.position);
+    const l = (c - _camF.dot(pose.pos)) / (c - _camF.dot(_v2));
+    _v3.copy(camera.position).lerp(_v2, l);                            // front
+    const u = jl(t, 0, .35);
+    const d = jl(t, .15, 1);
+    _v2.lerp(_v3, d);
+    _v3.lerp(pose.pos, d);
+    _v2.lerp(_v3, u);
+    group.position.lerp(_v2, u);
+    if (d > 0) {
+      _q1.copy(pose.quat).multiply(_q2.setFromAxisAngle(Z_AXIS, Math.PI / 2));
+      group.quaternion.slerp(_q1, d);
+    }
+  }
+
+  /* =====================================================================
+     查看 / 选中大卡
+     ===================================================================== */
+  const homeEl = document.getElementById('home');
+  const stackEl = document.getElementById('packStack');
+  const cwUser = document.getElementById('cwUser');
+  const cwSub = document.getElementById('cwSub');
+  const hintEl = document.getElementById('hint');
+  let hintHidden = false;
+  function hideHint() {
+    if (hintHidden) return;
+    hintHidden = true;
+    hintEl.classList.add('is-hidden');
+  }
+
+  /* 让一张卡从大卡位置飞回它在卡片堆里的槽位（组四元数需补偿卡面自身的 -90° 旋转） */
+  function releaseReturn(ret) {
+    if (!ret?.visual) return;
+    scene.remove(ret.visual);
+    ret.visual.children[0].material[0].dispose(); ret.visual.children[0].material[1].dispose();
+  }
+  function startReturn(slot, fromPos, fromViewerQuat) {
+    if (slot < 0 || slot >= SLOTS) return;
+    releaseReturn(rets[slot]);
+    const design = cards[slot].design, visual = viewerGroup.clone(true);
+    const front = viewerFrontMat.clone(), back = viewerBackMat.clone();
+    front.map = frontTex[design]; back.map = backTex[design];
+    visual.children[0].material = [front, back, edgeMat];
+    visual.visible = true; scene.add(visual);
+    rets[slot] = { t: reducedMotion.matches ? T.returnSeconds : 0, dur: T.returnSeconds, pos: fromPos.clone(), quat: fromViewerQuat.clone(), visual };
+    cards[slot].hideStack = false;
+    cards[slot].mesh.visible = true;
+    requestFrame();
+  }
+
+  function selectCard(slot) {
+    if (slot < 0 || slot >= SLOTS) return;
+    if (VIEW.active && VIEW.slot === slot) return;
+    if (VIEW.active) {
+      // 之前打开的卡：飞回它在卡片堆中的位置
+      startReturn(VIEW.slot, viewerGroup.position, viewerGroup.quaternion);
+    }
+    const design = cards[slot].design;
+    VIEW.active = true;
+    VIEW.leaving = false;
+    VIEW.leaveT = 0;
+    VIEW.slot = slot;
+    VIEW.design = design;
+    VIEW.outFor = reducedMotion.matches ? T.flySeconds : 0;
+    cards[slot].hideStack = true;
+    releaseReturn(rets[slot]);
+    rets[slot] = null;
+    flipped = 0; flipTarget = 0;
+    hoverSlot = -1; hoverG[slot] = 0; hoverU[slot] = 0;
+
+    viewerFrontMat.map = frontTex[design];
+    viewerFrontMat.needsUpdate = true;
+    viewerBackMat.map = backTex[design];
+    viewerBackMat.needsUpdate = true;
+    viewerGroup.visible = true;
+    viewerPose(); viewerGroup.position.copy(pe.pos).addScaledVector(_camU, reducedMotion.matches ? 0 : T.rise);
+    viewerGroup.quaternion.copy(pe.quat);
+    requestFrame();
+
+    const c = CARDS[design];
+    cwUser.textContent = c.title;
+    cwSub.textContent = c.category + ' · ' + c.date;
+    homeEl.classList.add('is-viewing');
+    stackEl.classList.add('is-viewing');
+    hideHint();
+    notifyStack('select', { id: c.id, slot });
+  }
+
+  function putBack() {
+    if (!VIEW.active) return;
+    // 大卡飞回卡片堆里的原位
+    startReturn(VIEW.slot, viewerGroup.position, viewerGroup.quaternion);
+    VIEW.active = false;
+    VIEW.leaving = false;
+    VIEW.slot = -1;
+    viewerGroup.visible = false;
+    homeEl.classList.remove('is-viewing');
+    stackEl.classList.remove('is-viewing');
+    notifyStack('return'); requestFrame();
+  }
+
+  function toggleFlip() {
+    if (!VIEW.active) return;
+    flipTarget = flipTarget === 1 ? 0 : 1;
+    if (reducedMotion.matches) flipped = flipTarget;
+    requestFrame();
+  }
+
+  /* =====================================================================
+     输入：指针 / 拖拽 / 滚轮 / 键盘
+     ===================================================================== */
+  const drag = {
+    mode: null,        // 'stack' | 'rotate'
+    id: -1, startX: 0, startY: 0, lastX: 0, lastT: 0,
+    moved: false, vel: 0, trail: [], grabFlipped: 0, downSlot: -1, downViewer: false,
+  };
+
+  function setPointer(e) {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY;
+    pointer.inside = true;
+    requestFrame();
+  }
+
+  function updateHoverCursor() {
+    const cv = renderer.domElement;
+    const dragging = drag.mode !== null && drag.moved;
+    cv.classList.toggle('is-dragging', dragging);
+    const interactive = (!VIEW.active && hitStackSlot >= 0) || (VIEW.active && (hitViewer || hitStackSlot >= 0));
+    cv.classList.toggle('is-pointer', interactive && !dragging);
+    cv.style.cursor = dragging ? 'grabbing' : (interactive ? 'pointer' : '');
+  }
+
+  function bindInput() {
+    const cv = renderer.domElement;
+
+    cv.addEventListener('pointerdown', e => {
+      if (!e.isPrimary) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (!introDone) return;
+      setPointer(e);
+      hitTest();
+      if (!VIEW.active && hoverSlot >= 0) {
+        cards[hoverSlot].group.updateMatrixWorld(true);
+        if (raycaster.intersectObject(cards[hoverSlot].mesh, false).length) hitStackSlot = hoverSlot;
+      }
+
+      if (VIEW.active) {
+        if (hitViewer) {
+          // 在选中的大卡上按下：开始旋转拖拽
+          drag.mode = 'rotate';
+          drag.id = e.pointerId;
+          drag.startX = e.clientX; drag.startY = e.clientY;
+          drag.lastX = e.clientX; drag.lastT = performance.now();
+          drag.moved = false; drag.vel = 0;
+          drag.grabFlipped = flipped;
+          drag.trail = [{ value: flipped, at: performance.now() }];
+          try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+        } else {
+          // 原站行为：查看大卡时，点大卡以外的任何地方 = 把卡片放回卡片堆
+          putBack();
+        }
+        return;
+      }
+
+      // 普通模式：只有指针在卡片堆的纵向范围内才允许拖动 / 选择卡片
+      const h = window.innerHeight;
+      const pxPerUnit = (h * camera.zoom) / (2 * DIST * TAN);
+      const band = 1.65 * pxPerUnit / 2 + 32;
+      if (Math.abs(e.clientY - heroH * 0.5) > band) return;
+
+      // 记录按下时所指的卡片：悬停抽出的卡片会离开原位，点击时应以按下瞬间的命中为准
+      drag.downSlot = hitStackSlot >= 0 ? hitStackSlot : (hoverSlot >= 0 ? hoverSlot : -1);
+      drag.mode = 'stack';
+      drag.id = e.pointerId;
+      drag.startX = e.clientX; drag.startY = e.clientY;
+      drag.lastX = e.clientX; drag.lastT = performance.now();
+      drag.moved = false; drag.vel = 0;
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault();
+    });
+
+    cv.addEventListener('pointermove', e => {
+      setPointer(e);
+      if (drag.mode && drag.id === e.pointerId) {
+        const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+        if (!drag.moved && Math.hypot(dx, dy) > (e.pointerType === 'touch' ? 8 : 6)) {
+          drag.moved = true;
+          hideHint();
+        }
+        const now = performance.now();
+        const d = e.clientX - drag.lastX;
+        const dt = Math.max(now - drag.lastT, 1);
+        if (drag.moved) {
+          if (drag.mode === 'stack') {
+            if (!VIEW.active) {
+              flowShift += d * T.spinPerPx;
+              const vCards = (d * T.spinPerPx) / (dt / 1000);
+              drag.vel += (vCards - drag.vel) * .5;
+              flowVel = 0;
+            }
+          } else if (drag.mode === 'rotate') {
+            flipped = drag.grabFlipped + (e.clientX - drag.startX) / pe.widthPx;
+            drag.trail.push({ value: flipped, at: now });
+            while (drag.trail.length > 2 && now - drag.trail[0].at > 220) drag.trail.shift();
+          }
+        }
+        drag.lastX = e.clientX;
+        drag.lastT = now;
+      }
+      updateHoverCursor();
+    });
+
+    const endDrag = e => {
+      if (!drag.mode || drag.id !== e.pointerId) return;
+      const mode = drag.mode;
+      const moved = drag.moved;
+      drag.mode = null; drag.id = -1;
+      if (mode === 'stack') {
+        if (moved) {
+          const v = clamp(drag.vel, -25, 25);
+          flowVel = v;
+          if (Math.abs(v) > 1.2) heading = Math.sign(v);
+        } else if (drag.downSlot >= 0) {
+          // 点击卡片 → 取出查看
+          selectCard(drag.downSlot);
+        }
+      } else if (mode === 'rotate') {
+        if (!moved) {
+          // 点一下大卡（不拖动）= 翻面
+          toggleFlip();
+        } else {
+          const now = performance.now();
+          const tr = drag.trail;
+          let vel = 0;
+          if (tr.length >= 2) {
+            let b = tr[0];
+            for (let i = tr.length - 1; i >= 0; i--) {
+              if (now - tr[i].at >= 60) { b = tr[i]; break; }
+            }
+            const dt = Math.max(now - b.at, 16) / 1000;
+            vel = (flipped - b.value) / dt;
+          }
+          const a = Math.round(flipped + clamp(vel * .2, -.96, .96));
+          const target = mod(a, 2);
+          flipped -= 2 * Math.round((flipped - target) / 2);
+          flipTarget = target;
+        }
+      }
+      updateHoverCursor();
+    };
+    cv.addEventListener('pointerup', endDrag);
+    cv.addEventListener('pointercancel', endDrag);
+    cv.addEventListener('pointerleave', () => { pointer.inside = false; });
+
+    cv.addEventListener('wheel', e => {
+      if (!introDone) return;
+      if (VIEW.active) {
+        if (Math.abs(e.deltaY) + Math.abs(e.deltaX) > 2) { toggleFlip(); e.preventDefault(); }
+        return;
+      }
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (!d) return;
+      e.preventDefault();
+      hideHint();
+      flowVel = clamp(flowVel + d * .05, -22, 22);
+      if (Math.abs(flowVel) > 1.2) heading = Math.sign(flowVel);
+    }, { passive: false });
+
+    window.addEventListener('keydown', e => {
+      if (!introDone) return;
+      if (e.key === 'Escape') { putBack(); return; }
+      if (VIEW.active) {
+        if (e.key === 'f' || e.key === 'F') { toggleFlip(); return; }
+        if (e.key === 'ArrowRight') { selectCard((VIEW.slot + 1) % SLOTS); return; }
+        if (e.key === 'ArrowLeft') { selectCard((VIEW.slot - 1 + SLOTS) % SLOTS); return; }
+      } else {
+        if (e.key === 'ArrowRight') { heading = 1; flowVel = 8; hideHint(); }
+        if (e.key === 'ArrowLeft') { heading = -1; flowVel = -8; hideHint(); }
+      }
+    });
+
+    window.addEventListener('resize', layout);
+
+    document.getElementById('btnFlip').addEventListener('click', toggleFlip);
+    document.getElementById('btnPut').addEventListener('click', putBack);
+    document.getElementById('btnLocate').addEventListener('click', () => { if (VIEW.active) notifyStack('locate', { id: CARDS[VIEW.design].id }); });
+  }
+
+  /* 指针拾取：大卡 / 卡片堆 */
+  function hitTest() {
+    hitStackSlot = -1;
+    hitViewer = false;
+    if (!pointer.inside || !introDone) return;
+    const w = window.innerWidth, h = window.innerHeight;
+    ndc.set((pointer.x / w) * 2 - 1, -((pointer.y / h) * 2 - 1));
+    raycaster.setFromCamera(ndc, camera);
+    if (VIEW.active && viewerGroup.visible) {
+      viewerGroup.updateMatrixWorld(true);
+      const hits = raycaster.intersectObject(viewerSurface, false);
+      if (hits.length) { hitViewer = true; return; }
+    }
+    const meshes = [];
+    for (let i = 0; i < SLOTS; i++) {
+      const c = cards[i];
+      if (c.hideStack || c.introHidden || !c.group.visible || rets[i]) continue;
+      placeCard(c.pickGroup, slotN(i), lean);
+      c.pickGroup.updateMatrixWorld(true);
+      meshes.push(c.pickMesh);
+    }
+    const hits = raycaster.intersectObjects(meshes, false);
+    if (hits.length) {
+      const obj = hits[0].object;
+      for (let i = 0; i < SLOTS; i++) {
+        if (cards[i].pickMesh === obj) { hitStackSlot = i; break; }
+      }
+    }
+  }
+
+  /* =====================================================================
+     每帧更新
+     ===================================================================== */
+  let lastT = 0;
+
+  function frame(now) {
+    animationFrame = 0;
+    if (paused || document.hidden || !ready) return;
+    const dt = Math.min((now - lastT) / 1000, .1);
+    lastT = now;
+
+    updateCamBasis();
+
+    /* ---------- 入场（初始化）时间线 ---------- */
+    if (introActive) {
+      introZ += dt;
+      if (!introTriggered && introZ >= introTriggerZ) {
+        introTriggered = true;
+        document.documentElement.setAttribute('data-page-in', '');
+      }
+      if (introZ > introEndZ) {
+        introActive = false; introDone = true;
+        for (const c of cards) {
+          c.fill.visible = false; c.line.visible = false;
+          c.mesh.visible = true;
+          c.introHidden = false;
+          if (!c.hideStack) c.group.visible = true;
+        }
+      }
+    } else {
+      introDone = true;
+    }
+
+    /* ---------- 卡片堆流动 ---------- */
+    if (introDone && !reducedMotion.matches && drag.mode !== 'stack') {
+      if (pointer.inside && hoverSlot >= 0 && !VIEW.active && drag.mode === null) {
+        flowVel = 0; // Hold the slot steady until the pointer leaves it.
+      } else {
+        const auto = T.flow * heading;
+        flowVel += (auto - flowVel) * (1 - Math.exp(-4 * dt));
+        flowShift += flowVel * dt;
+      }
+    }
+
+    /* 倾斜角跟随流动方向 */
+    const leanTarget = DEBUG_LEAN !== null ? DEBUG_LEAN : LEAN * (heading >= 0 ? 1 : -1);
+    lean += (leanTarget - lean) * (1 - Math.exp(-5 * dt));
+
+    /* 查看模式：卡片堆整体上移进度 */
+    const viewTarget = VIEW.active ? 1 : 0;
+    if (reducedMotion.matches) viewT = viewTarget;
+    viewT += (viewTarget - viewT) * (1 - Math.exp(-9 * dt));
+    if (Math.abs(viewT - viewTarget) < .0005) viewT = viewTarget;
+    {
+      const w = window.innerWidth, h = window.innerHeight;
+      const baseOffset = (h - heroH) / 2;
+      camera.setViewOffset(w, h, 0, Math.round(baseOffset + viewT * heroH * 0.24), w, h);
+      camera.updateProjectionMatrix();
+    }
+
+    /* 悬停拾取 */
+    if (introDone && drag.mode !== 'rotate') hitTest();
+    const newHover = (!VIEW.active && drag.mode === null) ? hitStackSlot : -1;
+    if (newHover !== hoverSlot) hoverSlot = newHover;
+    updateHoverCursor();
+
+    /* 大卡状态推进 */
+    if (VIEW.active) {
+      VIEW.outFor += dt;
+      if (drag.mode !== 'rotate') flipped += (flipTarget - flipped) * (1 - Math.exp(-T.flipRate * dt));
+    }
+    /* 指针看向（仅查看模式：大卡附近的指针位置带动卡片朝向，最大约 ±28°） */
+    {
+      const w = window.innerWidth, h = window.innerHeight;
+      let tx = 0, ty = 0;
+      if (VIEW.active && pointer.inside && drag.mode !== 'rotate') {
+        const pnx = (pointer.x / w) * 2 - 1, pny = 1 - (pointer.y / h) * 2;
+        const hero = clamp(.62 * h, 420, 640);
+        const widthPx = .63636 * hero, heightPx = .42 * hero;
+        const cy = 1 - 2 * (.86 * hero - heightPx / 2) / h;
+        const hx = widthPx / w, hy = heightPx / h;
+        const ox = Math.max(0, Math.abs(pnx) - hx) / (hx * .5);
+        const oy = Math.max(0, Math.abs(pny - cy) - hy) / (hy * .5);
+        const nearT = 1 - smoothstep(Math.max(ox, oy), 0, 1);
+        tiltNear += (nearT - tiltNear) * (1 - Math.exp(-10 * dt));
+        const E = .5 * tiltNear;
+        tx = clamp(pnx, -1, 1) * E;
+        ty = clamp(pny - cy, -1, 1) * E;
+      } else {
+        tiltNear += (0 - tiltNear) * (1 - Math.exp(-10 * dt));
+      }
+      tilt.x += (tx - tilt.x) * (1 - Math.exp(-6 * dt));
+      tilt.y += (ty - tilt.y) * (1 - Math.exp(-6 * dt));
+    }
+
+    if (VIEW.active) {
+      const te = Math.pow(1 - Math.min(1, VIEW.outFor / T.flySeconds), 3);
+      viewerPose();
+      viewerGroup.position.copy(pe.pos).addScaledVector(_camU, te * 10);
+      viewerGroup.quaternion.copy(pe.quat);
+      updateCardBottomVar();
+    }
+
+    /* ---------- 逐卡更新 ---------- */
+    for (let i = 0; i < SLOTS; i++) {
+      const c = cards[i];
+      const n = slotN(i);
+      placeCard(c.group, n, lean);
+
+      if (introActive) updateIntroCard(c, fromLeft[i] ?? 40);
+      else if (c.fill.visible || c.line.visible) {
+        c.fill.visible = false; c.line.visible = false;
+      }
+
+      // 显隐：被选中取出的卡位在卡片堆里隐藏
+      if (c.hideStack) {
+        c.mesh.visible = false;
+        c.group.visible = false;
+      } else if (!introActive) {
+        c.group.visible = true; c.mesh.visible = true;
+      }
+
+      // 飞回卡堆的卡片：从大卡姿态插值回卷轴槽位
+      const ret = rets[i];
+      if (ret) {
+        ret.t += dt;
+        const k = clamp(ret.t / ret.dur, 0, 1), progress = k * k * (3 - 2 * k);
+        // Reverse the extraction route instead of cutting through the stack.
+        towardViewer(c.group, 1 - progress, ret);
+        c.group.scale.z = S.scale * (S.thin + (1 - S.thin) * (1 - progress));
+        ret.visual.position.copy(c.group.position);
+        ret.visual.quaternion.copy(c.group.quaternion).multiply(_q1.setFromAxisAngle(Z_AXIS, -Math.PI / 2));
+        ret.visual.scale.copy(c.group.scale); c.mesh.visible = false;
+        if (k >= 1) { releaseReturn(ret); rets[i] = null; c.mesh.visible = true; }
+      }
+
+      // 悬停抽出 / 抬升
+      const isHover = !VIEW.active && !ret && i === hoverSlot && drag.mode === null && introDone && !reducedMotion.matches;
+      const g = hoverG[i] = clamp(hoverG[i] + (isHover ? 1 : -1) * dt / T.drawSeconds, 0, 1);
+      const u = hoverU[i] = clamp(hoverU[i] + (isHover ? 1 : -1) * dt / T.hoverSeconds, 0, 1);
+      if (g > 0 && !c.hideStack && introDone && !ret) {
+        towardViewer(c.group, g);
+        c.group.position.addScaledVector(_camU, easeOutQuad(u) * .66 * S.scale * T.hoverLift);
+      }
+    }
+
+    flushPendingSelection();
+    renderer.render(scene, camera);
+    if (!reducedMotion.matches) requestFrame();
+  }
+
+  function updateIntroCard(c, s) {
+    const z = introZ;
+    // 第一阶段：整排卡片先出现黑白轮廓（描边 + 半透明底），并稍稍从上方落位
+    const oz = clamp((z - s * T.outlineStagger) / T.outlineSeconds, 0, 1);   // 描边进度
+    const rise = Math.pow(1 - oz, 3) * T.rise;                              // 原站：轮廓从上方 10 个单位落下
+    // 第二阶段：轮廓画好后，卡面内容才依次从上方落入（每张卡 15ms 错开），该卡轮廓随之淡出
+    const h = clamp((z - dropStartZ - s * T.dropStagger) / T.dropSeconds, 0, 1);
+    const l = oz > 0 && h < 1 ? 1 - smoothstep(h, .88, 1) : 0;
+
+    const yOff = Math.pow(1 - easeOutCubic(h), 2) * T.drop;
+    if (yOff > 0.0001) c.group.position.addScaledVector(_camU, yOff);
+    c.mesh.visible = h > 0;
+    c.introHidden = !(h > 0);
+
+    // 描边是组的子节点：反向抵消卡片下落位移，再叠加自身从上方落位的位移
+    if (l > .001 && !c.hideStack) {
+      c.fill.visible = true; c.line.visible = true;
+      _v1.copy(_camU).multiplyScalar(rise - yOff).applyQuaternion(_q1.copy(c.group.quaternion).invert());
+      const sx = S.scale, sz = S.scale * S.thin;
+      const lx = _v1.x / sx, ly = _v1.y / sx, lz = _v1.z / sz;
+      c.fill.position.set(lx, ly, .0105 + lz);
+      c.line.position.set(lx, ly, .0115 + lz);
+      c.fill.material.opacity = l * smoothstep(oz, .6, 1) * .42;
+      c.line.material.opacity = l * smoothstep(oz, 0, .45);
+      const k = smootherstep(h, .15, .85);
+      c.line.material.color.set(theme.ink).lerp(_lineColor.set(theme.border), k);
+      c.fill.material.color.set(theme.background);
+      const total = outlinePts.length - 1;
+      c.line.geometry.setDrawRange(0, Math.min(outlinePts.length, Math.ceil(oz * total) + 1));
+    } else {
+      c.fill.visible = false; c.line.visible = false;
+    }
+  }
+
+  function updateCardBottomVar() {
+    const w = window.innerWidth, h = window.innerHeight;
+    _m.compose(viewerGroup.position, pe.quat, _v1.set(S.scale, S.scale, S.scale));
+    let left = Infinity, bottom = -Infinity;
+    for (const [cx, cy] of [[-.5, -.33], [.5, -.33], [.5, .33], [-.5, .33]]) {
+      _v2.set(cx, cy, 0).applyMatrix4(_m).project(camera);
+      left = Math.min(left, (_v2.x + 1) / 2 * w);
+      bottom = Math.max(bottom, (1 - _v2.y) / 2 * h);
+    }
+    const root = document.documentElement.style;
+    root.setProperty('--card-bottom', Math.round(bottom) + 'px');
+    root.setProperty('--card-left', Math.round(left) + 'px');
+  }
+
+  /* =====================================================================
+     初始化
+     ===================================================================== */
+  function replayIntro() {
+    if (!ready) return;
+    document.documentElement.classList.remove('is-settled');
+    document.documentElement.classList.add('is-resetting');
+    document.documentElement.removeAttribute('data-page-in');
+    homeEl.classList.remove('is-viewing'); stackEl.classList.remove('is-viewing');
+    VIEW.active = false; VIEW.slot = -1; VIEW.outFor = 0; viewT = 0;
+    viewerGroup.visible = false; flipped = flipTarget = 0; tilt.x = tilt.y = tiltNear = 0;
+    flowShift = DEBUG_FLOW !== null ? DEBUG_FLOW : 1.6; flowVel = 0; heading = 1; lean = LEAN;
+    hoverSlot = hitStackSlot = -1; hoverG.fill(0); hoverU.fill(0); pointer.inside = false; drag.mode = null;
+    for (let i = 0; i < SLOTS; i++) { releaseReturn(rets[i]); rets[i] = null; const card = cards[i]; card.hideStack = false; card.mesh.visible = false; card.fill.visible = card.line.visible = false; card.group.visible = true; }
+    introZ = 0; introActive = true; introDone = introTriggered = false;
+    layout(); computeFromLeft();
+    const maxS = Math.max(0, ...visibleSlots.map(slot => fromLeft[slot]));
+    dropStartZ = T.dropStart; introEndZ = dropStartZ + maxS * T.dropStagger + T.dropSeconds + .05; introTriggerZ = dropStartZ + .06;
+    if (reducedMotion.matches) introZ = introEndZ + 1;
+    void stackEl.offsetWidth;
+    document.documentElement.classList.remove('is-resetting');
+    lastT = performance.now(); requestFrame();
+  }
+  async function boot() {
+    try {
+      initScene();
+      buildGeometries();
+      await loadTextures();
+      buildMaterials();
+      buildCards();
+
+      if (DEBUG_FLOW !== null) flowShift = DEBUG_FLOW;
+      if (DEBUG_LEAN !== null) lean = DEBUG_LEAN;
+      layout();
+      updateCamBasis();
+
+      computeFromLeft();
+      const maxS = Math.max(...visibleSlots.map(sl => fromLeft[sl]));
+      dropStartZ = T.dropStart;
+      introEndZ = dropStartZ + maxS * T.dropStagger + T.dropSeconds + .05;
+      introTriggerZ = dropStartZ + .06; // 第一张卡面落入的同时：标题折叠、标题栏出现
+
+      if (Q.has('debug')) window.__lw = { cards, camera, scene, get introZ() { return introZ; }, get introActive() { return introActive; }, fromLeft, renderer, pointer, get hoverSlot() { return hoverSlot; }, get flowShift() { return flowShift; }, get returns() { return rets; }, get introDone() { return introDone; }, viewerGroup, selectCard, putBack, replayIntro };
+      bindInput();
+
+      for (const c of cards) {
+        c.mesh.visible = false;
+        c.introHidden = true;
+        c.fill.visible = false; c.line.visible = false;
+      }
+      viewerGroup.visible = false;
+
+      if (DEBUG_SKIP_INTRO) {
+        introZ = 99; introActive = false; introDone = true; introTriggered = true;
+        document.documentElement.setAttribute('data-page-in', '');
+        for (const c of cards) { c.mesh.visible = true; c.introHidden = false; }
+      }
+
+      ready = true;
+      document.documentElement.setAttribute('data-stack-ready', '');
+      if (playInitialIntro && !DEBUG_SKIP_INTRO) replayIntro();
+      else settleIntro();
+      playInitialIntro = false;
+      lastT = performance.now();
+      if (reducedMotion.matches) introZ = introEndZ + 1;
+      requestFrame(); notifyStack('ready');
+    } catch (err) {
+      console.error(err);
+      post('error');
+      const d = document.createElement('div');
+      d.className = 'fallback';
+      d.textContent = '初始化失败：' + (err && err.message || err);
+      document.body.appendChild(d);
+    }
+  }
+
+  window.cardStack = { select: selectCard, putBack, flip: toggleFlip, replay: replayIntro, pause, resume, get ready() { return ready; } };
+  reducedMotion.addEventListener?.('change', () => { if (reducedMotion.matches) { introZ = introEndZ + 1; hoverG.fill(0); hoverU.fill(0); } requestFrame(); });
+  window.addEventListener('pagehide', () => { if (animationFrame) cancelAnimationFrame(animationFrame); animationFrame = 0; });
+  let bootStarted = false, pendingSelection = '', bridgeDisposed = false, playInitialIntro = true;
+  function settleIntro() {
+    playInitialIntro = false;
+    if (!ready) return;
+    const wasIntro = introActive;
+    introZ = introEndZ + 1; introActive = false; introDone = introTriggered = true;
+    const root = document.documentElement;
+    root.classList.add('is-settled'); root.setAttribute('data-page-in', ''); root.classList.remove('is-resetting');
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i]; card.fill.visible = card.line.visible = false; card.introHidden = false;
+      if (wasIntro) { placeCard(card.group, slotN(i), lean); card.mesh.visible = card.group.visible = !card.hideStack; }
+    }
+    requestFrame();
+  }
+  const channel = Q.get('channel') || '';
+  const targetOrigin = location.origin === 'null' ? '*' : location.origin;
+  let theme = { background: '#000000', card: '#000000', ink: '#ffffff', muted: '#aaaaaa', border: '#666666', accent: '#087cfa', a: '#1b5249', b: '#248f7a', c: '#62d5aa' };
+  function post(action, detail = {}) { parent.postMessage({ type: 'zhixu-note-stack', channel, action, ...detail }, targetOrigin); }
+  function updateStats(stats) {
+    const total = Math.max(0, Math.floor(Number(stats?.total) || CARDS.length));
+    const weekly = Math.min(total, Math.max(0, Math.floor(Number(stats?.weekly) || 0)));
+    const yesterday = Math.min(total, Math.max(0, Math.floor(Number(stats?.yesterday) || 0)));
+    document.getElementById('noteCount').textContent = String(total);
+    document.getElementById('weekCount').textContent = String(weekly);
+    document.getElementById('weekNoun').textContent = weekly === 1 ? 'note written' : 'notes written';
+    document.getElementById('yesterdayCount').textContent = String(yesterday);
+    document.getElementById('yesterdayNoun').textContent = yesterday === 1 ? 'note written' : 'notes written';
+    document.getElementById('openingTitle').setAttribute('aria-label', 'ZhiXu Notes ' + total);
+    document.documentElement.style.setProperty('--opening-chars', String(('ZhiXu Notes ' + total).length * .62));
+  }
+  function safeText(value, length) { return String(value ?? '').replace(/\u0000/g, '').slice(0, length); }
+  function noteFace(note, back, existing) {
+    const canvas = existing || document.createElement('canvas'); canvas.width = 1000; canvas.height = 660;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = theme.card; ctx.fillRect(0,0,1000,660);
+    ctx.strokeStyle = theme.border; ctx.lineWidth = 3; ctx.strokeRect(2,2,996,656);
+    const tile = (x,y,size,radius,color) => { ctx.beginPath(); ctx.roundRect(x,y,size,size,radius); ctx.fillStyle=color; ctx.fill(); };
+    const radius = note.mark === 1 ? 50 : note.mark === 2 ? [4,28,4,28] : 14;
+    tile(64,58,76,radius,theme.a);tile(90,76,76,radius,theme.b);tile(116,112,50,note.mark===1?25:12,theme.c);
+    const font = (size,weight=400) => { ctx.font=weight+' '+size+'px "Sohne", "Microsoft YaHei", sans-serif';ctx.textBaseline='top'; };
+    function lines(text,x,y,width,lineHeight,max) {
+      let line='', row=0;
+      for(const ch of text) {
+        if(ch==='\n'||ctx.measureText(line+ch).width>width) { if(row===max-1){ctx.fillText(line+'…',x,y+row*lineHeight);return;}ctx.fillText(line,x,y+row++*lineHeight);line='';if(ch==='\n')continue; }
+        line+=ch;
+      }
+      if(line)ctx.fillText(line,x,y+row*lineHeight);
+    }
+    font(25,500);ctx.fillStyle=theme.accent;ctx.fillText(note.category,190,78);
+    font(22);ctx.fillStyle=theme.muted;ctx.fillText(note.date,190,118);
+    font(back?34:48,500);ctx.fillStyle=theme.ink;lines(note.title,64,210,872,back?46:60,2);
+    font(back?27:25);ctx.fillStyle=theme.muted;lines(note.preview,64,back?325:360,872,40,back?6:3);
+    ctx.fillStyle=theme.border;ctx.fillRect(64,574,872,1);
+    font(22);ctx.fillStyle=theme.muted;ctx.fillText(note.author||'我的笔记',64,606);
+    font(22,500);ctx.fillStyle=theme.accent;ctx.fillText(String(note.order).padStart(2,'0'),888,606);
+    return canvas;
+  }
+  function applyTheme(next) {
+    for(const key of Object.keys(theme))if(/^#[0-9a-f]{6}$/i.test(next?.[key]||''))theme[key]=next[key];
+    const style=document.documentElement.style;
+    style.setProperty('--page',theme.background);style.setProperty('--text',theme.ink);style.setProperty('--muted',theme.muted);style.setProperty('--line',theme.border);
+    if(scene)scene.background.set(theme.background);
+    if(edgeMat)edgeMat.color.set(theme.border);
+    for(let i=0;i<N_CARDS;i++)for(const [texture,back] of [[frontTex[i],false],[backTex[i],true]])if(texture){noteFace(CARDS[i],back,texture.image);texture.needsUpdate=true;}
+    requestFrame();
+  }
+  function selectId(id) {
+    const design = CARDS.findIndex(note=>note.id===id);if(design<0)return;
+    let slot=-1, distance=Infinity;
+    for(let i=0;i<SLOTS;i++)if(cards[i]?.design===design&&Math.abs(slotN(i))<distance){distance=Math.abs(slotN(i));slot=i;}
+    if(slot>=0)selectCard(slot);
+  }
+  function flushPendingSelection() { if(pendingSelection&&introDone){const id=pendingSelection;pendingSelection='';selectId(id);} }
+  function dispose() { if(bridgeDisposed)return;bridgeDisposed=true;pause();ready=false;for(const ret of rets)releaseReturn(ret);for(const t of [...frontTex,...backTex])t?.dispose();renderer?.dispose();renderer?.forceContextLoss?.(); }
+  window.addEventListener('message', event => {
+    const data=event.data;
+    if(bridgeDisposed||event.source!==parent||event.origin!==location.origin||data?.type!=='zhixu-note-stack'||data.channel!==channel)return;
+    if(data.command==='init'&&!bootStarted) {
+      const seen=new Set();CARDS=[];
+      for(const raw of Array.isArray(data.notes)?data.notes:[]) { const id=safeText(raw.id,128);if(!id||seen.has(id))continue;seen.add(id);CARDS.push({id,title:safeText(raw.title,160),preview:safeText(raw.preview,600),category:safeText(raw.category,60),author:safeText(raw.author,80),date:safeText(raw.date,60),mark:CARDS.length%3,order:CARDS.length+1});if(CARDS.length===64)break; }
+      if(!CARDS.length)return;
+      N_CARDS=CARDS.length;bootStarted=true;paused=!data.active;playInitialIntro=data.intro!==false;applyTheme(data.theme);updateStats(data.stats);if(data.expanded)document.documentElement.setAttribute('data-stack-expanded','');else document.documentElement.removeAttribute('data-stack-expanded');
+      Promise.all([document.fonts.load('500 48px "Sohne"'), document.fonts.load('48px "NoteStackPixel"')]).catch(()=>{}).then(()=>{if(!bridgeDisposed)return boot();}).catch(()=>post('error'));
+    } else if(data.command==='select') { pendingSelection=safeText(data.id,128);if(ready&&introDone)flushPendingSelection();requestFrame(); }
+    else if(data.command==='put-back'){pendingSelection='';putBack();}
+    else if(data.command==='settle')settleIntro();
+    else if(data.command==='active'){data.value?resume():pause();}
+    else if(data.command==='theme')applyTheme(data.theme);
+    else if(data.command==='stats')updateStats(data.stats);
+    else if(data.command==='expanded'){if(data.value)document.documentElement.setAttribute('data-stack-expanded','');else document.documentElement.removeAttribute('data-stack-expanded');requestFrame();}
+    else if(data.command==='dispose')dispose();
+  });
+  for(const action of ['ready','select','return','locate'])window.addEventListener('card-stack:'+action,event=>post(action,event.detail));
+  window.addEventListener('pagehide',dispose);
+  post('listening');
+
+})();
+</script>
+</body>
+</html>

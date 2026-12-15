@@ -6,8 +6,9 @@
 			<!-- 页头 -->
 			<view class="page-head">
 				<view class="page-head-copy">
+					<text class="eyebrow" lang="en">Library · {{ pad(filtered.length) }} Entries</text>
 					<text class="page-title">笔记仓库</text>
-					<text class="title-english" lang="en">Library · {{ pad(filtered.length) }} Entries</text>
+					<text class="title-english" lang="en">Make room for ideas.</text>
 					<text class="page-desc">收集、整理，慢慢长成自己的知识库。</text>
 				</view>
 
@@ -32,21 +33,7 @@
 			</view>
 
 			<!-- 分类筛选 -->
-			<scroll-view scroll-x class="tabs-scroll" :show-scrollbar="false">
-				<view class="tabs" role="group" aria-label="笔记分类">
-					<button
-						v-for="category in categories"
-						:key="category"
-						type="button"
-						class="tab"
-						:class="{ 'is-active': !searching && current === category }"
-						:aria-pressed="!searching && current === category"
-						@click="selectCategory(category)"
-					>
-						{{ category }}
-					</button>
-				</view>
-			</scroll-view>
+			<category-tabs :labels="categories" :active="searching?'':current" @select="selectCategory" />
 
 			<view v-if="storeState.warning || storeState.error" class="local-warning">
 				<text>{{ storeState.warning || storeState.error }}</text>
@@ -186,6 +173,7 @@ import SearchHighlight from '../../components/search-highlight/search-highlight.
 import CodeSegmenter from '../../components/code-segmenter/code-segmenter.vue'
 import NoteActions from '../../components/note-actions/note-actions.vue'
 import NoteMetrics from '../../components/note-metrics/note-metrics.vue'
+import CategoryTabs from '../../components/category-tabs/category-tabs.vue'
 
 const current = ref('全部')
 const showCodeSplitter = ref(false)
@@ -447,7 +435,7 @@ function ai() {
 .search-input {
 	flex: 1;
 	min-width: 0;
-	height: 22px;
+	height: 32px;
 	padding: 0;
 	background: transparent;
 	border: 0;
@@ -670,10 +658,10 @@ function ai() {
 	display: block;
 	margin-top: 18px;
 	font-family: var(--font-display);
-	font-size: var(--type-h4-size);
-	font-weight: var(--type-h4-weight);
-	line-height: var(--type-h4-line);
-	letter-spacing: var(--type-h4-track);
+	font-size: var(--type-h5-size);
+	font-weight: var(--type-h5-weight);
+	line-height: var(--type-h5-line);
+	letter-spacing: var(--type-h5-track);
 }
 
 .card-desc {

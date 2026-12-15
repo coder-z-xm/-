@@ -19,7 +19,7 @@
 					<note-metrics ref="metricPanel" :note="note" record-view explain />
 
 					<view class="article-byline">
-						<view class="byline-avatar">{{ note.author.slice(0, 1) }}</view>
+						<view class="byline-avatar"><profile-avatar :src="user.loggedIn && note.ownerId === user.id ? user.avatar : ''" :name="note.author" /></view>
 						<text class="byline-name">{{ note.author }}</text>
 						<text class="byline-sep">/</text>
 						<text class="byline-tags">{{ note.tags.map(tag => '#' + tag).join('　') }}</text>
@@ -80,9 +80,9 @@
 				<view class="article-end">
 					<text class="article-end-mark">知</text>
 					<text class="article-end-text">收录于「{{ note.category }}」</text>
-					<text v-if="canEdit" class="article-delete" @click="removeNote">删除笔记</text>
 				</view>
 				<note-discussion v-if="Number(note.cloudVersion) > 0" :note="note" :own="canEdit" />
+				<view v-if="canEdit" class="article-delete-zone"><button class="article-delete-button" @click="removeNote">删除这条笔记</button></view>
 			</view>
 
 			<!-- 空态 -->
@@ -143,6 +143,7 @@
 </template>
 
 <script setup>
+import ProfileAvatar from '../../components/profile-avatar/profile-avatar.vue'
 import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, ref, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
@@ -198,6 +199,7 @@ import { listNoteVersions, recordNoteVersion } from '../../src/core/noteHistory.
 const id = ref('')
 const metricPanel = ref(null)
 const remoteNote = ref(null)
+const remoteDenied=ref(false)
 const remoteError = ref('')
 const loadingRemote = ref(false)
 const cardDrafts = ref(Object.create(null))
@@ -240,6 +242,7 @@ watch(() => [user.cloud, user.loggedIn, user.id], () => {
 	requestEpoch++
 	sharedFor.value = ''
 	remoteNote.value = null
+	remoteDenied.value=false
 	cardDrafts.value = Object.create(null)
 	loadingRemote.value = false
 	if (storeState.ready && id.value) loadRemoteIfNeeded()
@@ -254,7 +257,7 @@ function safeDecode(value) {
 }
 
 const localNote = computed(() => notes.find(item => item.id === id.value) || getSharedSample(id.value))
-const note = computed(() => localNote.value || (canReadNote(remoteNote.value) || user.cloud && user.loggedIn && sharedFor.value === user.id ? remoteNote.value : null))
+const note = computed(() => remoteDenied.value?null:localNote.value || (canReadNote(remoteNote.value) || user.cloud && user.loggedIn && sharedFor.value === user.id ? remoteNote.value : null))
 
 /**
  * 本机没有可读副本时，按 ID 从云端取一次：
@@ -278,12 +281,14 @@ async function loadRemoteIfNeeded() {
 		if (epoch !== requestEpoch) return
 		const mapped = fromCloudNote(result.note)
 		if (mapped && (canReadNote(mapped) || result.sharedFor && result.sharedFor === user.id)) {
+			remoteDenied.value=false
 			sharedFor.value = result.sharedFor
 			remoteNote.value = mapped
 		}
 	} catch (error) {
 		if (epoch !== requestEpoch) return
 		if (['FORBIDDEN', 'NOT_FOUND', 'NOT_AVAILABLE', 'SESSION_CHANGED'].includes(error?.code)) {
+			remoteDenied.value=true
 			sharedFor.value = ''
 			remoteNote.value = null
 		}
@@ -594,10 +599,9 @@ function goNotes() {
 	display: block;
 	margin-top: 20px;
 	font-family: var(--font-display);
-	font-size: var(--type-h1-size);
-	font-weight: var(--type-h1-weight);
-	line-height: var(--type-h1-line);
-	letter-spacing: var(--type-h1-track);
+	font-size: clamp(30px, 6vw, 46px);
+	font-weight: 600;
+	line-height: 1.25;
 }
 
 /* 作者信息 */
@@ -945,4 +949,6 @@ function goNotes() {
 		bottom: 28px;
 	}
 }
+.article-delete-zone{display:flex;justify-content:center;margin-top:32px;padding:24px 0 4px;border-top:1px solid var(--line)}
+.article-delete-button{width:min(320px,100%);margin:0;padding:13px 24px;border:1px solid #df365d88;border-radius:10px;background:#df365d16;color:#df365d;font-size:14px;font-weight:500;line-height:22px}.article-delete-button::after{border:0}.article-delete-button:hover{background:#df365d25}
 </style>

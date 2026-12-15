@@ -5,15 +5,16 @@
 		<view class="shell">
 			<!-- 页头 -->
 			<view class="page-head">
+				<text class="eyebrow" lang="en">Profile · Since 2026</text>
 				<text class="page-title">我的</text>
-				<text class="title-english" lang="en">Profile · Since 2026</text>
+				<text class="title-english" lang="en">A life, one note at a time.</text>
 				<text class="page-desc">记录生活，也记录成长。</text>
 			</view>
 
 			<!-- 资料卡 -->
 			<view class="profile">
 				<view class="profile-main">
-					<view class="avatar">{{ avatarText }}</view>
+					<view class="avatar" role="button" tabindex="0" aria-label="编辑头像与资料" @click="openAccount" @keydown.enter="openAccount"><profile-avatar :src="user.avatar" :name="avatarText" /></view>
 
 					<view class="profile-copy">
 						<text class="profile-name">{{ profileName }}</text>
@@ -32,6 +33,7 @@
 				</view>
 			</view>
 
+			<view class="group"><contacts-manager /></view>
 			<!-- 账号 -->
 			<view class="group">
 				<text class="eyebrow group-title">Account</text>
@@ -235,7 +237,9 @@
 </template>
 
 <script setup>
+import ProfileAvatar from '../../components/profile-avatar/profile-avatar.vue'
 import AppFooter from '../../components/app-footer/app-footer.vue'
+import ContactsManager from '../../components/contacts-manager/contacts-manager.vue'
 import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import {
@@ -770,8 +774,8 @@ function tip(name) {
 
 .row-desc {
 	color: var(--muted);
-	font-size: var(--type-p2-size);
-	line-height: var(--type-p2-line);
+	font-size: 12px;
+	line-height: 20px;
 	letter-spacing: var(--type-p2-track);
 	font-weight: var(--type-p2-weight);
 }

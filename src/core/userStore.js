@@ -9,6 +9,7 @@
  */
 
 import { reactive } from 'vue'
+import { normalizeAvatar } from './avatar.js'
 import {
 	clearCloudSession,
 	cloudLogin as requestCloudLogin,
@@ -30,6 +31,7 @@ const emptyUser = () => ({
 	account: '',
 	username: '',
 	bio: '',
+	avatar: '',
 	id: '',
 	loginAt: 0
 })
@@ -74,6 +76,7 @@ export function ensureUserLoaded() {
 			account: String(saved.account || ''),
 			username: '',
 			bio: String(saved.bio || ''),
+			avatar: normalizeAvatar(saved.avatar),
 			id: String(saved.id || createUserId(saved.name)),
 			loginAt: Number(saved.loginAt) || Date.now()
 		})
@@ -94,6 +97,7 @@ function applyCloudSession(session) {
 		account: session.user.username || '',
 		username: session.user.username || '',
 		bio: session.user.bio || '',
+		avatar: normalizeAvatar(session.user.avatar),
 		id: session.user.uid,
 		loginAt: Date.now()
 	})
@@ -145,8 +149,8 @@ export async function cloudRegister({ username, password, nickname }) {
 	return user
 }
 
-export async function updateCloudProfile({ nickname, bio }) {
-	const remote = await cloudUpdateProfile({ nickname, bio })
+export async function updateCloudProfile({ nickname, bio, avatar }) {
+	const remote = await cloudUpdateProfile({ nickname, bio, avatar })
 	applyCloudSession({ token: readCloudSession()?.token || '', user: remote })
 	return user
 }
@@ -179,6 +183,7 @@ export function login(profile) {
 		account: String(profile?.account || '').trim(),
 		username: '',
 		bio: String(profile?.bio || '').trim(),
+		avatar: profile?.avatar === undefined ? user.avatar : normalizeAvatar(profile.avatar),
 		id: user.loggedIn && user.id ? user.id : createUserId(name),
 		loginAt: Date.now()
 	})
@@ -221,6 +226,7 @@ function persist() {
 				name: user.name,
 				account: user.account,
 				bio: user.bio,
+				avatar: user.avatar,
 				id: user.id,
 				loginAt: user.loginAt
 			})

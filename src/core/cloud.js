@@ -12,6 +12,7 @@ const SESSION_KEY = 'zhixu:cloud-session:v1'
 // localStorage 不可用（隐私模式 / 配额满）时，至少让当前页面会话可用
 let memorySession = null
 let sessionKnown = false
+let sessionRevision = 0
 const sessionListeners = new Set()
 export function subscribeCloudSession(listener) {
 	sessionListeners.add(listener)
@@ -22,6 +23,7 @@ function notifySession() {
 }
 if (typeof window !== 'undefined') window.addEventListener('storage', event => {
 	if (event.key === SESSION_KEY || event.key === null) {
+		sessionRevision++
 		memorySession = null
 		sessionKnown = false
 		notifySession()
@@ -73,6 +75,7 @@ function normalizeSession(parsed) {
 			username: String(parsed.user.username || ''),
 			nickname: String(parsed.user.nickname || parsed.user.username || '知序用户'),
 			bio: String(parsed.user.bio || ''),
+			avatar: typeof parsed.user.avatar === 'string' && parsed.user.avatar.length <= 87408 ? parsed.user.avatar : '',
 			createdAt: Number(parsed.user.createdAt) || 0
 		}
 	}
@@ -100,6 +103,7 @@ export function saveCloudSession(session) {
 
 	memorySession = normalized
 	sessionKnown = true
+	sessionRevision++
 
 	const storage = getStorage()
 	try {
@@ -111,6 +115,7 @@ export function saveCloudSession(session) {
 }
 
 export function clearCloudSession() {
+	sessionRevision++
 	memorySession = null
 	sessionKnown = true
 
@@ -200,20 +205,27 @@ export async function cloudLogin({ username, password }) {
 /** 启动时验证缓存的 token；失败时抛错，由 userStore 决定是否清会话 */
 export async function cloudMe() {
 	const session = requireSession()
+	const revision = sessionRevision
 	const result = await invoke(getAuth(), 'me', { token: session.token })
 	assertSession(session)
+	// A profile save can finish while the startup refresh is still in flight.
+	if (revision !== sessionRevision) return readCloudSession().user
 	saveCloudSession({ token: session.token, user: result.user })
 	return result.user
 }
 
-export async function cloudUpdateProfile({ nickname, bio }) {
+export async function cloudUpdateProfile({ nickname, bio, avatar }) {
 	const session = requireSession()
 	const result = await invoke(getAuth(), 'updateProfile', {
 		token: session.token,
 		nickname,
-		bio
+		bio,
+		...(avatar === undefined ? {} : { avatar })
 	})
 	assertSession(session)
+	if (avatar !== undefined && (result.user?.avatar || '') !== avatar) {
+		throw new CloudError('AVATAR_SAVE_FAILED', '头像未保存成功，请稍后重试')
+	}
 	saveCloudSession({ token: session.token, user: result.user })
 	return result.user
 }
@@ -244,8 +256,16 @@ export async function cloudListMine({ limit, skip } = {}) {
 }
 
 export async function cloudListPublic({ limit, skip } = {}) {
-	const result = await invoke(getNotes(), 'listPublic', { limit, skip })
-	return { notes: result.notes || [], hasMore: Boolean(result.hasMore) }
+	const session=readCloudSession()
+	const result = await invoke(getNotes(), 'listPublic', { limit, skip,...(session?.token?{token:session.token}:{}) })
+	return { notes: result.notes || [], hasMore: Boolean(result.hasMore),nextSkip:result.nextSkip }
+}
+export async function cloudVisibilityInfo(){
+	const instance=getNotes()
+	if(typeof instance.visibilityInfo!=='function')throw new CloudError('CLOUD_NOT_DEPLOYED','可见范围服务需要更新部署，设置尚未更改')
+	const result=await invoke(instance,'visibilityInfo',{})
+	if(result.version!==1)throw new CloudError('CLOUD_NOT_DEPLOYED','可见范围服务版本尚未就绪')
+	return result
 }
 
 export async function cloudGetNote(id) {

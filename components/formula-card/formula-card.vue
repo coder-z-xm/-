@@ -2,8 +2,8 @@
 	<view class="formula-card" :class="{ 'is-workspace': workspace, 'is-dark': isDark }">
 		<view class="card-head">
 			<view class="card-copy">
+				<text class="card-kicker" lang="en">{{ template.kicker || template.category }}</text>
 				<text class="card-title">{{ template.name }}</text>
-				<text class="heading-english" lang="en">{{ template.kicker || template.category }}</text>
 			</view>
 			<text class="card-badge">{{ readonly ? '已保存' : 'LIVE' }}</text>
 		</view>
@@ -40,10 +40,15 @@
 				<button class="graph-button" aria-label="放大图形" @click="zoomView(0.8)">＋</button>
 				<button class="graph-button" aria-label="缩小图形" @click="zoomView(1.25)">−</button>
 				<button v-if="is3D" class="graph-button" @click="resetView">复位</button>
+				<button v-if="is3D" class="graph-button" :class="{ active: orbitEnabled }" @click="orbitEnabled = !orbitEnabled; panEnabled = true">{{ orbitEnabled ? '拖动旋转' : '切换旋转' }}</button>
 				<button class="graph-button" :class="{ active: panEnabled }" @click="panEnabled = !panEnabled">{{ panEnabled ? '平移已开启' : '拖动平移' }}</button>
 				<button v-if="derivativeAllowed" class="graph-button" :class="{ active: showDerivative }" @click="showDerivative = !showDerivative">{{ showDerivative ? '隐藏数值导数' : '显示数值导数' }}</button>
 				<button v-if="template.mode === 'surface3d'" class="graph-button" :class="{ active: sectionEnabled }" @click="toggleSection">{{ sectionEnabled ? '关闭剖面' : '剖面分析' }}</button>
 				<button v-if="areaAllowed" class="graph-button" :class="{ active: showArea }" @click="showArea = !showArea">面积填充</button>
+			</view>
+			<view v-if="is3D" class="graph-toolbar axis-touch-tools">
+				<picker :range="['X 轴', 'Y 轴', 'Z 轴']" @change="selectedAxis = ['x', 'y', 'z'][Number($event.detail.value)]"><view class="graph-button">{{ selectedAxis ? selectedAxis.toUpperCase() + ' 轴' : '选择坐标轴' }} ▾</view></picker>
+				<button class="graph-button" :disabled="!selectedAxis" @click="scaleSelectedAxis(1.15)">轴 ＋</button><button class="graph-button" :disabled="!selectedAxis" @click="scaleSelectedAxis(1 / 1.15)">轴 −</button>
 			</view>
 			<view v-if="!is3D" class="graph-locate-row">
 				<button class="graph-locate-icon" aria-label="定位到默认视图" title="定位到默认视图" @click="resetView">
@@ -145,6 +150,7 @@ const formulaInput = ref('')
 const inputError = ref('')
 const selectedPoint = ref(null)
 const selectedAxis = ref(null)
+const orbitEnabled = ref(false)
 const axisScale = ref({ x: 1, y: 1, z: 1 })
 const graphEl = ref(null)
 const plotViewport = ref({ width: 560, height: 300 })
@@ -365,15 +371,17 @@ function distanceToSegment(point, first, second) {
 	const ratio = length ? Math.min(1, Math.max(0, ((point.x - first.x) * dx + (point.y - first.y) * dy) / length)) : 0
 	return Math.hypot(point.x - (first.x + ratio * dx), point.y - (first.y + ratio * dy))
 }
+function scaleSelectedAxis(factor) {
+	const axis = selectedAxis.value
+	if (axis && is3D.value) axisScale.value = { ...axisScale.value, [axis]: Math.min(4, Math.max(.25, axisScale.value[axis] * factor)) }
+}
 function handleGraphKey(event) {
 	if (!(event.ctrlKey || event.metaKey) || !is3D.value || !selectedAxis.value) return
 	const zoomIn = event.key === '+' || event.key === '=' || event.code === 'NumpadAdd'
 	const zoomOut = event.key === '-' || event.key === '_' || event.code === 'NumpadSubtract'
 	if (!zoomIn && !zoomOut) return
 	event.preventDefault()
-	const axis = selectedAxis.value
-	const factor = zoomIn ? 1.15 : 1 / 1.15
-	axisScale.value = { ...axisScale.value, [axis]: Math.min(4, Math.max(0.25, axisScale.value[axis] * factor)) }
+	scaleSelectedAxis(zoomIn ? 1.15 : 1 / 1.15)
 }
 function limitedWindow(next) {
 	return is3D.value ? next : limitFormulaWindow(next, formulaWindow(template.value, {}, plotViewport.value))
@@ -436,7 +444,7 @@ function startGraphPan(event) {
 	stopAnimation()
 	// Left drag pans; right drag moves the 3D viewpoint, mirroring one/two fingers.
 	// On 2D cards the viewpoint gesture is an inverted pan.
-	const orbit = event.button === 2 && is3D.value
+	const orbit = (event.button === 2 || orbitEnabled.value) && is3D.value
 	const reverse = event.button === 2 && !is3D.value
 	graphDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, window: graph.value.window, rect: element.getBoundingClientRect(), element, moved: false, mode: orbit ? 'orbit' : 'pan', reverse, angles: { ...viewAngles.value } }
 	try { element.setPointerCapture?.(event.pointerId) } catch { /* Element may already have detached. */ }
@@ -564,7 +572,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .section-panel { display: grid; align-content: start; gap: 10px; min-width: 0; margin: 10px 0; padding: 16px; border: 1px solid var(--blue-line); border-radius: var(--r-md); background: var(--blue-wash); }
 .section-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-.section-title { color: var(--ink); font-size: var(--type-h5-size); font-weight: var(--type-h5-weight); line-height: var(--type-h5-line); letter-spacing: var(--type-h5-track); }
+.section-title { color: var(--ink); font-size: 13px; font-weight: 600; }
 .section-axes { margin-top: 0; }
 .graph-views, .main-plot { min-width: 0; }
 .parameter-panel { min-width: 0; }
@@ -578,16 +586,16 @@ onBeforeUnmount(() => {
 .formula-card.is-workspace.is-dark { --formula-canvas: #000000; }
 .formula-card.is-workspace .parameter-panel,
 .formula-card.is-workspace .formula-entry { background: var(--formula-canvas); }
-.is-workspace .formula-display { font-size: var(--type-h3-size); line-height: var(--type-h3-line); letter-spacing: var(--type-h3-track); font-weight: var(--type-h3-weight); }
+.is-workspace .formula-display { font-size: clamp(18px, 2vw, 23px); }
 .is-workspace .formula-zone { margin-top: 8px; }
-.is-workspace .parameter-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin: 16px 0 10px; color: var(--ink); font-size: var(--type-h5-size); font-weight: var(--type-h5-weight); line-height: var(--type-h5-line); letter-spacing: var(--type-h5-track); }
+.is-workspace .parameter-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin: 16px 0 10px; color: var(--ink); font-size: 12px; font-weight: 600; }
 .is-workspace .graph-stage { margin-top: 0; min-width: 0; position: static; height: var(--plot-height); }
 .is-workspace .graph-toolbar { margin-top: 0; padding-bottom: 4px; }
-.is-workspace .graph-button { min-height: 28px; padding: 4px 7px; font-size: var(--type-cta-size); line-height: var(--type-cta-line); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
+.is-workspace .graph-button { min-height: 28px; padding: 4px 7px; font-size: 10px; }
 .is-workspace .card-meta { display: grid; gap: 8px; }
 .is-workspace .card-actions { display: grid; grid-template-columns: 1fr; }
-.is-workspace .small-button { min-height: 32px; font-size: var(--type-cta-size); line-height: var(--type-cta-line); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
-.is-workspace .formula-note { margin-top: 0; font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
+.is-workspace .small-button { min-height: 32px; font-size: 11px; }
+.is-workspace .formula-note { margin-top: 0; font-size: 11px; }
 .is-workspace .graph-views { height: 100%; }
 .is-workspace .graph-views.has-section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .is-workspace .main-plot, .is-workspace .section-panel { display: flex; min-width: 0; height: 100%; }
@@ -597,7 +605,7 @@ onBeforeUnmount(() => {
 .section-controls { margin: 14px 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .section-controls .section-heading { gap: 6px; }
 .section-controls .section-heading .point-hint { display: none; }
-.section-controls .section-title, .signal-panel .section-title { font-size: var(--type-h5-size); line-height: var(--type-h5-line); letter-spacing: var(--type-h5-track); font-weight: var(--type-h5-weight); }
+.section-controls .section-title, .signal-panel .section-title { font-size: 11px; }
 .section-controls .section-axes { margin-top: 8px; }
 .complex-panels { display: grid; gap: 12px; margin-top: 14px; }
 .signal-panel { min-width: 0; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -607,17 +615,17 @@ onBeforeUnmount(() => {
 .formula-card { position: relative; padding: 18px; background: linear-gradient(180deg,var(--surface-top),var(--surface-bottom)); border: 1px solid var(--surface-border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg),var(--edge-highlight); }
 .card-head,.entry-row,.slider-head,.card-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .card-copy { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.card-kicker { color: var(--faint); font-family: var(--font-mono); font-size: var(--type-meta-size); letter-spacing: var(--type-meta-track); line-height: var(--type-meta-line); font-weight: var(--type-meta-weight); }
-.card-title { color: var(--ink); font-family: var(--font-display); font-size: var(--type-h4-size); line-height: var(--type-h4-line); font-weight: var(--type-h4-weight); letter-spacing: var(--type-h4-track); }
-.card-badge { flex-shrink: 0; padding: 3px 7px; border: 1px solid var(--blue-line); border-radius: var(--r-sm); color: var(--blue); font-family: var(--font-mono); font-size: var(--type-meta-size); line-height: var(--type-meta-line); letter-spacing: var(--type-meta-track); font-weight: var(--type-meta-weight); }
+.card-kicker { color: var(--faint); font-family: var(--font-mono); font-size: 9px; }
+.card-title { color: var(--ink); font-family: var(--font-display); font-size: clamp(17px,3vw,22px); line-height: 1.25; font-weight: 600; }
+.card-badge { flex-shrink: 0; padding: 3px 7px; border: 1px solid var(--blue-line); border-radius: var(--r-sm); color: var(--blue); font-family: var(--font-mono); font-size: 9px; }
 .formula-entry { margin-top: 14px; padding: 12px; background: var(--blue-wash); border: 1px solid var(--frame); border-radius: var(--r-md); }
-.entry-label,.entry-hint,.entry-error,.formula-note { display: block; color: var(--muted); font-size: var(--type-meta-size); line-height: var(--type-meta-line); letter-spacing: var(--type-meta-track); font-weight: var(--type-meta-weight); }
+.entry-label,.entry-hint,.entry-error,.formula-note { display: block; color: var(--muted); font-size: 10.5px; line-height: 1.6; }
 .entry-row { margin-top: 6px; }
-.entry-input { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-family: var(--font-mono); font-size: var(--type-p1-size); line-height: var(--type-p1-line); letter-spacing: var(--type-p1-track); font-weight: var(--type-p1-weight); }
-.entry-hint { margin-top: 6px; color: var(--faint); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
+.entry-input { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-family: var(--font-mono); font-size: 11.5px; }
+.entry-hint { margin-top: 6px; color: var(--faint); font-size: 9.5px; }
 .entry-error { margin-top: 6px; color: var(--coral,#c25858); }
 .formula-zone { display: flex; flex-direction: column; align-items: center; margin-top: 16px; }
-.formula-display { display: block; align-self: stretch; margin-top: 0; color: var(--ink); font-family: "Times New Roman",serif; font-size: var(--type-h3-size); line-height: var(--type-h3-line); text-align: center; overflow-wrap: anywhere; letter-spacing: var(--type-h3-track); font-weight: var(--type-h3-weight); }
+.formula-display { display: block; align-self: stretch; margin-top: 0; color: var(--ink); font-family: "Times New Roman",serif; font-size: clamp(20px,4vw,30px); line-height: 1.3; text-align: center; overflow-wrap: anywhere; }
 .graph-toggle {
 	display: inline-flex;
 	align-items: center;
@@ -630,20 +638,19 @@ onBeforeUnmount(() => {
 	background: var(--surface-top);
 	color: var(--ink);
 	font-family: inherit;
-	font-size: var(--type-cta-size);
-	font-weight: var(--type-cta-weight);
-	line-height: var(--type-cta-line);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.5;
 	cursor: pointer;
 	box-shadow: var(--shadow-xs);
 	transition: transform .16s ease, color .16s ease, border-color .16s ease, background .16s ease;
-	letter-spacing: var(--type-cta-track);
 }
 .graph-toggle::after { border: 0; }
 .graph-toggle:hover,.graph-toggle:focus-visible,.graph-toggle.is-open { color: var(--blue); border-color: var(--blue-line); background: var(--blue-wash); }
 .graph-toggle:hover { transform: translateY(-1px); }
 .graph-stage { margin-top: 10px; }
 .graph-toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.graph-button { margin: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: var(--type-cta-size); line-height: var(--type-cta-line); cursor: pointer; letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
+.graph-button { margin: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: 9.5px; line-height: 1.5; cursor: pointer; }
 .graph-button::after { border: 0; }
 .graph-button.active { background: var(--fill); color: var(--onfill); }
 .graph-locate-row { display: flex; justify-content: flex-end; margin-top: 6px; }
@@ -660,30 +667,31 @@ onBeforeUnmount(() => {
 .graph-locate-icon:hover, .graph-locate-icon:focus-visible { border-color: var(--blue); background: var(--card); transform: translateY(-1px); }
 .graph { position: relative; width: 100%; margin-top: 10px; aspect-ratio: 28 / 15; background-repeat: no-repeat; background-position: center; background-size: 100% 100%; cursor: crosshair; }
 .graph.can-pan { cursor: grab; touch-action: none; }
-.derivative-hint { display: block; margin-top: 4px; color: var(--muted); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
+.derivative-hint { display: block; margin-top: 4px; color: var(--muted); font-size: 9.5px; line-height: 1.5; }
 .graph-point { position: absolute; width: 9px; height: 9px; transform: translate(-50%,-50%); border: 2px solid var(--surface-top); border-radius: 50%; background: var(--ink); pointer-events: none; box-shadow: 0 0 0 1px var(--ink); }
-.point-readout,.point-hint { display: block; margin-top: 4px; color: var(--muted); font-family: var(--font-mono); font-size: var(--type-caption-size); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
+.point-readout,.point-hint { display: block; margin-top: 4px; color: var(--muted); font-family: var(--font-mono); font-size: 9.5px; line-height: 1.5; }
 .color-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
-.color-label { color: var(--muted); font-size: var(--type-meta-size); line-height: var(--type-meta-line); letter-spacing: var(--type-meta-track); font-weight: var(--type-meta-weight); }
+.color-label { color: var(--muted); font-size: 9.5px; line-height: 1.5; }
 .color-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .color-option { width: 18px; height: 18px; margin: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface-top); box-shadow: none; cursor: pointer; }
 .color-option::after { border: 0; }
 .color-option.active { outline: 2px solid var(--ink); outline-offset: 2px; }
-.color-option.auto { width: auto; height: 20px; padding: 0 8px; border-radius: var(--r-sm); color: var(--muted); font-size: var(--type-cta-size); line-height: var(--type-cta-line); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
+.color-option.auto { width: auto; height: 20px; padding: 0 8px; border-radius: var(--r-sm); color: var(--muted); font-size: 9.5px; line-height: 18px; }
 .color-option.auto.active { color: var(--ink); }
 .formula-note { margin-top: 8px; }
 .slider-block { margin-top: 12px; }
-.slider-label { color: var(--ink-2); font-size: var(--type-p1-size); line-height: var(--type-p1-line); letter-spacing: var(--type-p1-track); font-weight: var(--type-p1-weight); }
-.slider-value { color: var(--muted); font-family: var(--font-mono); font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
+.slider-label { color: var(--ink-2); font-size: 12px; }
+.slider-value { color: var(--muted); font-family: var(--font-mono); font-size: 10px; }
 .slider-controls { display: flex; align-items: center; gap: 8px; }
-.play-button { margin: 0; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: var(--type-cta-size); line-height: var(--type-cta-line); cursor: pointer; letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
+.play-button { margin: 0; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-top); color: var(--ink); font-size: 9.5px; line-height: 1.5; cursor: pointer; }
 .play-button::after { border: 0; }
 .card-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-.meta-item { color: var(--muted); font-size: var(--type-meta-size); line-height: var(--type-meta-line); letter-spacing: var(--type-meta-track); font-weight: var(--type-meta-weight); }
+.meta-item { color: var(--muted); font-size: 10px; line-height: 1.6; }
 .card-actions { justify-content: flex-start; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.small-button { flex-shrink: 0; margin: 0; padding: 6px 11px; border: 0; border-radius: var(--r-sm); background: var(--fill); color: var(--onfill); font-size: var(--type-cta-size); line-height: var(--type-cta-line); cursor: pointer; letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
+.small-button { flex-shrink: 0; margin: 0; padding: 6px 11px; border: 0; border-radius: var(--r-sm); background: var(--fill); color: var(--onfill); font-size: 10.5px; line-height: 1.5; cursor: pointer; }
 .small-button::after { border: 0; }
 .small-button.secondary { background: var(--blue-wash); color: var(--ink); border: 1px solid var(--line); }
 @media (min-width:900px) { .formula-card { padding: 24px; } }
-@media (max-width:600px) { .formula-card { padding: 14px; } .formula-entry { margin-top: 10px; padding: 10px; } .formula-zone { margin-top: 12px; } .card-title { font-size: var(--type-h4-size); line-height: var(--type-h4-line); letter-spacing: var(--type-h4-track); font-weight: var(--type-h4-weight); } .entry-input { font-size: var(--type-p1-size); line-height: var(--type-p1-line); letter-spacing: var(--type-p1-track); font-weight: var(--type-p1-weight); } .small-button { padding: 6px 9px; } }
+@media (max-width:600px) { .formula-card { padding: 14px; } .formula-entry { margin-top: 10px; padding: 10px; } .formula-zone { margin-top: 12px; } .card-title { font-size: 17px; } .entry-input { font-size: 11px; } .small-button { padding: 6px 9px; font-size: 10.5px; line-height: 1.5; } }
+@media (max-width: 600px) { .entry-row, .graph-toolbar { flex-wrap: wrap; } .entry-input { min-width: 0; flex: 1 1 180px; } .graph-button { min-height: 38px; height: auto; white-space: normal; } }
 </style>

@@ -4,6 +4,16 @@ export const TOPIC_HEIGHT = 76
 export const MIN_SCALE = 0.08
 export const MAX_SCALE = 2
 
+export function treeNodesInBox(nodes, from, to) {
+	if (![from?.x, from?.y, to?.x, to?.y].every(Number.isFinite)) return []
+	const left = Math.min(from.x,to.x), right = Math.max(from.x,to.x), top = Math.min(from.y,to.y), bottom = Math.max(from.y,to.y)
+	const crossing = to.x < from.x
+	return nodes.filter(node => {
+		const x1=node.x-TOPIC_WIDTH/2,x2=node.x+TOPIC_WIDTH/2,y1=node.y-TOPIC_HEIGHT/2,y2=node.y+TOPIC_HEIGHT/2
+		return crossing ? x2>=left&&x1<=right&&y2>=top&&y1<=bottom : x1>=left&&x2<=right&&y1>=top&&y2<=bottom
+	}).map(node=>node.id)
+}
+
 export function readTreePositions(raw) {
 	try {
 		const value = typeof raw === 'string' ? JSON.parse(raw) : raw

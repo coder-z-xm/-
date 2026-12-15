@@ -4,8 +4,9 @@
 
 		<view class="shell">
 			<view class="page-head">
+				<text class="eyebrow" lang="en">Shared · {{ pad(sharedNotes.length) }} Notes</text>
 				<text class="page-title">分享管理</text>
-				<text class="title-english" lang="en">Shared · {{ pad(sharedNotes.length) }} Notes</text>
+				<text class="title-english" lang="en">Let good words travel.</text>
 				<text class="page-desc">
 					这里列出已经公开的笔记。取消公开只会从共享广场移除，笔记本身不会被删除。
 				</text>
@@ -97,7 +98,7 @@ function unpublish(note) {
 
 async function performUnpublish(note) {
 	try {
-		await saveNote({ ...note, published: false })
+		await saveNote({ ...note, published: false, ...(note.visibility===undefined?{}:{visibility:'private',visibilityIds:[]}) })
 		uni.showToast({ title: '已取消公开', icon: 'none' })
 	} catch (error) {
 		uni.showToast({ title: error?.message || '操作失败，请重试', icon: 'none' })

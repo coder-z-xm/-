@@ -261,6 +261,7 @@ test('note history follows an owner change and stays readable by note id', async
 
 test('canEditNote never grants edit without read access to a local note', async () => {
 	const context = {
+		isBlockedAuthor:()=>false,
 		user: { cloud: true, loggedIn: true, id: 'author-a', name: '作者 A' }
 	}
 	vm.runInNewContext(

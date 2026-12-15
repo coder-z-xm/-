@@ -1,14 +1,14 @@
 <template>
-	<view v-if="activeNoteId" class="note-attachments">
+	<view v-if="activeNoteId" class="note-attachments" :class="{ 'is-compact': compact }">
 		<view class="na-head">
 			<view class="na-heading">
+				<text class="na-eyebrow" lang="en">Cloud Attachments</text>
 				<text class="na-title">云端附件</text>
-				<text class="heading-english" lang="en">Cloud Attachments</text>
 			</view>
 			<view class="na-action" @click="refreshCloud">{{ listLoading ? '刷新中…' : '刷新' }}</view>
 		</view>
 
-		<text class="na-desc">{{ statusText }}</text>
+		<text v-if="!serviceUnavailable" class="na-desc">{{ statusText }}</text>
 
 		<view v-if="serviceUnavailable" class="na-notice">
 			<text class="na-notice-text">云端附件暂未启用，本机文件不受影响。</text>
@@ -85,7 +85,8 @@ import {
 const props = defineProps({
 	note: { type: Object, default: null },
 	localFiles: { type: Array, default: () => [] },
-	editable: { type: Boolean, default: false }
+	editable: { type: Boolean, default: false },
+	compact: { type: Boolean, default: false }
 })
 const emit = defineEmits(['uploaded', 'removed'])
 
@@ -617,6 +618,11 @@ onShow(() => {
 </script>
 
 <style scoped>
+.note-attachments.is-compact { margin-top: 0; padding: 12px 0; }
+.is-compact .na-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.is-compact .na-title { margin-top: 0; font-size: 14px; line-height: 22px; }
+.is-compact .na-eyebrow { font-size: 11px; line-height: 18px; }
+.is-compact .na-desc { margin-top: 4px; font-size: 12px; line-height: 18px; }
 .note-attachments {
 	box-sizing: border-box;
 	width: 100%;

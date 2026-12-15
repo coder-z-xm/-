@@ -8,6 +8,6 @@
 .md-math-block { display: block; max-width: 100%; overflow-x: auto; margin: 16px 0; text-align: center; }
 .md-math .katex-display { margin: .5em 0; }
 .md-table-wrap { overflow-x: auto; margin: 14px 0; max-width: 100%; }
-.md-table { border-collapse: collapse; width: 100%; font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
+.md-table { border-collapse: collapse; width: 100%; font-size: .95em; }
 .md-table th, .md-table td { padding: 9px 12px; border: 1px solid var(--line-strong, #bbb); min-width: 80px; vertical-align: top; }
 .md-table th { background: var(--blue-wash, #efecff); font-weight: 700; }

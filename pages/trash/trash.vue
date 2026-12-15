@@ -4,8 +4,9 @@
 
 		<view class="shell">
 			<view class="page-head">
+				<text class="eyebrow" lang="en">Trash · {{ pad(items.length) }} Items</text>
 				<text class="page-title">回收站</text>
-				<text class="title-english" lang="en">Trash · {{ pad(items.length) }} Items</text>
+				<text class="title-english" lang="en">Let go. Begin again.</text>
 				<text class="page-desc">
 					删除笔记前，本机会先留一份完整快照，保留 {{ TRASH_RETENTION_DAYS }} 天、最多 {{ TRASH_LIMIT }} 条。
 					快照只属于当前账号；恢复时以新 ID 保存为私有笔记，云端账号可按正常同步流程上传。回收站操作不会再次删除云端内容。

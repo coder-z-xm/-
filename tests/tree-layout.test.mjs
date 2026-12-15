@@ -3,12 +3,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import * as treeLayout from '../src/core/treeLayout.js'
-import { EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeSvg } from '../src/core/knowledgeMap.js'
+import { EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeRoute, knowledgeEdgeSvg, pickKnowledgeEdge } from '../src/core/knowledgeMap.js'
 
 // 并行开发时 treeLayout.js 可能尚未补齐层级接口；用带兜底的命名空间解构，
 // 这样旧的 9 个测试仍可运行，缺失的导出由下面的契约测试明确报告。
 const {
 	createTreePointer,
+	treeNodesInBox,
 	defaultTreePositions,
 	readTreePositions,
 	settleTreeNode,
@@ -147,10 +148,10 @@ function pageHarness({ layout = '', parents = '', storageFails = false } = {}) {
 		onMounted: fn => { hooks.mounted = fn }, onShow: fn => { hooks.show = fn }, onHide: fn => { hooks.hide = fn }, onUnmounted() {},
 		nextTick: () => Promise.resolve(), ensureNotesLoaded: () => Promise.resolve(), notes: [note],
 		isDark: { value: false }, currentAccent: () => '#333333', paletteClass: { value: '' },
-		createTreePointer, defaultTreePositions, readTreePositions, settleTreeNode, treeBounds, zoomTreeAt,
+		createTreePointer, treeNodesInBox, defaultTreePositions, readTreePositions, settleTreeNode, treeBounds, zoomTreeAt,
 		MAX_SCALE, MIN_SCALE,
 		readTreeParents, sanitizeTreeParents, descendantsOf, findHookTarget, hookPointOf, endPointOf, childTreePosition, settleChildTreeNode,
-		EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeSvg,
+		EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeRoute, knowledgeEdgeSvg, pickKnowledgeEdge,
 		window: {
 			innerWidth: 1024,
 			innerHeight: 768,
@@ -167,7 +168,7 @@ function pageHarness({ layout = '', parents = '', storageFails = false } = {}) {
 		}
 	}
 	vm.createContext(context)
-	const api = vm.runInContext(script + '\n;({nodes,positions,parents,parentMap,view,pointer,preview,storageWarning,undoStack,redoStack,onPointerDown,onPointerMove,onPointerUp,onPointerCancel,onBlur,onDragKey,onCanvasKey,onToolsPanel,onWheel,toolsOpen,undoLayout,redoLayout,resetLayout,fitTree,mapData,mapToolsRef,openNote,customLinkStyle,linkStyle,canvasHint,menu,menuItems,parentOptions,hookTargetId,selectedId,draggingId,openNodeMenu,openCanvasMenu,onNodeSaved,onNodeRemoved,persistLayout,menuInsert,runMenu,attachToParent,detachParent});', context)
+	const api = vm.runInContext(script + '\n;({selectionMode,selectedNodeIds,selectionRect,groupPreview,searchText,searchMatches,searchFocused,focusSearchNode,findNextNode,clearSearch,nodes,positions,parents,parentMap,view,pointer,preview,storageWarning,undoStack,redoStack,onPointerDown,onPointerMove,onPointerUp,onPointerCancel,onBlur,onDragKey,onCanvasKey,onToolsPanel,onWheel,toolsOpen,undoLayout,redoLayout,resetLayout,fitTree,mapData,mapToolsRef,openNote,customLinkStyle,linkStyle,canvasHint,menu,menuItems,parentOptions,hookTargetId,selectedId,selectedEdgeId,edgeRoutes,draggingId,openNodeMenu,openCanvasMenu,openEdgeMenu,onNodeSaved,onNodeRemoved,persistLayout,menuInsert,runMenu,attachToParent,detachParent});', context)
 	hooks.mounted()
 	const nodeTarget = id => {
 		const element = {
@@ -505,4 +506,61 @@ test('any two nodes can be linked as parent and child from the context menu', ()
 	assert.equal(h.api.parents.value.map_1, 'a')
 	assert.equal(h.api.parentMap.value.map_1, 'a')
 	assert.ok(Number.isFinite(h.api.positions.value.map_1.y))
+})
+
+test('clicking a scaled curve selects it without panning and its menu edits or deletes only that edge', () => {
+	const h = pageHarness(); addMapNode(h)
+	const a = h.api
+	a.positions.value = { a: { x: 328, y: 0 }, map_1: { x: 800, y: 200 } }
+	a.mapData.value.edges = [{ id: 'edge_pick', from: 'a', to: 'map_1', style: 'solid', color: '', width: 4, arrow: true }]
+	a.view.scale = .5
+	const { samples } = a.edgeRoutes.value[0].route, midpoint = samples[Math.floor(samples.length / 2)]
+	const target = { closest: () => null }
+	const click = event(midpoint.x * a.view.scale + a.view.x, midpoint.y * a.view.scale + a.view.y, 1, { target })
+	a.onPointerDown(click)
+	assert.equal(a.selectedEdgeId.value, 'edge_pick'); assert.equal(a.pointer.active, null)
+	assert.match(a.canvasHint.value, /已选中连线/)
+	assert.match(decodeURIComponent(a.customLinkStyle.value.backgroundImage), /stroke-opacity="\.3"/)
+	const edited = []
+	a.mapToolsRef.value = {
+		editEdgeById: id => edited.push(id),
+		deleteEdge: id => { a.mapData.value = { ...a.mapData.value, edges: a.mapData.value.edges.filter(edge => edge.id !== id) }; return true }
+	}
+	a.openCanvasMenu(click)
+	assert.equal(a.menu.edgeId, 'edge_pick'); assert.ok(a.menuItems.value.some(item => item.key === 'delete-edge'))
+	a.runMenu('edit-edge'); assert.deepEqual(edited, ['edge_pick'])
+	a.openEdgeMenu('edge_pick', click); a.runMenu('delete-edge')
+	assert.equal(a.mapData.value.edges.length, 0); assert.equal(a.selectedEdgeId.value, '')
+	assert.equal(a.nodes.value.length, 2); assert.equal(h.note.content, 'unchanged'); assert.equal(h.writes.length, 0)
+})
+
+test('CAD window/crossing selection differs at boundaries and rejects invalid rectangles',()=>{
+	const nodes=[{id:'inside',x:200,y:100},{id:'touch',x:420,y:100}]
+	assert.deepEqual(treeNodesInBox(nodes,{x:80,y:50},{x:400,y:150}),['inside'])
+	assert.deepEqual(treeNodesInBox(nodes,{x:400,y:50},{x:80,y:150}),['inside','touch'])
+	assert.deepEqual(treeNodesInBox(nodes,{x:NaN,y:50},{x:80,y:150}),[])
+})
+
+test('marquee selection moves a group together with one undo and cancellation never writes',()=>{
+	const h=pageHarness();addMapNode(h);const a=h.api
+	a.positions.value={a:{x:328,y:0},map_1:{x:800,y:200}};a.view.scale=.5
+	const initial=JSON.parse(JSON.stringify(a.positions.value)),target={closest:()=>null}
+	const screen=(x,y)=>event(x*a.view.scale+a.view.x,y*a.view.scale+a.view.y,1,{target})
+	a.selectionMode.value=true;a.onPointerDown(screen(200,-60));a.onPointerMove(screen(920,260));assert.equal(a.selectedNodeIds.value.length,2);assert.ok(a.selectionRect.value)
+	a.onPointerUp(screen(920,260));assert.equal(a.selectionRect.value,null);assert.equal(h.writes.length,0);assert.equal(a.selectionMode.value,false)
+	h.down(event(100,100),'a');a.onPointerMove(event(140,130));a.onPointerUp(event(140,130))
+	assert.equal(a.positions.value.a.x,408);assert.equal(a.positions.value.map_1.x,880)
+	assert.equal(a.positions.value.a.y,60);assert.equal(a.positions.value.map_1.y,260)
+	assert.equal(layoutWrites(h.writes).length,1);a.undoLayout();assert.deepEqual(JSON.parse(JSON.stringify(a.positions.value)),initial)
+	const writes=h.writes.length;a.selectionMode.value=true;a.onPointerDown(screen(0,0));a.onPointerMove(screen(1000,500));a.onPointerCancel(screen(1000,500));assert.equal(h.writes.length,writes);assert.equal(a.selectionRect.value,null)
+})
+
+test('finding a node by title or category centers and highlights it without editing the note',()=>{
+	const h=pageHarness();addMapNode(h,'map_1','目标节点');const a=h.api
+	a.searchText.value='目标';assert.equal(a.searchMatches.value.length,1);a.findNextNode()
+	assert.equal(a.searchFocused.value,'map_1');assert.equal(a.selectedNodeIds.value[0],'map_1')
+	const node=a.nodes.value.find(node=>node.id==='map_1');assert.equal(node.x*a.view.scale+a.view.x,450);assert.equal(node.y*a.view.scale+a.view.y,300)
+	a.clearSearch();assert.equal(a.searchMatches.value.length,0)
+	a.searchText.value='UNCHANGED';assert.equal(a.searchMatches.value[0].id,'a')
+	assert.equal(h.writes.length,0);assert.equal(h.note.content,'unchanged')
 })

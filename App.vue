@@ -1,7 +1,8 @@
 <script>
 import { evaluateAutoTheme, initTheme } from './src/theme.js'
 import { initPalette } from './src/core/palette.js'
-import { ensureNotesLoaded } from './src/core/notesStore.js'
+import { ensureNotesLoaded, visibleNotes } from './src/core/notesStore.js'
+import { setReviewForeground, startReviewReminders } from './src/core/reviewStore.js'
 import { initPointerEffects, pausePointerEffects, resumePointerEffects } from './src/core/pointerEffects.js'
 
 export default {
@@ -19,7 +20,7 @@ export default {
 
 		if (!isShareView) {
 			// 提前预热 IndexedDB → 内存副本，页面首屏就不用各自等数据
-			ensureNotesLoaded().catch(error => {
+			ensureNotesLoaded().then(() => startReviewReminders(() => visibleNotes)).catch(error => {
 				console.warn('[app] 笔记初始化失败', error)
 			})
 		}
@@ -31,10 +32,12 @@ export default {
 		// 回到前台时重新评估夜间 / 低电量规则，覆盖后台过夜的情况
 		evaluateAutoTheme()
 		resumePointerEffects()
+		setReviewForeground(true)
 	},
 
 	onHide() {
 		pausePointerEffects()
+		setReviewForeground(false)
 	}
 }
 </script>

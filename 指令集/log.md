@@ -5,6 +5,50 @@
 
 ---
 
+## 2026-12-15 17:56 ｜ UP → PUSH → GIT：核对本轮记录并提交推送 main
+
+- **范围**：按用户 `UP PUSH GIT` 同步 12-15 09:57 与 12:41 两轮已记录的未提交工作（126 个修改 / 未跟踪路径，含 108 张表情图、prdone-app、卡堆静态资源与头像 / 关系 schema）；本轮无业务代码改动，未重新运行测试或构建，验证结论引用同 12:41 记录。
+- **GIT 核对**：`origin` 为 `https://github.com/coder-z-xm/-.git`，分支 `main`；`git fetch origin` 后 `origin/main` 最后提交为本人 `86949cd`（2026-12-14 23:45），`HEAD..origin/main` 无区间提交且 `git diff --quiet` 成立，符合直接提交条件。
+- **文档**：`log.md` 新增本条；`problem.md` 记录推送状态；`stage.md` 更新最后更新、当前阶段与下一阶段；`AI_LOG.md` 追加本轮六要素条目。未含 `.env`、密钥或忽略项。
+- **涉及文件**：`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`AI_details/AI_LOG.md` 及本轮提交包含的全部已修改 / 新增业务文件。
+
+---
+
+## 2026-12-15 12:41 ｜ 第六项新增联动卡堆、像素入场、回溯标尺与编辑胶囊
+
+- **范围 / 决策**：按最新授权补做第六项，先修桌面卡片参考，再新增卡堆并保留原最近更新列表。统计与像素字体只在指定区域独立使用；笔记编辑 / 阅读 / 公式 / Segplus 字号不改。未提交、推送或部署。
+- **卡片实现**：修正实体 / 轮廓方向、投影排序、弧线收回、材质与原槽位恢复、快速换卡残影；未运动槽位拾取避免悬停抖动。新增同源 iframe 生命周期桥，按可见性播放 / 暂停，重进与刷新自动入场，去掉重播按钮；换肤保留状态。ZhiXu Notes 总数、过去一周和昨天新建数、像素文字折叠与错峰动效完成。原列表可定位 / 打开，超过 64 篇也可反向纳入预览窗口。
+- **回溯 / 窗口**：回溯按本地时间轴的 28px/32px 像素日期、7px/8px/16px 标尺和 12 根 lens 恢复，刻度提亮、下方用笔记图标并定高；修复滚动末端空白与定位。知识进度线移除负高度抵消，父容器内约束，旧翻页手势 / 圆点删除；精选颜色按居中程度连续变化、标题缩小，共享宣传框进一步收紧。
+- **编辑 / PRdone**：分类 / 标签 / 附件 / 分享移到页头右侧空白，标题正文连续写作；格式工具移到导航下方置顶符号胶囊，全部原命令与保存绑定保留。PRdone 优先级改胶囊；Mermaid 原生输入与高亮同尺寸，处理滚动 / IME / 外部替换和拼写检查，避免光标偏移。
+- **证据**：69 个行为测试文件、52 Vue / 39 JSON(C) / 185 JS、H5 171 产物与微信 app.js / app.json / WXML 编译通过；新增 15 项专项、桌面原参考状态 / 数学验证通过，137 条独立字号一致。沿用既有小程序 select / p 兼容提示；未做新的视觉 / 真机 / 真云验收。
+- **涉及文件**：pages/{index,editor,share}；components/{note-card-stack,history-timeline,editor-tool-icon,note-attachments}；src/core/{noteCardFrame,noteCardStats,timelineRail,coverflow,entranceReveal}；static/note-card-stack/**；prdone-app/components/{prdone-view,mermaid-editor}、common/mermaidEditor.js；tests/{note-card-frame,note-stack-renderer,timeline-rail,mermaid-editor,task-workflow} 与桌面报告 / 手机指南 / 卡片修复说明。
+
+---
+
+## 2026-12-15 09:57 ｜ task 清单（跳过第六项）、独立字号回退、头像与首页交互收尾
+
+- **范围 / 决策**：读取桌面 task 的第一项.md、PDF 与附件 1–11；两个第五项分别执行，第六项不执行。常规选择按默认推进并记录于桌面问题说明；唤醒锁覆盖本次工作，报告与手机指南完成同步后释放。未 commit / push / 部署。
+- **排版与编辑**：正文 UI 收紧为 15 / 13 / 12px，页面主标题较参考缩小 7px；说明型英文回到小眉题，补充带前引号的格言并分级、黑白取色。笔记编辑、阅读、公式、详情标题和 Segplus / 代码分割字体回退独立；137 条规则对照通过。编辑器加入宽大双栏、侧栏保存切换、格式命令、颜色安全读写与 MD / PDF 输出，保留公式与字符。
+- **功能 / 手机**：PRdone Flow 子包、两处首页入口、账号隔离本机清单、PRD 私有笔记保存及后端交接完成；复用原笔记 schema。手机最近笔记的按钮放第二行，知识树 / 三维公式提供快捷键替代按钮；雾窗单指绘制并遵循系统减少动态效果。
+- **首页**：知识窗口改为滚动驱动 sticky 预览；精选采用参考空间排列与弹簧拖拽，只在运动时申请帧；最近更新后新增真实笔记日期“回溯”。保留原内容、几何、字体、渐显和皮肤约定，不实施第六项的另一套卡片改版。
+- **头像 / 账号**：头像选择、裁切压缩、恢复默认、本机持久化、云鉴权与 users 可选字段完成；8 项头像回归通过。复核 Segplus 统一会话，14 项专项通过；云部署仍交负责人手动执行。
+- **证据 / 修正**：65 个测试文件、49 Vue / 39 JSON(C) / 176 JS 检查及 H5 构建通过；微信实际产物 app.js / app.json / WXML 已确认。小程序首轮临时入口的 H5 假阳性已纠正；UTF-8 无 BOM 报告镜像的中文路径问题已修复并确认三份桌面文件存在。未进行视觉或真云验收。
+- **文件**：pages/editor、index、share、tree；components/{markdown-field,note-body-editor,history-timeline,formula-card,avatar-picker,profile-avatar}；src/core/{textColor,markdown,markdownEditing,coverflow,scrollFeatureWindow,noteTimeline,avatar,cloud,userStore,fogWindowEffect,export}；src/styles/typography.css；prdone-app/**、pages.json；头像后端 / schema、tests/** 与协作记录。
+
+---
+
+## 2026-12-14 23:51 ｜ 全站字号与标题英文统一、雾窗返回恢复及近期需求收尾核验
+
+- **字号 / 英文**：新增 `src/styles/typography.css`，原样采用桌面 `openai字效/字号/字号变量.css` 的 88 个 size / line / track / weight 变量，统一页面、组件、表单、弹层、Markdown 和 Segplus。页面标题 32–64px，板块 24–30px，卡片 20–22px，正文 17px，说明 / 操作 14px，顶部导航 13px；保留已有 Söhne 字库。17 个页面主标题及共 43 处英文说明置于中文标题下方；已有英文移位复用。补齐 Markdown 编辑器 h4–h6 与代码样式，并将仓库搜索输入高度由 22px 改为 32px，避免新行高裁切。
+- **雾窗**：`pages/index/index.vue` 显式接入 `onShow/onHide`；隐藏时卸载特效，返回时按访问序号重建，覆盖快速往返被 Vue 合批的情况。核心保留悬停位置、慢速输入、同尺寸通知和换肤状态，避免无故重启或反馈消失。新增真实 Vue 生命周期回归，验证多次返回、快速往返及旧实例清理；核心 17 项 + 页面返回 1 项通过。
+- **导入 / Go**：首页两处本地文件导入均通过一次性意图转到笔记仓库并展开批量导入下拉，保留文件夹 / 文件 / Go 预处理包三项，不自动弹出文件选择器；Segplus 入口保持独立。`src/core/importNavigation.js` 与 `tests/import-entry.test.mjs` 覆盖入口和一次性消费。仓库 Go 测试通过（Windows 符号链接用例跳过），实际生成的 3 文件示例包通过前端复核并在内存中完成三篇私有保存，未写用户数据库。
+- **纯色 / 布局 / 提示**：FormulaLab 工作区和 Segplus 的相关背景统一浅色纯白、深色纯黑；热力图关联笔记操作列改为固定对齐，年历网格均分并为当天描边预留空间；分割提示改为外层单框、内层文字透明，去掉 H5 默认灰底与子层重复框。
+- **Segplus 高亮**：仅源码 Token 采用桌面《VS Code 高对比度主题语法高亮配色.pdf》的深浅色表，独立于四套皮肤；补充变量、运算符和 JSON 键分类。`segplus-app/common/{syntax-theme.css,highlight.js}` 与 4 项回归覆盖文本保真、角色颜色、JSON/HTML 区分及黑白底对比度。
+- **核验**：88 个字号变量逐项一致；375 / 390 / 768 / 1024 / 1440px 数值核算通过，21 处固定高度控件未发现行高不足。62 个行为测试文件、44 Vue / 39 JSON(C) / 162 JS 语法检查及 H5 构建通过（159 文件，587.0 KiB 文本 gzip）。按用户要求未做视觉验证。知识树框未调整。
+- **记录 / 基线**：暂停期间用户已上传 `86949cd`；本次继续工作仅完成后续收尾和记录，未再次提交、推送或部署。主要涉及 `App.vue`、`pages/**`、`components/**`、`src/styles/**`、`src/core/{fogWindowEffect,importNavigation,entranceReveal,markdown}.js`、Segplus 样式与高亮、相关回归及协作文档。
+
+---
+
 ## 2026-12-14 23:44 ｜ UP → PUSH → GIT：核对本轮记录并提交推送 main
 
 - **范围**：按用户 `UP PUSH GIT 优先GIT` 处理 GPT 已改但未提交的工作树（57 个修改文件 + 24 个未跟踪文件/目录，包含 12-13 至 12-14 的导入修复、Markdown 规则排版、标题字效与首页动效、卡片预选中、雾窗、水波轻量、Söhne 字体与文件名裁切等）；本轮无业务代码改动，只核对协作文档并执行提交、推送。

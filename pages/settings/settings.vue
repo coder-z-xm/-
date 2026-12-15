@@ -4,8 +4,9 @@
 
 		<view class="shell">
 			<view class="page-head">
+				<text class="eyebrow" lang="en">Settings · Help</text>
 				<text class="page-title">设置与帮助</text>
-				<text class="title-english" lang="en">Settings · Help</text>
+				<text class="title-english" lang="en">Make room to think.</text>
 				<text class="page-desc">外观、数据与同步状态，以及几条使用说明。</text>
 			</view>
 

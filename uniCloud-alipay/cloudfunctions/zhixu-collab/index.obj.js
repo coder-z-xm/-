@@ -104,18 +104,7 @@ async function activeGrant(note, uid) {
  * 私有笔记：作者 / reader / commenter 可读，只有作者 / commenter 可评论。
  */
 async function accessFor(note, uid) {
-	const isOwner = Boolean(uid && note.owner_id === uid)
-
-	if (note.shared === true) {
-		return { isOwner, canRead: true, canComment: Boolean(uid) }
-	}
-
-	if (isOwner) return { isOwner: true, canRead: true, canComment: true }
-
-	const grant = await activeGrant(note, uid)
-	if (!grant) return { isOwner: false, canRead: false, canComment: false }
-
-	return { isOwner: false, canRead: true, canComment: grant.role === 'commenter' }
+	return authCore.noteAccess(db, note, uid)
 }
 
 async function noteContext(noteId, token) {
@@ -176,7 +165,7 @@ function cleanCards(raw) {
 	return result
 }
 
-function toClientNote(doc) {
+function toClientNote(doc,uid) {
 	return {
 		id: doc._id,
 		ownerId: String(doc.owner_id || ''),
@@ -192,6 +181,8 @@ function toClientNote(doc) {
 			: [],
 		cards: cleanCards(doc.cards || []),
 		published: Boolean(doc.shared),
+		...(doc.visibility===undefined?{}:{visibility:authCore.noteVisibility(doc),...(uid===doc.owner_id?{visibilityIds:Array.isArray(doc.visibility_ids)?doc.visibility_ids:[]}:{})}),
+		...(doc.visibility!==undefined&&!doc.shared&&uid!==doc.owner_id?{sharedRead:true,readerId:uid}:{}),
 		author: String(doc.author_name || '知序用户').slice(0, 20),
 		createdAt: toMillis(doc.created_at),
 		updatedAt: toMillis(doc.updated_at),
@@ -533,6 +524,6 @@ module.exports = {
 		if (!access.canRead) return unavailable()
 
 		// 只返回与 zhixu-notes.toClient 相同的白名单字段；cards 仍走同一套清洗。
-		return authCore.ok({ note: toClientNote(note) })
+		return authCore.ok({ note: toClientNote(note,auth.uid) })
 	}
 }
