@@ -37,7 +37,7 @@
 				<view class="tree-world" :style="worldStyle">
 					<view class="tree-links" :style="linkStyle"></view>
 					<view class="tree-custom-links" :style="customLinkStyle"></view>
-					<view class="tree-root"><text class="root-seal">知</text><text class="root-name">知序</text></view>
+					<view class="tree-root"><site-icon :size="38" /><text class="root-name">知序</text></view>
 					<view
 						v-for="node in nodes" :key="node.id" class="tree-topic"
 						:class="{
@@ -119,6 +119,7 @@
 
 <script setup>
 import AppFooter from '../../components/app-footer/app-footer.vue'
+import SiteIcon from '../../components/site-icon/site-icon.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { ensureNotesLoaded, visibleNotes as notes } from '../../src/core/notesStore.js'
@@ -126,7 +127,7 @@ import { requestNoteDelete } from '../../src/core/noteActions.js'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import {
-	childTreePosition, createTreePointer, defaultTreePositions, descendantsOf, endPointOf, findHookTarget, treeNodesInBox,
+	childTreePosition, createTreePointer, defaultTreePositions, descendantsOf, endPointOf, findHookTarget, treeNodesInBox, planTreeParenting, selectedTreeRoots,
 	hookPointOf, MAX_SCALE, MIN_SCALE, readTreeParents, readTreePositions, sanitizeTreeParents,
 	settleChildTreeNode, settleTreeNode, treeBounds, zoomTreeAt
 } from '../../src/core/treeLayout.js'
@@ -257,7 +258,14 @@ const linkStyle = computed(() => {
 })
 const canvasHint = computed(() => {
 	if (selectionRect.value) return selectionRect.value.crossing ? '交叉框选 · 相交即选中 · Esc 取消' : '窗口框选 · 完全框住即选中 · Esc 取消'
-	if (selectedNodeIds.value.length>1) return `已选中 ${selectedNodeIds.value.length} 个节点 · 拖动其中一个整体移动 · Shift 点击增减选择`
+	if (selectedNodeIds.value.length>1) {
+		if (draggingId.value && hookTargetId.value) {
+			const target = nodes.value.find(node => node.id === hookTargetId.value)
+			const bound = selectedTreeRoots(selectedNodeIds.value, parentMap.value).some(id => parentMap.value[id])
+			return bound && !dragAlt.value ? '所选分支已有父级 · 按住 Alt 可一起改挂到高亮节点' : `松开将所选分支挂到「${target?.note?.title || '该节点'}」下`
+		}
+		return `已选中 ${selectedNodeIds.value.length} 个节点 · 拖到其他节点建立父子关系 · 右键批量设置 · Alt 改挂/解绑`
+	}
 	if (selectionMode.value) return '拖动框选节点 · 向右完全包含，向左相交选择 · Shift 追加'
 	const draggedParent = draggingId.value ? parentMap.value[draggingId.value] : ''
 	if (draggingId.value && draggedParent) {
@@ -299,8 +307,10 @@ const menuItems = computed(() => {
 		items.push({ key: 'insert', label: '插入节点' })
 		items.push({ key: 'delete-note', label: '删除笔记' })
 	}
-	items.push({ key: 'set-parent', label: '设为子节点…' })
-	if (parentMap.value[menu.nodeId]) items.push({ key: 'detach-parent', label: '解除父子关系' })
+	const batch = menuTargets.value.length > 1
+	items.push({ key: 'set-parent', label: batch ? `将所选 ${menuTargets.value.length} 个设为子节点…` : '设为子节点…' })
+	if (batch) items.push({ key: 'parent-of-selection', label: '以此节点为父节点', disabled: !planTreeParenting(menuTargets.value.filter(id => id !== menu.nodeId), menu.nodeId, nodes.value, parentMap.value) })
+	if (menuTargets.value.some(id => parentMap.value[id])) items.push({ key: 'detach-parent', label: batch ? '解除所选分支的父子关系' : '解除父子关系' })
 	items.push({ key: 'start-edge', label: '设为连线起点' })
 	items.push({ key: 'links', label: '连线管理与默认样式' })
 	items.push({ key: 'undo-layout', label: '撤销布局', disabled: !undoStack.value.length })
@@ -311,11 +321,11 @@ const menuItems = computed(() => {
 	items.push({ key: 'reload', label: '重新读取本机知识图' })
 	return items
 })
+const menuTargets = computed(() => selectedNodeIds.value.includes(menu.nodeId) ? [...selectedNodeIds.value] : menu.nodeId ? [menu.nodeId] : [])
 const parentOptions = computed(() => {
 	if (!menu.open || !menu.pickParent || !menu.nodeId) return []
-	const blocked = descendantsOf(menu.nodeId, parentMap.value)
 	return nodes.value
-		.filter(node => node.id !== menu.nodeId && !blocked.has(node.id))
+		.filter(node => planTreeParenting(menuTargets.value, node.id, nodes.value, parentMap.value))
 		.map(node => ({ id: node.id, title: node.note?.title || '无题笔记' }))
 })
 function pad(value) { return String(value).padStart(2, '0') }
@@ -377,7 +387,7 @@ function finishEdge(data) {
 const pointer = createTreePointer({
 	onStart(data) {
 		if (data.kind === 'node') draggingId.value = data.id
-		else if(data.kind==='group')draggingId.value=selectedId.value
+		else if(data.kind==='group')draggingId.value=data.id
 		else if (data.kind === 'pan') panning.value = true
 	},
 	onMove({ data, dx, dy }) {
@@ -390,6 +400,9 @@ const pointer = createTreePointer({
 			const entries=Object.entries(data.origins),xs=entries.map(([,p])=>p.x),ys=entries.map(([,p])=>p.y)
 			const x=Math.max(-6000-Math.min(...xs),Math.min(6000-Math.max(...xs),dx/data.view.scale)),y=Math.max(-6000-Math.min(...ys),Math.min(6000-Math.max(...ys),dy/data.view.scale))
 			groupPreview.value=Object.fromEntries(entries.map(([id,p])=>[id,{x:p.x+x,y:p.y+y}]))
+			const ids = Object.keys(data.origins), blocked = new Set(ids)
+			for (const id of selectedTreeRoots(ids, parentMap.value)) for (const child of descendantsOf(id, parentMap.value)) blocked.add(child)
+			hookTargetId.value = findHookTarget(data.id, groupPreview.value[data.id], nodes.value.filter(node => !blocked.has(node.id)), parentMap.value) || ''
 		} else if (data.kind === 'node') {
 			const point = {
 				id: data.id,
@@ -412,8 +425,15 @@ const pointer = createTreePointer({
 			suppressClickUntil=Date.now()+350;return
 		}
 		if (data.kind === 'group') {
-			if(moved){rememberLayout();positions.value={...positions.value,...groupPreview.value};persistLayout();suppressClickUntil=Date.now()+350}
-			groupPreview.value={};return
+			if (moved) {
+				const ids = Object.keys(data.origins), roots = selectedTreeRoots(ids, parentMap.value)
+				const bound = roots.some(id => parentMap.value[id]), target = hookTargetId.value
+				if (target && (!bound || dragAlt.value)) applySelectionParent(ids, target)
+				else if (!target && bound && dragAlt.value) applySelectionParent(ids, '')
+				else { rememberLayout(); positions.value = { ...positions.value, ...groupPreview.value }; persistLayout() }
+				suppressClickUntil = Date.now() + 350
+			}
+			groupPreview.value={};hookTargetId.value='';dragAlt.value=false;return
 		}
 		if (data.kind === 'edge') {
 			hookTargetId.value = ''
@@ -489,7 +509,7 @@ function onPointerDown(event) {
 	const origin=screenToWorld(event,false),local={x:origin.x*view.scale+view.x,y:origin.y*view.scale+view.y}
 	const data = selectionMode.value
 		? {kind:'marquee',origin,local,view:{...view},before:[...selectedNodeIds.value],additive:Boolean(event.shiftKey)}
-		: group ? {kind:'group',origins:Object.fromEntries(nodes.value.filter(node=>selectedNodeIds.value.includes(node.id)).map(node=>[node.id,{x:node.x,y:node.y}])),view:{...view}}
+		: group ? {kind:'group',id:node.id,origins:Object.fromEntries(nodes.value.filter(node=>selectedNodeIds.value.includes(node.id)).map(node=>[node.id,{x:node.x,y:node.y}])),view:{...view}}
 		: edgeMode
 		? { kind: 'edge', id: node.id, edgeFrom: selectedId.value, edgeTo: node.id, origin: { x: node.x, y: node.y }, restore, view: { ...view } }
 		: node
@@ -679,28 +699,30 @@ function menuInsert() {
 	mapToolsRef.value?.startNode?.(parentId)
 }
 function attachToParent(parentId) {
-	const childId = menu.nodeId
-	if (!childId) { closeMenu(); return }
-	const parent = parentId ? nodes.value.find(node => node.id === parentId) : null
-	if (parentId && !parent) { closeMenu(); return }
-	// 不能让节点挂到自己的后代下，否则父子关系成环。
-	if (parentId && descendantsOf(childId, parentMap.value).has(parentId)) { closeMenu(); return }
-	const child = nodes.value.find(node => node.id === childId)
-	const nextParents = { ...parents.value }
-	let placed = null
-	if (parent) {
-		nextParents[childId] = parent.id
-		placed = settleChildTreeNode(childId, childTreePosition(parent), nodes.value.filter(node => node.id !== childId && node.id !== parent.id))
-	} else {
-		delete nextParents[childId]
-		if (child) placed = settleTreeNode(childId, { x: child.x, y: child.y }, nodes.value)
-	}
-	rememberLayout()
-	parents.value = nextParents
-	if (placed) positions.value = { ...positions.value, [childId]: placed }
-	persistLayout()
-	selectedId.value = childId
+	if (menu.nodeId) { applySelectionParent(menuTargets.value, parentId); selectedId.value = menu.nodeId }
 	closeMenu()
+}
+function applySelectionParent(ids, parentId) {
+	const current = nodes.value, currentParents = parentMap.value
+	const plan = planTreeParenting(ids, parentId, current, currentParents)
+	if (!plan) return false
+	const byId = new Map(current.map(node => [node.id, node])), selected = new Set(plan.selected)
+	const parent = byId.get(parentId), nextPositions = { ...positions.value }, nextParents = { ...parents.value }
+	const occupied = current.filter(node => !selected.has(node.id))
+	for (const rootId of [...plan.roots].sort((a, b) => byId.get(a).y - byId.get(b).y)) {
+		const root = byId.get(rootId), point = parent ? childTreePosition(parent) : { x: root.x, y: root.y }
+		const destination = parent ? settleChildTreeNode(rootId, point, occupied.filter(node => node.id !== parentId)) : settleTreeNode(rootId, point, occupied)
+		const dx = destination.x - root.x, dy = destination.y - root.y
+		const branch = [rootId, ...descendantsOf(rootId, currentParents)].filter(id => selected.has(id))
+		for (const id of branch) {
+			const node = byId.get(id), point = { x: Math.max(-6000, Math.min(6000, node.x + dx)), y: Math.max(-6000, Math.min(6000, node.y + dy)) }
+			nextPositions[id] = point; occupied.push({ ...node, ...point })
+		}
+		if (parentId) nextParents[rootId] = parentId
+		else delete nextParents[rootId]
+	}
+	rememberLayout(); parents.value = nextParents; positions.value = nextPositions; persistLayout()
+	return true
 }
 function detachParent(id) {
 	const child = nodes.value.find(node => node.id === id)
@@ -725,10 +747,11 @@ function runMenu(key) {
 		case 'set-parent': {
 			if (!node) { closeMenu(); return }
 			menu.pickParent = true
-			menu.title = `选择「${node.note?.title || '无题笔记'}」的父节点`
+			menu.title = menuTargets.value.length > 1 ? `为所选 ${menuTargets.value.length} 个节点选择父节点` : `选择「${node.note?.title || '无题笔记'}」的父节点`
 			return
 		}
-		case 'detach-parent': closeMenu(); if (id) detachParent(id); return
+		case 'parent-of-selection': { const ids = menuTargets.value.filter(child => child !== id); applySelectionParent(ids, id); closeMenu(); return }
+		case 'detach-parent': if (id) applySelectionParent(menuTargets.value, ''); closeMenu(); return
 		case 'cancel-parent': menu.pickParent = false; menu.title = node?.note?.title || '无题笔记'; return
 		case 'delete-note': closeMenu(); if (node) requestNoteDelete(node.note); return
 		case 'edit-note': closeMenu(); if (node) uni.navigateTo({ url: '/pages/editor/editor?id=' + encodeURIComponent(node.id) }); return
@@ -1040,7 +1063,6 @@ watch(() => allEntries.value.map(note => note.id).join('\u0000'), () => {
 	background: linear-gradient(155deg, var(--surface-top), var(--blue-wash)); box-shadow: var(--shadow-md), var(--edge-highlight);
 	color: var(--blue); transform: translate(-50%, -50%); cursor: default;
 }
-.root-seal { font-family: var(--font-display); font-size: 32px; font-weight: 600; line-height: 1.2; }
 .root-name { font-size: var(--type-xs-size); letter-spacing: var(--type-xs-track); padding-left: 0.24em; color: var(--muted); line-height: var(--type-xs-line); font-weight: var(--type-xs-weight); }
 .tree-topic { position: absolute; left: 0; top: 0; width: 204px; height: 76px; cursor: grab; outline: none; }
 .topic-copy { display: flex; flex-direction: column; justify-content: center; gap: 7px; height: 59px; margin: 0 6px; padding: 0 12px; border-radius: 9px; background: var(--paper); transition: background 160ms ease, box-shadow 160ms ease, transform 160ms ease; }

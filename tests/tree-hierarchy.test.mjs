@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
 	HOOK_RADIUS, TOPIC_HEIGHT, TOPIC_WIDTH,
 	childTreePosition, descendantsOf, endPointOf, findHookTarget,
-	hookPointOf, readTreeParents, sanitizeTreeParents, settleChildTreeNode
+	hookPointOf, readTreeParents, sanitizeTreeParents, settleChildTreeNode, planTreeParenting, selectedTreeRoots
 } from '../src/core/treeLayout.js'
 
 test('readTreeParents rejects corrupt storage, bad ids and prototype keys', () => {
@@ -95,4 +95,15 @@ test('settleChildTreeNode avoids cards without the |x|>=220 clamp', () => {
 	assert.deepEqual(settleChildTreeNode('kid', { x: -9000, y: 20000 }, []), { x: -6000, y: 6000 })
 	assert.deepEqual(settleChildTreeNode('kid', { x: 9000, y: -9000 }, []), { x: 6000, y: -6000 })
 	assert.deepEqual(settleChildTreeNode('kid', undefined, undefined), { x: 0, y: 0 })
+})
+
+test('batch parenting preserves selected branches and rejects self, descendants and missing parents',()=>{
+	const nodes=['a','b','c','parent','other'].map(id=>({id})),parents={b:'a',c:'b',other:'a'}
+	assert.deepEqual(selectedTreeRoots(['a','b','c'],parents),['a'])
+	const plan=planTreeParenting(['a','b','c'],'parent',nodes,parents)
+	assert.deepEqual(plan.roots,['a']);assert.deepEqual(plan.parents,{a:'parent',b:'a',c:'b',other:'a'})
+	for(const target of ['a','b','c','other','missing'])assert.equal(planTreeParenting(['a','b'],target,nodes,parents),null)
+	assert.deepEqual(planTreeParenting(['b','c'],'',nodes,parents).parents,{c:'b',other:'a'})
+	assert.equal(planTreeParenting(['__proto__'],'parent',[...nodes,{id:'__proto__'}],{}),null)
+	assert.deepEqual(parents,{b:'a',c:'b',other:'a'})
 })

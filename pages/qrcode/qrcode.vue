@@ -8,7 +8,7 @@
 				<text class="page-title">分享二维码</text>
 				<text class="title-english" lang="en">Small code. Big ideas.</text>
 				<text class="page-desc">
-					已同步的公开笔记使用云端链接，长文也能扫码阅读；本机短笔记使用内容快照。接收者无需登录，站点地址需能从手机访问。
+					云端笔记使用链接分享；受限笔记需要接收者登录，并按当前可见范围校验。本机短笔记使用内容快照。站点地址需能从手机访问。
 				</text>
 			</view>
 
@@ -18,7 +18,7 @@
 					<image class="qr-image" :src="qrImage" mode="aspectFit" />
 				</view>
 				<text class="qr-hint">点击二维码可放大；B 手机需要能访问上面这个 H5 地址</text>
-				<text class="qr-meta">{{ qr.mode === 'cloud' ? '云端链接：再次打开时校验公开状态，支持长文与已保存的知识卡片。' : '内容快照：正文随二维码传入，不会跟随原文更新或撤回。' }}</text>
+				<text class="qr-meta">{{ qr.mode === 'restricted' ? '授权链接：打开时需要登录，按当前可见范围和黑名单校验。' : qr.mode === 'cloud' ? '云端链接：再次打开时校验公开状态，支持长文与已保存的知识卡片。' : '内容快照：正文随二维码传入，不会跟随原文更新或撤回。' }}</text>
 
 				<view class="qr-link-box">
 					<text class="qr-link">{{ qr.link }}</text>
@@ -41,6 +41,7 @@
 			</view>
 
 			<!-- 长内容：不生成二维码 -->
+			<view v-else-if="note && qr?.reason === 'not-synced'" class="qr-card qr-long"><text class="qr-long-title">请先完成云端同步</text><text class="qr-long-desc">受限笔记会生成授权链接，接收者按当前可见范围访问。同步完成后再生成二维码。</text></view>
 			<view v-else-if="note" class="qr-card qr-long">
 				<text class="qr-long-title">内容较长，不生成二维码</text>
 				<text class="qr-long-desc">
@@ -123,7 +124,8 @@ onShow(() => {
 })
 
 const note = computed(() => {
-	return notes.find(item => item.id === id.value) || remoteNote.value || null
+	const candidate=notes.find(item => item.id === id.value) || remoteNote.value
+	return canReadNote(candidate)?candidate:null
 })
 
 /** 详情链接可能是从云端按 ID 打开的，本机没有缓存时也要能生成二维码 */
@@ -224,6 +226,8 @@ async function shareSystem() {
 	}
 
 	if (result.reason === 'cancelled') return
+	if (result.reason === 'not-synced') { toast('请先完成云端同步，再分享授权链接');return }
+	if(qr.value?.mode==='restricted'){copyLink();return}
 
 	copyText()
 }

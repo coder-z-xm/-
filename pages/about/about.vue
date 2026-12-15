@@ -11,7 +11,7 @@
 			</view>
 
 			<view class="about-hero">
-				<text class="about-mark">知</text>
+				<site-icon :size="58" />
 				<view class="about-hero-copy">
 					<text class="about-name">知序 · 笔记管理系统</text>
 					<text class="about-sub">ZHIXU NOTES · 课程期末大作业 2026</text>
@@ -62,6 +62,7 @@
 
 <script setup>
 import AppFooter from '../../components/app-footer/app-footer.vue'
+import SiteIcon from '../../components/site-icon/site-icon.vue'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
 import AppHeader from '../../components/app-header/app-header.vue'
@@ -125,22 +126,6 @@ const features = [
 	box-shadow: var(--shadow-sm), var(--edge-highlight);
 }
 
-.about-mark {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 58px;
-	height: 58px;
-	background: linear-gradient(155deg, var(--seal-top) 0%, var(--seal-mid) 55%, var(--seal-bottom) 100%);
-	border-radius: var(--r-md);
-	box-shadow:
-		inset 0 1px 0 rgba(255, 255, 255, 0.3),
-		inset 0 -1px 0 rgba(0, 0, 0, 0.22),
-		0 12px 24px -12px var(--blue-glow);
-	color: var(--on-dark);
-	font-family: var(--font-display);
-	font-size: 28px;
-}
 
 .about-hero-copy {
 	display: flex;

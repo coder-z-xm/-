@@ -32,6 +32,7 @@ const emptyUser = () => ({
 	username: '',
 	bio: '',
 	avatar: '',
+	recoveryEmailHint: '',
 	id: '',
 	loginAt: 0
 })
@@ -98,6 +99,7 @@ function applyCloudSession(session) {
 		username: session.user.username || '',
 		bio: session.user.bio || '',
 		avatar: normalizeAvatar(session.user.avatar),
+		recoveryEmailHint: session.user.recoveryEmailHint || '',
 		id: session.user.uid,
 		loginAt: Date.now()
 	})

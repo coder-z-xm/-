@@ -95,6 +95,7 @@ async function requireUser(token) {
 	const checked = authCore.verifyToken(token)
 	if (!checked.ok) return { error: authCore.fail(checked.code, checked.message) }
 	const user = await getDocument(users, checked.payload.uid)
+	if (user && !authCore.sessionMatches(checked.payload, user)) return { error: authCore.fail('TOKEN_EXPIRED', '密码已重置，请重新登录') }
 	return user ? { uid: user._id } : { error: authCore.fail('ACCOUNT_NOT_FOUND', '账号不存在，请重新登录') }
 }
 
@@ -105,6 +106,7 @@ async function optionalUid(token) {
 	const checked = authCore.verifyToken(token)
 	if (!checked.ok) return ''
 	const user = await getDocument(users, String(checked.payload.uid || ''))
+	if (user && !authCore.sessionMatches(checked.payload, user)) return ''
 	return user ? String(user._id) : ''
 }
 

@@ -28,6 +28,8 @@
 						maxlength="20"
 						placeholder="给自己起个昵称"
 						placeholder-style="color: var(--faint)"
+						confirm-type="done"
+						@confirm="saveCloudProfile"
 					/>
 				</view>
 
@@ -39,7 +41,17 @@
 						maxlength="40"
 						placeholder="一句话介绍自己"
 						placeholder-style="color: var(--faint)"
+						confirm-type="done"
+						@confirm="saveCloudProfile"
 					/>
+				</view>
+
+				<view class="field recovery-fields">
+					<text class="label">找回邮箱 / Recovery email</text>
+					<text class="recovery-hint">{{ user.recoveryEmailHint ? '已绑定 ' + user.recoveryEmailHint + '，可验证新邮箱后更换。' : '验证并绑定邮箱，忘记密码时可通过邮件找回。' }}</text>
+					<input class="input" v-model="recoveryEmail" type="text" maxlength="254" placeholder="输入要绑定的邮箱" confirm-type="done" @confirm="sendEmailVerification" />
+					<view class="verification-row"><input class="input" v-model="emailCode" type="number" maxlength="6" placeholder="6 位邮箱验证码" confirm-type="done" @confirm="bindRecoveryEmail" /><button :disabled="busy || mailBusy || codeCooldown > 0" @click="sendEmailVerification">{{ mailBusy ? '发送中…' : codeCooldown ? codeCooldown + ' 秒后重发' : '发送验证码' }}</button></view>
+					<button class="bind-email" :disabled="busy || mailBusy || !emailChallenge" @click="bindRecoveryEmail">{{ busy ? '请稍候…' : '验证并绑定邮箱' }}</button>
 				</view>
 
 				<view class="security">
@@ -63,13 +75,14 @@
 					<text
 						class="mode-tab"
 						:class="{ 'is-active': cloudMode === 'login' }"
-						@click="cloudMode = 'login'"
+						@click="!busy && (cloudMode = 'login')"
 					>登录</text>
 					<text
 						class="mode-tab"
 						:class="{ 'is-active': cloudMode === 'register' }"
-						@click="cloudMode = 'register'"
+						@click="!busy && (cloudMode = 'register')"
 					>注册</text>
+					<text v-if="cloudMode === 'reset'" class="mode-tab is-active">找回密码</text>
 				</view>
 
 				<view class="field">
@@ -80,6 +93,8 @@
 						maxlength="32"
 						placeholder="3–32 位字母、数字或 _ @ . + -"
 						placeholder-style="color: var(--faint)"
+						confirm-type="done"
+						@confirm="submitCloud"
 					/>
 				</view>
 
@@ -91,11 +106,13 @@
 						maxlength="20"
 						placeholder="别人看到的名字"
 						placeholder-style="color: var(--faint)"
+						confirm-type="done"
+						@confirm="submitCloud"
 					/>
 				</view>
 
 				<view class="field">
-					<text class="label">密码 / Password</text>
+					<text class="label">{{ cloudMode === 'reset' ? '新密码 / New password' : '密码 / Password' }}</text>
 					<input
 						class="input"
 						v-model="password"
@@ -103,20 +120,44 @@
 						maxlength="64"
 						placeholder="至少 6 位"
 						placeholder-style="color: var(--faint)"
+						confirm-type="done"
+						@confirm="submitCloud"
 					/>
 				</view>
 
-				<view class="security">
+				<view v-if="cloudMode !== 'login'" class="field">
+					<text class="label">确认密码 / Confirm password</text>
+					<input
+						class="input"
+						v-model="passwordConfirmation"
+						:password="true"
+						maxlength="64"
+						placeholder="请再输入一次密码"
+						placeholder-style="color: var(--faint)"
+						confirm-type="done"
+						@confirm="submitCloud"
+					/>
+				</view>
+
+				<view v-if="cloudMode === 'reset'" class="field recovery-fields">
+					<text class="label">已绑定邮箱 / Recovery email</text>
+					<input class="input" v-model="recoveryEmail" type="text" maxlength="254" placeholder="输入账号已验证绑定的邮箱" confirm-type="done" @confirm="sendEmailVerification" />
+					<view class="verification-row"><input class="input" v-model="emailCode" type="number" maxlength="6" placeholder="6 位邮箱验证码" confirm-type="done" @confirm="submitCloud" /><button :disabled="busy || mailBusy || codeCooldown > 0" @click="sendEmailVerification">{{ mailBusy ? '发送中…' : codeCooldown ? codeCooldown + ' 秒后重发' : '发送验证码' }}</button></view>
+					<text class="recovery-hint">验证码验证成功后设置新密码，再用新密码登录。</text>
+				</view>
+
+				<view v-if="cloudMode !== 'reset'" class="security">
 					<text class="security-mark">账号</text>
 					<text class="security-text">
-						账号用于在你的设备之间取回笔记；这里不保存明文密码。需要把本机笔记保存到这个账号时，请在「我的 → 本机笔记迁移」逐条确认。
+						账号用于在你的设备之间取回笔记；这里不保存明文密码。注册后可在账号资料中绑定找回邮箱。需要把本机笔记保存到这个账号时，请在「我的 → 本机笔记迁移」逐条确认。
 					</text>
 				</view>
 
 				<view class="actions">
 					<view class="btn btn-primary btn-block" @click="submitCloud">
-						{{ busy ? '请稍候…' : cloudMode === 'register' ? '注册并登录' : '登录' }}
+						{{ busy ? '请稍候…' : cloudMode === 'register' ? '注册并登录' : cloudMode === 'reset' ? '重置密码' : '登录' }}
 					</view>
+					<button v-if="cloudMode === 'login'" class="forgot-password" :disabled="busy" @click="cloudMode = 'reset'">找回密码</button>
 					<text class="switch-mode" @click="mode = 'local'">先使用本机身份</text>
 				</view>
 			</view>
@@ -132,6 +173,8 @@
 						maxlength="20"
 						placeholder="给自己起个昵称"
 						placeholder-style="color: var(--faint)"
+						confirm-type="done"
+						@confirm="submitLocal"
 					/>
 				</view>
 
@@ -143,6 +186,8 @@
 						maxlength="40"
 						placeholder="手机号或邮箱，仅本机保存"
 						placeholder-style="color: var(--faint)"
+						confirm-type="done"
+						@confirm="submitLocal"
 					/>
 				</view>
 
@@ -154,6 +199,8 @@
 						maxlength="40"
 						placeholder="一句话介绍自己"
 						placeholder-style="color: var(--faint)"
+						confirm-type="done"
+						@confirm="submitLocal"
 					/>
 				</view>
 
@@ -181,7 +228,7 @@
 
 <script setup>
 import AppFooter from '../../components/app-footer/app-footer.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { isDark } from '../../src/theme.js'
 import { paletteClass } from '../../src/core/palette.js'
@@ -198,6 +245,7 @@ import {
 	user
 } from '../../src/core/userStore.js'
 import { syncNotesFromCloud } from '../../src/core/notesStore.js'
+import { cloudBindEmail, cloudResetPassword, requestEmailCode } from '../../src/core/cloud.js'
 
 const cloudReady = ref(false)
 const mode = ref('local')
@@ -205,12 +253,20 @@ const cloudMode = ref('login')
 const name = ref('')
 const account = ref('')
 const password = ref('')
+const passwordConfirmation = ref('')
 const bio = ref('')
 const avatar = ref('')
 const avatarBusy = ref(false)
 const busy = ref(false)
+const recoveryEmail = ref(''), emailCode = ref(''), emailChallenge = ref(''), mailBusy = ref(false), codeCooldown = ref(0)
+let codeTimer, disposed = false
+function clearEmailChallenge() { emailChallenge.value = ''; emailCode.value = ''; codeCooldown.value = 0; clearInterval(codeTimer) }
+watch([account, recoveryEmail, cloudMode, mode, () => user.id], clearEmailChallenge)
+onBeforeUnmount(() => { disposed = true; clearInterval(codeTimer) })
 watch(() => user.id, () => { avatar.value = user.avatar || '' }, { immediate: true })
 watch(() => user.avatar, (value, previous) => { if (avatar.value === (previous || '')) avatar.value = value || '' })
+watch([cloudMode, mode], () => { passwordConfirmation.value = '' })
+watch(cloudMode, () => { password.value = '' })
 
 const eyebrow = computed(() => {
 	if (user.cloud) return 'Identity · Cloud'
@@ -219,13 +275,14 @@ const eyebrow = computed(() => {
 
 const pageTitle = computed(() => {
 	if (user.cloud) return '编辑云端资料'
-	if (mode.value === 'cloud') return cloudMode.value === 'register' ? '注册云端账号' : '登录知序'
+	if (mode.value === 'cloud') return cloudMode.value === 'register' ? '注册云端账号' : cloudMode.value === 'reset' ? '找回密码' : '登录知序'
 	return user.loggedIn ? '编辑本机身份' : '登录知序'
 })
 
 const pageDesc = computed(() => {
 	if (user.cloud) return '昵称与简介会保存到当前账号；账号本身创建后不能修改。'
 	if (mode.value === 'cloud') {
+		if (cloudMode.value === 'reset') return '通过已验证绑定的邮箱设置新密码。'
 		return cloudMode.value === 'register'
 			? '用账号和密码创建云端身份；本机已有笔记不会自动上传，需要你逐条确认迁移。'
 			: '登录后新建和修改的笔记会先存本机再排队同步；能否送达以实际服务状态为准。'
@@ -273,11 +330,24 @@ async function submitCloud() {
 		uni.showToast({ title: '请填写昵称', icon: 'none' })
 		return
 	}
+	if (cloudMode.value !== 'login' && password.value !== passwordConfirmation.value) {
+		uni.showToast({ title: passwordConfirmation.value ? '两次输入的密码不一致' : '请再次输入密码', icon: 'none' })
+		return
+	}
+	if (cloudMode.value === 'reset' && (!emailChallenge.value || !/^\d{6}$/.test(emailCode.value))) {
+		uni.showToast({ title: '请先获取并填写邮箱验证码', icon: 'none' })
+		return
+	}
 
 	busy.value = true
 
 	try {
-		if (cloudMode.value === 'register') {
+		if (cloudMode.value === 'reset') {
+			await cloudResetPassword({ username: accountValue, email: recoveryEmail.value.trim(), code: emailCode.value, challengeId: emailChallenge.value, password: password.value })
+			password.value = ''; passwordConfirmation.value = ''; clearEmailChallenge(); cloudMode.value = 'login'
+			uni.showToast({ title: '密码已重置，请用新密码登录', icon: 'none' })
+			return
+		} else if (cloudMode.value === 'register') {
 			await cloudRegister({
 				username: accountValue,
 				password: password.value,
@@ -290,6 +360,7 @@ async function submitCloud() {
 		}
 
 		password.value = ''
+		passwordConfirmation.value = ''
 		// 后台拉取当前账号的云端笔记；不会自动上传本机原有笔记，
 		// 迁移由用户在「我的 → 本机笔记迁移」逐条确认。不阻塞返回。
 		syncNotesFromCloud().catch(() => {})
@@ -299,6 +370,33 @@ async function submitCloud() {
 	} finally {
 		busy.value = false
 	}
+}
+
+function emailRequestKey() { return [user.id, user.cloud ? 'bind' : cloudMode.value, account.value.trim(), recoveryEmail.value.trim().toLowerCase()].join('\n') }
+async function sendEmailVerification() {
+	if (busy.value || mailBusy.value || codeCooldown.value) return
+	const email = recoveryEmail.value.trim().toLowerCase(), key = emailRequestKey()
+	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { uni.showToast({ title: '请输入有效的邮箱地址', icon: 'none' }); return }
+	if (!user.cloud && !account.value.trim()) { uni.showToast({ title: '请填写登录账号', icon: 'none' }); return }
+	mailBusy.value = true
+	try {
+		const result = await requestEmailCode({ username: account.value.trim(), email, purpose: user.cloud ? 'bind' : 'reset' })
+		if (disposed || key !== emailRequestKey()) return
+		emailChallenge.value = result.challengeId; codeCooldown.value = 60
+		clearInterval(codeTimer); codeTimer = setInterval(() => { codeCooldown.value--; if (!codeCooldown.value) clearInterval(codeTimer) }, 1000)
+		uni.showToast({ title: user.cloud ? '验证码已发送，请查收邮箱' : '若账号与绑定邮箱匹配，验证码将发送至邮箱', icon: 'none', duration: 3500 })
+	} catch (error) { if (!disposed && key === emailRequestKey()) uni.showToast({ title: error?.message || '验证码发送失败', icon: 'none' }) }
+	finally { mailBusy.value = false }
+}
+async function bindRecoveryEmail() {
+	if (busy.value || mailBusy.value) return
+	if (!emailChallenge.value || !/^\d{6}$/.test(emailCode.value)) { uni.showToast({ title: '请先获取并填写邮箱验证码', icon: 'none' }); return }
+	busy.value = true
+	try {
+		await cloudBindEmail({ email: recoveryEmail.value.trim(), code: emailCode.value, challengeId: emailChallenge.value })
+		clearEmailChallenge(); uni.showToast({ title: '找回邮箱已绑定', icon: 'none' })
+	} catch (error) { uni.showToast({ title: error?.message || '邮箱绑定失败', icon: 'none' }) }
+	finally { busy.value = false }
 }
 
 async function saveCloudProfile() {
@@ -354,6 +452,7 @@ function doLogout() {
 			logout()
 			cloudMode.value = 'login'
 			password.value = ''
+			passwordConfirmation.value = ''
 			uni.showToast({ title: '已退出', icon: 'none' })
 			setTimeout(goBack, 300)
 		}
@@ -492,6 +591,14 @@ function goBack() {
 	letter-spacing: var(--type-p1-track);
 	font-weight: var(--type-p1-weight);
 }
+.recovery-hint { display:block;margin-top:10px;font-size:12px;line-height:1.7;color:var(--muted); }
+.verification-row { display:flex;align-items:center;gap:12px;margin-top:10px; }
+.verification-row .input { min-width:0;flex:1; }
+.verification-row button,.bind-email { flex-shrink:0;margin:0;padding:7px 12px;border:1px solid var(--line-strong);border-radius:999px;background:var(--blue-wash);color:var(--blue);font-size:12px;line-height:22px; }
+.bind-email { margin-top:16px; }
+.verification-row button::after,.bind-email::after,.forgot-password::after { border:0; }
+.forgot-password { margin:0;padding:0;border:0;background:transparent;color:var(--blue);font-size:14px;line-height:24px; }
+.verification-row button[disabled],.bind-email[disabled],.forgot-password[disabled] { opacity:.5; }
 
 .security {
 	display: flex;

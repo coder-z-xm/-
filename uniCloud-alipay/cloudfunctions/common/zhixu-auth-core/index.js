@@ -63,12 +63,13 @@ function safeEqualText(left, right) {
  * 生成登录 token：base64url(payload).HMAC-SHA256(payload)。
  * 不存服务端会话表，靠签名和 exp 校验；退出登录只清客户端 token。
  */
-function signToken({ uid }) {
+function signToken({ uid, sessionVersion = '' }) {
 	if (!uid) throw new Error('signToken 需要 uid')
 
 	const now = Math.floor(Date.now() / 1000)
 	const payload = {
 		uid: String(uid),
+		ver: String(sessionVersion),
 		iat: now,
 		exp: now + TOKEN_TTL_SECONDS
 	}
@@ -206,6 +207,7 @@ function publicUser(doc) {
 		nickname: doc.nickname,
 		bio: doc.bio || '',
 		avatar: doc.avatar || '',
+		recoveryEmailHint: doc.recovery_email ? doc.recovery_email.replace(/^([^@])[^@]*(@.*)$/, '$1***$2') : '',
 		createdAt: toMillis(doc.created_at)
 	}
 }
@@ -257,6 +259,7 @@ async function noteAccess(db, note, uid) {
 }
 
 module.exports = {
+	sessionMatches: (payload, user) => safeEqualText(payload?.ver || '', user?.session_version || ''),
 	relationshipId, blockedBetween, areFriends, noteVisibility, noteAccess,
 	TOKEN_TTL_SECONDS,
 	signToken,

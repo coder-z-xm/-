@@ -11,6 +11,7 @@
  */
 
 const authCore = require('zhixu-auth-core')
+const { createEmailRecovery, sendRecoveryMail } = require('./emailRecovery')
 
 const db = uniCloud.database()
 const users = db.collection('zhixu-users')
@@ -22,7 +23,22 @@ async function findUserById(uid) {
 	return res && res.data && res.data[0] ? res.data[0] : null
 }
 
+function emailService() {
+	// Recovery cannot rely on the repository's development token signing key.
+	const secureTokens = typeof process.env.ZHIXU_TOKEN_SECRET === 'string' && process.env.ZHIXU_TOKEN_SECRET.length >= 32
+	return createEmailRecovery({ db, core: authCore, secret: secureTokens ? process.env.ZHIXU_EMAIL_CODE_SECRET : '', sendMail: secureTokens && process.env.ZHIXU_RESEND_API_KEY && process.env.ZHIXU_MAIL_FROM ? sendRecoveryMail : null })
+}
+
 module.exports = {
+	async requestEmailCode(payload = {}) {
+		return emailService().requestCode({ ...payload, ip: this.getClientInfo?.()?.clientIP || 'unknown' })
+	},
+	async bindEmail(payload = {}) {
+		return emailService().bindEmail(payload)
+	},
+	async resetPassword(payload = {}) {
+		return emailService().resetPassword(payload)
+	},
 	_before() {
 		// 预留：以后可在这里统一做频率限制 / 日志
 	},
@@ -88,7 +104,7 @@ module.exports = {
 		}
 
 		return authCore.ok({
-			token: authCore.signToken({ uid: user._id }),
+			token: authCore.signToken({ uid: user._id, sessionVersion: user.session_version }),
 			user: authCore.publicUser(user)
 		})
 	},
@@ -100,6 +116,7 @@ module.exports = {
 
 		const user = await findUserById(checked.payload.uid)
 		if (!user) return authCore.fail('ACCOUNT_NOT_FOUND', '账号不存在，请重新登录')
+		if (!authCore.sessionMatches(checked.payload, user)) return authCore.fail('TOKEN_EXPIRED', '密码已重置，请重新登录')
 
 		return authCore.ok({ user: authCore.publicUser(user) })
 	},
@@ -110,6 +127,7 @@ module.exports = {
 
 		const user = await findUserById(checked.payload.uid)
 		if (!user) return authCore.fail('ACCOUNT_NOT_FOUND', '账号不存在，请重新登录')
+		if (!authCore.sessionMatches(checked.payload, user)) return authCore.fail('TOKEN_EXPIRED', '密码已重置，请重新登录')
 
 		const nick = String(nickname || '').trim()
 		const intro = String(bio || '').trim()

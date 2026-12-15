@@ -23,6 +23,29 @@ test('snapshot QR payload includes normalized card parameters', () => {
 	const decoded = decodeNotePayload(encodeNotePayload(note))
 	assert.equal(decoded.cards[0].params.a, 2)
 })
+test('explicit friend scopes and private cloud notes share authenticated links without embedding their content',()=>{
+	for(const visibility of ['private','selected','excluded']){
+		const note={id:'note_123456',title:'受限',content:'受限正文',ownerId:'u_author123',visibility,synced:true,cloudVersion:2}
+		const qr=buildQrShare(note,{baseUrl})
+		assert.equal(qr.ok,true);assert.equal(qr.mode,'restricted');assert.match(qr.link,/#\/pages\/detail\/detail\?id=note_123456$/);assert.doesNotMatch(qr.link,/\?d=/)
+		assert.equal(buildQrShare({...note,synced:false},{baseUrl}).reason,'not-synced')
+	}
+})
+test('system sharing restricted notes uses only an authenticated link, including unsupported-browser fallback',async()=>{
+	const windowDescriptor=Object.getOwnPropertyDescriptor(globalThis,'window'),navigatorDescriptor=Object.getOwnPropertyDescriptor(globalThis,'navigator')
+	Object.defineProperty(globalThis,'window',{configurable:true,value:{location:{origin:'https://notes.example',pathname:'/'}}})
+	Object.defineProperty(globalThis,'navigator',{configurable:true,value:{}})
+	try{
+		const note={id:'note_123456',title:'受限',content:'受限正文',ownerId:'u_author123',visibility:'selected',synced:true,cloudVersion:2}
+		const result=await systemShare(note);assert.match(result.text,/#\/pages\/detail\/detail\?id=/);assert.ok(!result.text.includes(note.content))
+		let payload;globalThis.navigator.share=async value=>{payload=value}
+		assert.equal((await systemShare(note)).ok,true);assert.equal(payload.text,note.title);assert.ok(payload.url)
+		assert.equal((await systemShare({...note,synced:false})).reason,'not-synced')
+	}finally{
+		if(windowDescriptor)Object.defineProperty(globalThis,'window',windowDescriptor);else delete globalThis.window
+		if(navigatorDescriptor)Object.defineProperty(globalThis,'navigator',navigatorDescriptor);else delete globalThis.navigator
+	}
+})
 test('copy full text keeps a long note intact while an explicit preview limit is marked', async () => {
 	const note = { title: '长文', content: '甲'.repeat(20000) }
 	assert.equal(noteShareText(note), `长文\n\n${note.content}`)

@@ -30,10 +30,11 @@
 						<text class="stat-value">{{ item.value }}</text>
 						<text class="stat-label">{{ item.label }}</text>
 					</view>
+					<button class="stat stat-friends" :aria-expanded="String(friendsOpen)" aria-controls="profile-friends" :aria-label="friendsOpen?'收起好友列表':'查看好友列表'" @click="friendsOpen=!friendsOpen"><text class="stat-value">{{friendCount}}</text><text class="stat-label">好友 ↗</text></button>
 				</view>
+				<view v-if="friendsOpen" id="profile-friends" class="profile-friends"><contacts-manager /></view>
 			</view>
 
-			<view class="group"><contacts-manager /></view>
 			<!-- 账号 -->
 			<view class="group">
 				<text class="eyebrow group-title">Account</text>
@@ -240,8 +241,9 @@
 import ProfileAvatar from '../../components/profile-avatar/profile-avatar.vue'
 import AppFooter from '../../components/app-footer/app-footer.vue'
 import ContactsManager from '../../components/contacts-manager/contacts-manager.vue'
-import { computed } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { computed, ref, watch } from 'vue'
+import { onHide, onShow } from '@dcloudio/uni-app'
+import { contactsState, refreshContacts } from '../../src/core/contactsStore.js'
 import {
 	ensureNotesLoaded,
 	storeState,
@@ -277,7 +279,12 @@ onShow(() => {
 	ensureNotesLoaded()
 	ensureUserLoaded()
 	ensureSocialLoaded()
+	if(user.cloud&&user.loggedIn)refreshContacts()
 })
+const friendsOpen=ref(false)
+const friendCount=computed(()=>user.cloud&&user.loggedIn&&contactsState.ready&&contactsState.uid===user.id?pad(contactsState.friends.length):'--')
+watch(()=>[user.id,user.loggedIn,user.cloud],()=>{friendsOpen.value=false})
+onHide(()=>{friendsOpen.value=false})
 
 function pad(value) {
 	return value < 10 ? '0' + value : String(value)
@@ -598,6 +605,9 @@ function tip(name) {
 	padding-left: 0;
 	border-left: 0;
 }
+.stat-friends{margin:0;padding-top:0;padding-right:0;padding-bottom:0;border-top:0;border-right:0;border-bottom:0;border-radius:0;background:transparent;color:inherit;text-align:left;align-items:flex-start;cursor:pointer}
+.stat-friends::after{border:0}.stat-friends:hover .stat-value,.stat-friends:focus-visible .stat-value{color:var(--blue)}
+.profile-friends{margin-top:24px;padding-top:24px;border-top:1px solid var(--line)}
 
 .stat-value {
 	font-family: var(--font-display);

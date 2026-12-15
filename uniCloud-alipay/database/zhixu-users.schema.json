@@ -44,6 +44,15 @@
 			"bsonType": "string",
 			"label": "密码盐"
 		},
+		"recovery_email": {
+			"bsonType": "string",
+			"maxLength": 254,
+			"description": "验证码验证通过的找回邮箱，仅服务端读写"
+		},
+		"session_version": {
+			"bsonType": "string",
+			"description": "密码重置后轮换，使旧登录凭证失效"
+		},
 		"created_at": {
 			"bsonType": "timestamp",
 			"label": "注册时间",

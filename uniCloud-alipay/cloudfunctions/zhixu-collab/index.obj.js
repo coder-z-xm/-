@@ -67,6 +67,7 @@ async function requireUser(token) {
 
 	const user = await getDocument(users, checked.payload.uid)
 	if (!user) return { error: authCore.fail('ACCOUNT_NOT_FOUND', '账号不存在，请重新登录') }
+	if (!authCore.sessionMatches(checked.payload, user)) return { error: authCore.fail('TOKEN_EXPIRED', '密码已重置，请重新登录') }
 
 	return { uid: user._id, user }
 }

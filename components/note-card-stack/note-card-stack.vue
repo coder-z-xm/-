@@ -1,7 +1,7 @@
 <template>
 	<view ref="root" class="recent-card-view" :class="{ 'is-empty': !notes.length, 'is-expanded': expanded, 'has-selection': Boolean(selected), 'is-light':!isDark }">
 		<view class="card-view-tools"><text>卡片概览 · {{ cardNotes.length }} 条{{ notes.length > 64 ? '（最多 64 条）' : '' }}</text><view class="card-view-actions"><button v-if="failed" @click="retry">重试卡片</button><button v-if="notes.length" @click="toggleExpanded">{{ expanded ? '收起概览' : '展开卡片' }}</button><button v-if="expanded" :disabled="!selected" @click="$emit('locate', selected.id)">在列表中定位</button></view></view>
-		<view v-if="!selected" class="card-overview-stats"><text>{{counts.weekly}} {{counts.weekly===1?'note written':'notes written'}} in the past week</text><text>{{counts.yesterday}} {{counts.yesterday===1?'note written':'notes written'}} yesterday</text></view>
+		<view v-if="expanded && !selected" class="card-overview-stats"><text>{{counts.weekly}} {{counts.weekly===1?'note written':'notes written'}} in the past week</text><text>{{counts.yesterday}} {{counts.yesterday===1?'note written':'notes written'}} yesterday</text></view>
 		<!-- #ifdef H5 -->
 		<view class="card-stack-window"><view ref="stage" class="card-stack-stage"><text v-if="!notes.length" class="card-stack-empty">写下第一条笔记，让想法进入卡片。</text><text v-else-if="failed" class="card-stack-empty">当前设备可继续使用下方的笔记列表。</text></view><button v-if="notes.length && !expanded && !failed" class="card-preview-open" aria-label="展开最近笔记卡片全貌" @click="toggleExpanded"><text>点击展开卡片全貌 ↗</text></button></view>
 		<!-- #endif -->
@@ -75,9 +75,13 @@ onBeforeUnmount(() => frame?.destroy())
 .card-stack-window { position: relative; height: 225px; overflow: hidden; transition: height .3s ease; }
 .card-stack-extras { border-top: 1px solid var(--line); }
 .card-stack-stage { position: absolute; top: -80px; left: 0; width: 100%; height: 580px; }
+.recent-card-view:not(.is-expanded):not(.is-empty) .card-stack-window{height:288px}
+.recent-card-view:not(.is-expanded):not(.is-empty) .card-stack-stage{top:-72px}
 .is-expanded.has-selection .card-stack-stage { top: 0; }
-.is-expanded.has-selection .card-stack-window { height: 580px; }
+/* 只收紧可见窗口，画布仍保留原高度，避免改变卡片透视与操作区位置。 */
+.is-expanded.has-selection .card-stack-window { height: 460px; }
 .is-empty .card-stack-window, .is-empty .card-stack-stage { height: 160px; }
+.is-empty .card-stack-stage{top:0}
 .card-preview-open { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
 .card-preview-open::after { border: 0; }
 .card-preview-open text { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--home-canvas); font-size: 12px; white-space: nowrap; }
@@ -89,7 +93,8 @@ onBeforeUnmount(() => frame?.destroy())
 .native-note-card > text { display: block; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .native-note-card > text:nth-child(2) { font-size: 20px; margin: 16px 0; color: var(--ink); }
 .native-note-card.is-selected { border-color: var(--blue); }
-@media (max-width: 600px) { .card-stack-stage, .is-expanded.has-selection .card-stack-window { height: 480px; } .card-stack-stage{top:-100px}.is-expanded.has-selection .card-stack-stage{top:0}.card-stack-window { height: 190px; } .card-view-tools { padding: 12px; } .card-view-actions button { padding: 7px 10px; } }
+@media (max-width: 600px) { .card-stack-stage { height: 480px; } .card-stack-stage{top:-100px}.is-expanded.has-selection .card-stack-stage{top:0}.card-stack-window { height: 190px; } .card-view-tools { padding: 12px; } .card-view-actions button { padding: 7px 10px; } }
+@media(max-width:600px){.recent-card-view:not(.is-expanded):not(.is-empty) .card-stack-window{height:246px}.recent-card-view:not(.is-expanded):not(.is-empty) .card-stack-stage{top:-83px}}
 @media (prefers-reduced-motion: reduce) { .card-stack-window { transition: none; } }
 @font-face{font-family:StackStatsPixel;src:url('/static/note-card-stack/GeistPixel-Square.woff2') format('woff2');font-weight:400;font-display:swap}
 .card-overview-stats{display:flex;flex-direction:column;gap:5px;padding:16px 24px 0;font:400 16px/23px StackStatsPixel,monospace;color:var(--ink)}.card-overview-stats text+text{color:var(--muted)}

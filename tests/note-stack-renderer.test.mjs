@@ -11,7 +11,7 @@ const script=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m
 function eventTarget(){const events=new Map();return {addEventListener(type,fn){if(!events.has(type))events.set(type,new Set());events.get(type).add(fn)},removeEventListener(type,fn){events.get(type)?.delete(fn)},dispatchEvent(event){for(const fn of events.get(event.type)||[])fn(event)}}}
 function classes(){const set=new Set();return {add:name=>set.add(name),remove:name=>set.delete(name),contains:name=>set.has(name),toggle(name,value){if(value)set.add(name);else set.delete(name)}}}
 function element(){const node=Object.assign(eventTarget(),{style:{setProperty(){}},classList:classes(),setAttribute(){},removeAttribute(){},offsetWidth:1080,insertBefore(){},appendChild(){},textContent:'',drawn:[]});node.getContext=()=>({fillRect(){},strokeRect(){},beginPath(){},roundRect(){},fill(){},fillText(text){node.drawn.push(String(text))},measureText:text=>({width:String(text).length*25})});return node}
-function harness({delayFont=false,intro=true}={}) {
+function harness({delayFont=false,intro=true,width=1280}={}) {
 	const THREE={...realThree}, elements=new Map(), frames=new Map(), outgoing=[]
 	let serial=0, now=0, resolveFont
 	const font=delayFont?new Promise(resolve=>{resolveFont=resolve}):Promise.resolve()
@@ -19,13 +19,24 @@ function harness({delayFont=false,intro=true}={}) {
 	THREE.WebGLRenderer=class{constructor({canvas}){this.domElement=canvas;this.capabilities={getMaxAnisotropy:()=>1}}setPixelRatio(){}setSize(){}render(){}dispose(){this.disposed=true}forceContextLoss(){}}
 	const preference=Object.assign(eventTarget(),{matches:false})
 	const parent={postMessage:data=>outgoing.push(data)}
-	const context={THREE,document,URLSearchParams,location:{search:'?debug&channel=unit',origin:'https://notes.example'},performance:{now:()=>now},requestAnimationFrame:fn=>{frames.set(++serial,fn);return serial},cancelAnimationFrame:id=>frames.delete(id),innerWidth:1280,innerHeight:580,devicePixelRatio:1,matchMedia:()=>preference,parent,console,CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail}},...eventTarget()};context.window=context
+	const context={THREE,document,URLSearchParams,location:{search:'?debug&channel=unit',origin:'https://notes.example'},performance:{now:()=>now},requestAnimationFrame:fn=>{frames.set(++serial,fn);return serial},cancelAnimationFrame:id=>frames.delete(id),innerWidth:width,innerHeight:580,devicePixelRatio:1,matchMedia:()=>preference,parent,console,CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail}},...eventTarget()};context.window=context
 	vm.runInNewContext(script,context)
 	const message=(command,data={})=>context.dispatchEvent({type:'message',source:parent,origin:context.location.origin,data:{type:'zhixu-note-stack',channel:'unit',command,...data}})
 	const notes=[{id:'n1',title:'第一篇笔记',preview:'正文内容',category:'学习方法',author:'本机',date:'今天'},{id:'n2',title:'第二篇',preview:'另一条内容',category:'灵感',date:'昨天'}]
 	message('init',{notes,theme:{background:'#000000',ink:'#ffffff'},active:true,intro})
 	return {context,frames,outgoing,document,message,resolveFont,pump(ms=16){now+=ms;const callbacks=[...frames.values()];frames.clear();for(const fn of callbacks)fn(now);assert.ok(frames.size<=1)},async settle(){for(let i=0;i<30;i++)await Promise.resolve()}}
 }
+test('card outlines and covers finish their first entrance at two seconds across viewport sizes',async()=>{
+	for(const width of[430,1280,1920]){
+		const h=harness({width});await h.settle();const debug=h.context.__lw
+		h.pump(1000);assert.equal(debug.introDone,false)
+		h.pump(999);assert.equal(debug.introDone,false)
+		h.pump(1);assert.equal(debug.introDone,true);assert.equal(debug.introZ,2)
+		assert.ok(debug.cards.every(card=>card.mesh.visible&&!card.introHidden&&!card.line.visible&&!card.fill.visible))
+		h.message('dispose')
+	}
+})
+
 test('shipped note renderer initializes aligned outlines, reverses card return and replays without ghosts',async()=>{
 	const h=harness();await h.settle();assert.equal(h.context.cardStack.ready,true)
 	const debug=h.context.__lw

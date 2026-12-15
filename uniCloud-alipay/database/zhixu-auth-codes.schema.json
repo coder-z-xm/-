@@ -1,0 +1,17 @@
+{
+	"bsonType": "object",
+	"required": ["kind", "created_at", "expires_at"],
+	"permission": { "read": false, "create": false, "update": false, "delete": false },
+	"properties": {
+		"kind": { "bsonType": "string" },
+		"uid": { "bsonType": "string" },
+		"purpose": { "bsonType": "string" },
+		"email": { "bsonType": "string" },
+		"session_version": { "bsonType": "string" },
+		"code_hash": { "bsonType": "string" },
+		"attempts": { "bsonType": "int" },
+		"used": { "bsonType": "bool" },
+		"created_at": { "bsonType": "double" },
+		"expires_at": { "bsonType": "double" }
+	}
+}

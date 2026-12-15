@@ -174,6 +174,32 @@ export function descendantsOf(id, parents) {
 	return result
 }
 
+// A selected branch keeps its internal hierarchy; only its topmost selected
+// ancestors are reparented. Walk through unselected ancestors as well.
+export function selectedTreeRoots(ids, parents = {}) {
+	const selected = new Set(Array.isArray(ids) ? ids : [])
+	return [...selected].filter(id => {
+		let cursor = parents[id]
+		const visited = new Set([id])
+		while (cursor && !visited.has(cursor)) {
+			if (selected.has(cursor)) return false
+			visited.add(cursor); cursor = parents[cursor]
+		}
+		return true
+	})
+}
+
+export function planTreeParenting(ids, parentId, nodes, parents = {}) {
+	const existing = new Set((Array.isArray(nodes) ? nodes : []).filter(node => node && TREE_ID.test(node.id) && !UNSAFE_TREE_KEY.has(node.id)).map(node => node.id)), selected = [...new Set(Array.isArray(ids) ? ids : [])].filter(id => existing.has(id))
+	if (!selected.length || parentId && (!existing.has(parentId) || selected.includes(parentId))) return null
+	const roots = selectedTreeRoots(selected, parents)
+	if (!roots.length) return null
+	if (parentId && roots.some(id => descendantsOf(id, parents).has(parentId))) return null
+	const result = { ...parents }
+	for (const id of roots) { if (parentId) result[id] = parentId; else delete result[id] }
+	return { parents: result, roots, selected }
+}
+
 // 卡片朝向树根一侧的边缘中央：“挂钩”点。右侧卡片在左缘，左侧卡片在右缘。
 export function hookPointOf(node) {
 	const x = node && Number.isFinite(node.x) ? node.x : 0

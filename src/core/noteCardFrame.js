@@ -8,7 +8,7 @@ export function noteCardWindow(notes, selectedId = '', limit = 64) {
 
 export function createNoteCardFrame(host, { notes = [], theme = {}, stats = {}, getStats, active = true, onReady = () => {}, onSelect = () => {}, onLocate = () => {}, onError = () => {} } = {}) {
 	const doc = host.ownerDocument, win = doc.defaultView, base = new URL('./static/note-card-stack/index.html', doc.baseURI)
-	base.searchParams.set('v', 'soft-card-layout-4')
+	base.searchParams.set('v', 'intro-two-seconds-6')
 	let frame = null, channel = '', revision = 0, visible = !win.IntersectionObserver, disposed = false, selection = '', ready = false, failed = false
 	let data = notes.slice(0, 64), colors = theme, counts = stats, enabled = Boolean(active), playing = false, initialIntro = false, expanded = false
 	const isActive = () => enabled && visible && !doc.hidden

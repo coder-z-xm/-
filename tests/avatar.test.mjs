@@ -60,7 +60,7 @@ function server() {
 		doc(id) { return { get: async()=>({data:rows.has(id)?[{...rows.get(id)}]:[]}), update:async patch=>{Object.assign(rows.get(id),patch)} } },
 		where() { return {update:async()=>({updated:0})} }
 	} } }
-	const context={module:{exports:{}}, require: name=>name==='zhixu-auth-core'?auth:require(name),uniCloud:{database:()=>db},console,Buffer,Date}
+	const context={module:{exports:{}}, require: name=>name==='zhixu-auth-core'?auth:name==='./emailRecovery'?require('../uniCloud-alipay/cloudfunctions/zhixu-auth/emailRecovery.js'):require(name),uniCloud:{database:()=>db},console,Buffer,Date}
 	vm.runInNewContext(fs.readFileSync(new URL('../uniCloud-alipay/cloudfunctions/zhixu-auth/index.obj.js',import.meta.url),'utf8'),context)
 	return {api:context.module.exports,rows}
 }

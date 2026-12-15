@@ -182,6 +182,15 @@ export function buildPublishedShareLink(note, baseUrl) {
 	return `${base.endsWith('/') ? base : base + '/'}#${SHARE_ROUTE}?id=${encodeURIComponent(note.id)}`
 }
 
+function hasRestrictedAudience(note) {
+	return ['private','selected','excluded'].includes(note?.visibility) && (Number(note.cloudVersion)>0 || /^u_/.test(String(note.ownerId||'')))
+}
+export function buildRestrictedShareLink(note, baseUrl) {
+	if (!hasRestrictedAudience(note) || !note.synced || !(Number(note.cloudVersion)>0) || !/^[A-Za-z0-9_-]{6,64}$/.test(String(note.id||''))) return ''
+	const base=String(baseUrl===undefined?getShareBaseUrl():baseUrl||'')
+	return base ? `${base.endsWith('/')?base:base+'/'}#/pages/detail/detail?id=${encodeURIComponent(note.id)}` : ''
+}
+
 /**
  * 生成二维码。
  * @returns {{ ok: true, link, svg, modules, bytes } | { ok: false, reason, link?, bytes?, message? }}
@@ -189,8 +198,11 @@ export function buildPublishedShareLink(note, baseUrl) {
 export function buildQrShare(note, { baseUrl } = {}) {
 	if (!note) return { ok: false, reason: 'missing-note' }
 
+	const restricted=hasRestrictedAudience(note)
+	if(restricted && (!note.synced || !(Number(note.cloudVersion)>0))) return {ok:false,reason:'not-synced'}
+	const restrictedLink=restricted?buildRestrictedShareLink(note,baseUrl):''
 	const publishedLink = buildPublishedShareLink(note, baseUrl)
-	const link = publishedLink || buildShareLink(note, baseUrl)
+	const link = restricted ? restrictedLink : publishedLink || buildShareLink(note, baseUrl)
 	if (!link) return { ok: false, reason: 'no-origin' }
 
 	const bytes = linkByteLength(link)
@@ -206,7 +218,7 @@ export function buildQrShare(note, { baseUrl } = {}) {
 
 		return {
 			ok: true,
-			mode: publishedLink ? 'cloud' : 'snapshot',
+			mode: restrictedLink ? 'restricted' : publishedLink ? 'cloud' : 'snapshot',
 			link,
 			svg: qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true }),
 			modules: qr.getModuleCount(),
@@ -276,9 +288,11 @@ export function noteShareText(note, maxChars = Infinity) {
  */
 export async function systemShare(note) {
 	const title = String(note?.title || '知序笔记')
-	const text = noteShareText(note)
-	const shareText = noteShareText(note, MAX_SHARE_TEXT)
-	const url = buildPublishedShareLink(note)
+	const restricted=hasRestrictedAudience(note), restrictedLink=restricted?buildRestrictedShareLink(note):''
+	if(restricted&&!restrictedLink)return{ok:false,reason:'not-synced',text:''}
+	const text = restricted ? restrictedLink : noteShareText(note)
+	const shareText = restricted ? title : noteShareText(note, MAX_SHARE_TEXT)
+	const url = restrictedLink || buildPublishedShareLink(note)
 
 	if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
 		try {

@@ -1,9 +1,12 @@
 // Product defaults for spaced review; the curve is illustrative, not a memory test.
-export const REVIEW_INTERVALS = [20 * 60000, 3600000, 9 * 3600000, 86400000, 2 * 86400000, 6 * 86400000, 31 * 86400000]
-export const REVIEW_LABELS = ['20 分钟', '1 小时', '9 小时', '1 天', '2 天', '6 天', '31 天']
+export const MEMORY_CURVE_INTERVALS = [20 * 60000, 3600000, 9 * 3600000, 86400000, 2 * 86400000, 6 * 86400000, 31 * 86400000]
+export const REVIEW_INTERVALS = [86400000, 2 * 86400000, 6 * 86400000, 31 * 86400000]
+export const REVIEW_LABELS = ['1 天', '2 天', '6 天', '31 天']
 export const reviewStorageKey = scope => 'zhixu:review:v1:' + encodeURIComponent(scope)
 const validTime = value => Number.isSafeInteger(value) && value > 0
-const validEntry = entry => entry && typeof entry.enabled === 'boolean' && validTime(entry.joinedAt) && validTime(entry.nextAt) && validTime(entry.lastReviewedAt) && Number.isSafeInteger(entry.stage) && entry.stage >= 0 && entry.stage <= 100000 && Array.isArray(entry.history) && entry.history.length <= 64 && entry.history.every(validTime) && (entry.notifiedAt === 0 || validTime(entry.notifiedAt))
+const validEntry = entry => entry && typeof entry.enabled === 'boolean' && validTime(entry.joinedAt) && validTime(entry.nextAt) && validTime(entry.lastReviewedAt) && Number.isSafeInteger(entry.stage) && entry.stage >= 0 && entry.stage <= 100000 && Array.isArray(entry.history) && entry.history.length <= 64 && entry.history.every(validTime) && (entry.notifiedAt === 0 || validTime(entry.notifiedAt)) && (entry.noticeReadFor === undefined || entry.noticeReadFor === 0 || validTime(entry.noticeReadFor))
+// Existing minute/hour plans stay readable, but cannot alert before day one.
+export const reviewReminderAt = entry => Math.max(entry.nextAt, entry.joinedAt + REVIEW_INTERVALS[0])
 
 export function readReviewBook(scope, store) {
 	try {
@@ -37,9 +40,9 @@ export function changeReviewEntry(scope, id, change, store) {
 export function setReviewEnabled(scope, id, enabled, store, now = Date.now()) {
 	if (!validTime(now) || typeof enabled !== 'boolean') return { ok: false }
 	return changeReviewEntry(scope, id, old => {
-		if (!old) return { enabled, joinedAt: now, lastReviewedAt: now, nextAt: now + REVIEW_INTERVALS[0], stage: 0, history: [], notifiedAt: 0 }
+		if (!old) return { enabled, joinedAt: now, lastReviewedAt: now, nextAt: now + REVIEW_INTERVALS[0], stage: 0, history: [], notifiedAt: 0, noticeReadFor: 0 }
 		if (old.enabled === enabled) return old
-		return { ...old, enabled, nextAt: enabled ? now + REVIEW_INTERVALS[Math.min(old.stage, REVIEW_INTERVALS.length - 1)] : old.nextAt, notifiedAt: 0 }
+		return { ...old, enabled, nextAt: enabled ? now + REVIEW_INTERVALS[Math.min(old.stage, REVIEW_INTERVALS.length - 1)] : old.nextAt, notifiedAt: 0, noticeReadFor: 0 }
 	}, store)
 }
 
@@ -48,12 +51,20 @@ export function completeReview(scope, id, store, now = Date.now()) {
 	return changeReviewEntry(scope, id, old => {
 		if (!old?.enabled || now < old.lastReviewedAt) return null
 		const stage = old.stage + 1
-		return { ...old, stage, lastReviewedAt: now, nextAt: now + REVIEW_INTERVALS[Math.min(stage, REVIEW_INTERVALS.length - 1)], notifiedAt: 0, history: [...old.history, now].slice(-64) }
+		return { ...old, stage, lastReviewedAt: now, nextAt: now + REVIEW_INTERVALS[Math.min(stage, REVIEW_INTERVALS.length - 1)], notifiedAt: 0, noticeReadFor: 0, history: [...old.history, now].slice(-64) }
+	}, store)
+}
+
+export function markReviewRead(scope, id, nextAt, store, now = Date.now()) {
+	if (!validTime(now) || !validTime(nextAt)) return { ok: false }
+	return changeReviewEntry(scope, id, old => {
+		if (!old?.enabled || reviewReminderAt(old) !== nextAt || nextAt > now) return null
+		return { ...old, noticeReadFor: nextAt }
 	}, store)
 }
 
 export function reviewQueue(notes, entries, ownerId, now = Date.now()) {
 	return notes.filter(note => note.ownerId === ownerId && Object.hasOwn(entries, note.id) && entries[note.id].enabled)
-		.map(note => ({ note, ...entries[note.id], due: entries[note.id].nextAt <= now }))
+		.map(note => { const entry = entries[note.id], nextAt = reviewReminderAt(entry); return { note, ...entry, nextAt, due: nextAt <= now } })
 		.sort((a, b) => a.nextAt - b.nextAt || a.note.id.localeCompare(b.note.id))
 }

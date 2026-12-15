@@ -96,18 +96,6 @@
 							confirm-type="done"
 							@confirm="handleAddTodo"
 						/>
-						<view class="pd-priority-picker" role="group" aria-label="新待办优先级">
-							<button
-								v-for="item in PRIORITIES"
-								:key="item.id"
-								type="button"
-								class="pd-priority-option"
-								:class="['is-' + item.id.toLowerCase(), { 'is-active': newPriority === item.id }]"
-								:title="item.hint"
-								:aria-pressed="String(newPriority === item.id)"
-								@click="newPriority = item.id"
-							>{{ item.id }} {{ item.name }}</button>
-						</view>
 						<button type="button" class="pd-btn pd-btn-primary" @click="handleAddTodo">＋ 添加待办</button>
 					</view>
 
@@ -131,7 +119,8 @@
 							v-for="item in filteredTodos"
 							:key="item.id"
 							class="pd-todo-item"
-							:class="{ 'is-done': item.done }"
+							:class="{ 'is-done': item.done, 'has-custom-color': Boolean(normalizeTodoColor(item.color)) }"
+							:style="{ '--todo-color': normalizeTodoColor(item.color) || undefined }"
 						>
 							<button
 								type="button"
@@ -145,7 +134,7 @@
 							</button>
 
 							<view v-if="editingId === item.id" class="pd-edit-panel">
-								<input v-model="editingText" class="pd-input" :maxlength="MAX_TODO_TEXT" placeholder="修改待办内容" @confirm="saveEdit" />
+								<input v-model="editingText" class="pd-input" :style="{ color: normalizeTodoColor(editingColor) || undefined }" :maxlength="MAX_TODO_TEXT" placeholder="修改待办内容" @confirm="saveEdit" />
 								<view class="pd-priority-picker" role="group" aria-label="待办优先级"><button v-for="level in PRIORITIES" :key="level.id" class="pd-priority-option" :class="['is-'+level.id.toLowerCase(),{'is-active':editingPriority===level.id}]" @click="editingPriority=level.id">{{ level.id }} {{ level.name }}</button></view>
 								<view class="pd-task-dates"><view><text class="pd-label">开始时间（选填）</text><todo-date-input v-model="editingStart" label="任务开始时间" /></view><view><text class="pd-label">完成时间（选填）</text><todo-date-input v-model="editingEnd" label="任务完成时间" /></view></view>
 								<view class="pd-task-colors"><text class="pd-label">待办颜色</text><button class="pd-mini-btn" @click="editingColor=''">自动</button><button v-for="color in todoColors" :key="color" class="pd-color-dot" :style="{background:color}" :aria-label="'颜色 '+color" :aria-pressed="String(editingColor===color)" :class="{'is-selected':editingColor===color}" @click="editingColor=color"></button><input v-model="editingColor" class="pd-input pd-color-value" placeholder="#RRGGBB（可留空）" maxlength="7" /></view>
@@ -456,7 +445,7 @@ import {
 import MermaidEditor from './mermaid-editor.vue'
 import DiagramViewport from '../../components/diagram-viewport/diagram-viewport.vue'
 import TodoDateInput from './todo-date-input.vue'
-import { formatTodoDate, parseTodoDate } from '../common/todoDetails.js'
+import { formatTodoDate, normalizeTodoColor, parseTodoDate } from '../common/todoDetails.js'
 import { MERMAID_TEMPLATES } from '../common/mermaidTemplates.js'
 import {
 	copyText,
@@ -515,7 +504,6 @@ const activeTab = ref('todo')
 const todos = ref([])
 const filter = ref('all')
 const newText = ref('')
-const newPriority = ref('P2')
 const editingId = ref('')
 const editingText = ref('')
 const editingPriority=ref('P2'),editingStart=ref(''),editingEnd=ref(''),editingColor=ref('')
@@ -548,7 +536,7 @@ function persistTodos() {
 }
 
 function handleAddTodo() {
-	const result = addTodo(todos.value, newText.value, { priority: newPriority.value })
+	const result = addTodo(todos.value, newText.value)
 	if (result.error) {
 		notify(result.error)
 		return

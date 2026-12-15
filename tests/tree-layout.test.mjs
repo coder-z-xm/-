@@ -10,6 +10,7 @@ import { EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeRoute, knowledgeEdgeSvg, pi
 const {
 	createTreePointer,
 	treeNodesInBox,
+	planTreeParenting, selectedTreeRoots,
 	defaultTreePositions,
 	readTreePositions,
 	settleTreeNode,
@@ -150,7 +151,7 @@ function pageHarness({ layout = '', parents = '', storageFails = false } = {}) {
 		isDark: { value: false }, currentAccent: () => '#333333', paletteClass: { value: '' },
 		createTreePointer, treeNodesInBox, defaultTreePositions, readTreePositions, settleTreeNode, treeBounds, zoomTreeAt,
 		MAX_SCALE, MIN_SCALE,
-		readTreeParents, sanitizeTreeParents, descendantsOf, findHookTarget, hookPointOf, endPointOf, childTreePosition, settleChildTreeNode,
+		readTreeParents, sanitizeTreeParents, descendantsOf, findHookTarget, hookPointOf, endPointOf, childTreePosition, settleChildTreeNode, planTreeParenting, selectedTreeRoots,
 		EDGE_ROUTE_PADDING, MAP_KINDS, knowledgeEdgeRoute, knowledgeEdgeSvg, pickKnowledgeEdge,
 		window: {
 			innerWidth: 1024,
@@ -563,4 +564,45 @@ test('finding a node by title or category centers and highlights it without edit
 	a.clearSearch();assert.equal(a.searchMatches.value.length,0)
 	a.searchText.value='UNCHANGED';assert.equal(a.searchMatches.value[0].id,'a')
 	assert.equal(h.writes.length,0);assert.equal(h.note.content,'unchanged')
+})
+
+function groupHierarchyHarness() {
+	const h=pageHarness(),a=h.api
+	a.mapData.value={nodes:['map_1','map_2','map_3'].map(id=>({id,title:id,kind:'word',body:'',url:''})),edges:[]}
+	a.positions.value={a:{x:328,y:0},map_1:{x:328,y:240},map_2:{x:1000,y:0},map_3:{x:-900,y:400}}
+	a.selectedNodeIds.value=['a','map_1'];a.selectedId.value='a'
+	return h
+}
+
+test('a boxed selection hooks to a common parent in one undo and canceling writes nothing',()=>{
+	for(const cancel of [false,true]){
+		const h=groupHierarchyHarness(),a=h.api,initial=JSON.parse(JSON.stringify(a.positions.value))
+		const parent=a.nodes.value.find(node=>node.id==='map_2'),end=endPointOf(parent)
+		const dx=(end.x+TOPIC_WIDTH/2-initial.a.x)*a.view.scale,dy=(end.y-initial.a.y)*a.view.scale
+		h.down(event(0,0),'a');a.onPointerMove(event(dx,dy));assert.equal(a.hookTargetId.value,'map_2')
+		if(cancel){a.onPointerCancel(event(dx,dy));assert.equal(h.writes.length,0);assert.deepEqual(JSON.parse(JSON.stringify(a.parents.value)),{});continue}
+		a.onPointerUp(event(dx,dy));assert.equal(a.parents.value.a,'map_2');assert.equal(a.parents.value.map_1,'map_2')
+		assert.equal(layoutWrites(h.writes).length,1);assert.equal(parentWrites(h.writes).length,1);assert.ok(Math.abs(a.positions.value.a.y-a.positions.value.map_1.y)>=96)
+		a.undoLayout();assert.deepEqual(JSON.parse(JSON.stringify(a.parents.value)),{});assert.deepEqual(JSON.parse(JSON.stringify(a.positions.value)),initial)
+		a.redoLayout();assert.equal(a.parents.value.a,'map_2');assert.equal(a.parents.value.map_1,'map_2')
+	}
+})
+
+test('selection menu can choose a common external parent or make a selected node the parent',()=>{
+	const h=groupHierarchyHarness(),a=h.api
+	a.openNodeMenu(a.nodes.value.find(node=>node.id==='a'),event(100,100));a.runMenu('set-parent')
+	assert.ok(a.parentOptions.value.some(node=>node.id==='map_2'));assert.equal(a.parentOptions.value.some(node=>node.id==='map_1'),false)
+	a.attachToParent('map_2');assert.equal(a.parents.value.a,'map_2');assert.equal(a.parents.value.map_1,'map_2')
+	a.undoLayout();a.selectedNodeIds.value=['a','map_1','map_2'];a.openNodeMenu(a.nodes.value.find(node=>node.id==='map_2'),event(100,100))
+	assert.ok(a.menuItems.value.some(item=>item.key==='parent-of-selection'&&!item.disabled));a.runMenu('parent-of-selection')
+	assert.equal(a.parents.value.a,'map_2');assert.equal(a.parents.value.map_1,'map_2');assert.equal(a.parents.value.map_2,undefined)
+})
+
+test('batch menus keep selected internal descendants and refuse to create a cycle',()=>{
+	const h=groupHierarchyHarness(),a=h.api;a.parents.value={map_1:'a',map_3:'map_1'}
+	a.openNodeMenu(a.nodes.value.find(node=>node.id==='a'),event(100,100));a.runMenu('set-parent')
+	assert.equal(a.parentOptions.value.some(node=>node.id==='map_3'),false)
+	a.attachToParent('map_3');assert.equal(h.writes.length,0)
+	a.openNodeMenu(a.nodes.value.find(node=>node.id==='a'),event(100,100));a.attachToParent('map_2')
+	assert.equal(a.parents.value.a,'map_2');assert.equal(a.parents.value.map_1,'a');assert.equal(a.parents.value.map_3,'map_1')
 })

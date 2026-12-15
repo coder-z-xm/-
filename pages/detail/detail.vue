@@ -78,7 +78,7 @@
 				</view>
 
 				<view class="article-end">
-					<text class="article-end-mark">知</text>
+					<site-icon :size="26" />
 					<text class="article-end-text">收录于「{{ note.category }}」</text>
 				</view>
 				<note-discussion v-if="Number(note.cloudVersion) > 0" :note="note" :own="canEdit" />
@@ -144,6 +144,7 @@
 
 <script setup>
 import ProfileAvatar from '../../components/profile-avatar/profile-avatar.vue'
+import SiteIcon from '../../components/site-icon/site-icon.vue'
 import AppFooter from '../../components/app-footer/app-footer.vue'
 import { computed, ref, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
@@ -257,7 +258,7 @@ function safeDecode(value) {
 }
 
 const localNote = computed(() => notes.find(item => item.id === id.value) || getSharedSample(id.value))
-const note = computed(() => remoteDenied.value?null:localNote.value || (canReadNote(remoteNote.value) || user.cloud && user.loggedIn && sharedFor.value === user.id ? remoteNote.value : null))
+const note = computed(() => remoteDenied.value?null:(canReadNote(localNote.value)?localNote.value:null) || (canReadNote(remoteNote.value) || user.cloud && user.loggedIn && sharedFor.value === user.id ? remoteNote.value : null))
 
 /**
  * 本机没有可读副本时，按 ID 从云端取一次：
@@ -439,12 +440,13 @@ async function shareLongNote() {
 	}
 
 	if (result.reason === 'cancelled') return
+	if (result.reason === 'not-synced') { uni.showToast({title:'请先完成云端同步，再分享授权链接',icon:'none'});return }
 
 	uni.setClipboardData({
 		data: result.text,
 		success() {
 			recordWebActivity('share', { targetId: note.value.id, title: note.value.title })
-			uni.showToast({ title: '当前环境不支持系统分享，已复制全文', icon: 'none' })
+			uni.showToast({ title: '已复制分享内容', icon: 'none' })
 		}
 	})
 }
@@ -820,23 +822,6 @@ function goNotes() {
 	border-top: 1px solid var(--line);
 }
 
-.article-end-mark {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 26px;
-	height: 26px;
-	background: linear-gradient(155deg, var(--seal-top) 0%, var(--seal-mid) 55%, var(--seal-bottom) 100%);
-	border-radius: var(--r-sm);
-	box-shadow:
-		inset 0 1px 0 rgba(255, 255, 255, 0.3),
-		inset 0 -1px 0 rgba(0, 0, 0, 0.22),
-		0 6px 12px -7px var(--blue-glow);
-	color: var(--on-dark);
-	font-family: var(--font-display);
-	font-size: 13px;
-	line-height: 1;
-}
 
 .article-end-text {
 	color: var(--faint);

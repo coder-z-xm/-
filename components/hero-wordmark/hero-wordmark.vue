@@ -1,5 +1,5 @@
 <template>
-	<view ref="root" class="hero-wordmark" role="heading" aria-level="1" :aria-label="title" :class="{ 'is-intro': intro, 'reduce-motion': reducedMotion }" :style="{ '--play-state': visible ? 'running' : 'paused' }">
+	<view ref="root" class="hero-wordmark" role="heading" aria-level="1" :aria-label="title" :class="{ 'is-intro': intro, 'reduce-motion': reducedMotion }" :style="{ '--play-state': visible && (openingState.entered || openingState.revealing) ? 'running' : 'paused' }">
 		<!-- #ifdef H5 -->
 		<svg v-for="(line, lineIndex) in artwork.lines" :key="lineIndex" class="wordmark-line" :viewBox="`0 0 ${line.width} ${artwork.height}`" :style="{ '--line-ratio': line.width / totalWidth, '--stacked-ratio': line.width / maxWidth }" aria-hidden="true" focusable="false">
 			<g v-for="(letter, letterIndex) in line.letters" :key="letter.index" class="letter" :data-hover-state="states[letter.index] || 'idle'" :transform="`translate(${letter.x} 0)`" :style="{ '--letter-delay': `${450 + letter.index * 40}ms`, color: letterColor(line, letterIndex) }">
@@ -25,6 +25,7 @@
 <script setup>
 import { getCurrentInstance, onBeforeUnmount, onMounted, ref } from 'vue'
 import artwork from '../../src/data/heroWordmark.json'
+import { openingState } from '../../src/core/siteOpening.js'
 
 // Adapted from the user's Desktop/openai字效/index.html; paths use only the homepage wording.
 const titleAccents = [

@@ -76,6 +76,7 @@ function normalizeSession(parsed) {
 			nickname: String(parsed.user.nickname || parsed.user.username || '知序用户'),
 			bio: String(parsed.user.bio || ''),
 			avatar: typeof parsed.user.avatar === 'string' && parsed.user.avatar.length <= 87408 ? parsed.user.avatar : '',
+			recoveryEmailHint: typeof parsed.user.recoveryEmailHint === 'string' ? parsed.user.recoveryEmailHint.slice(0, 254) : '',
 			createdAt: Number(parsed.user.createdAt) || 0
 		}
 	}
@@ -200,6 +201,25 @@ export async function cloudLogin({ username, password }) {
 	const result = await invoke(getAuth(), 'login', { username, password })
 	saveCloudSession({ token: result.token, user: result.user })
 	return result.user
+}
+
+export async function requestEmailCode({ username, email, purpose }) {
+	const session = purpose === 'bind' ? requireSession() : null
+	const result = await invoke(getAuth(), 'requestEmailCode', { username, email, purpose, ...(session ? { token: session.token } : {}) })
+	if (session) assertSession(session)
+	return result
+}
+
+export async function cloudBindEmail({ email, code, challengeId }) {
+	const session = requireSession()
+	const result = await invoke(getAuth(), 'bindEmail', { token: session.token, email, code, challengeId })
+	assertSession(session)
+	saveCloudSession({ token: session.token, user: result.user })
+	return result.user
+}
+
+export async function cloudResetPassword({ username, email, code, challengeId, password }) {
+	return invoke(getAuth(), 'resetPassword', { username, email, code, challengeId, password })
 }
 
 /** 启动时验证缓存的 token；失败时抛错，由 userStore 决定是否清会话 */

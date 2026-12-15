@@ -1,12 +1,12 @@
 <template>
-	<view class="app-header" :class="{ 'header-dark': isDark }">
+	<view class="app-header" :class="{ 'header-dark': isDark, 'has-site-opening': !openingState.entered }">
 		<view class="header-shell">
 			<!-- 返回按钮固定在左上角 -->
 			<button v-if="active !== 'home'" type="button" class="back" @click="goBack">← 返回</button>
 
 			<!-- 品牌区：点击回首页 -->
 			<view class="brand" @click="go('/pages/index/index')">
-				<view class="brand-seal">知</view>
+				<site-icon />
 				<view class="brand-copy">
 					<text class="brand-name">知序</text>
 					<text class="brand-sub">ZHIXU NOTES</text>
@@ -29,9 +29,9 @@
 			</view>
 
 			<view class="actions">
-				<button v-if="dueReviewCount" class="review-badge" :aria-label="dueReviewCount + ' 篇笔记待复习'" @click="openReviewQueue">复习 · {{ dueReviewCount }}</button>
 				<text v-if="status" class="save-status">{{ status }}</text>
-				<view class="utility-tabs" role="group" aria-label="鼠标效果与深浅切换">
+				<view class="utility-tabs" role="group" aria-label="复习提醒、鼠标效果与深浅切换">
+					<review-inbox />
 					<!-- #ifdef H5 -->
 					<button type="button" class="pointer-toggle" data-pointer-effects="off" :title="effectHint" :aria-label="effectHint" @click="cyclePointerEffect">
 						<text class="pointer-prefix">鼠标 · </text><text>{{ effectLabel }}</text>
@@ -42,6 +42,7 @@
 				<button v-if="action && action !== '新建笔记'" type="button" class="action" @click="emit('action')">{{ action }}</button>
 			</view>
 		</view>
+		<site-opening />
 	</view>
 </template>
 
@@ -49,8 +50,11 @@
 import { computed, onMounted } from 'vue'
 import { isDark, syncTabBar, toggleTheme } from '../../src/theme.js'
 import { cyclePointerEffect, POINTER_EFFECT_LABELS, pointerEffectMode, pointerEffectState } from '../../src/core/pointerEffects.js'
-import { observeTabNavigation, previousTabRoute, recordTabRoute } from '../../src/core/navigation.js'
-import { dueReviewCount, openReviewQueue } from '../../src/core/reviewStore.js'
+import { isCurrentPage, observeTabNavigation, previousTabRoute, recordTabRoute } from '../../src/core/navigation.js'
+import ReviewInbox from '../review-inbox/review-inbox.vue'
+import { openingState } from '../../src/core/siteOpening.js'
+import SiteOpening from '../site-opening/site-opening.vue'
+import SiteIcon from '../site-icon/site-icon.vue'
 
 const effectLabel = computed(() => POINTER_EFFECT_LABELS[pointerEffectMode.value])
 const effectHint = computed(() => {
@@ -102,6 +106,7 @@ onMounted(() => {
 })
 
 function go(url) {
+	if (isCurrentPage(url)) return
 	recordTabRoute(url)
 	uni.switchTab({ url })
 }
@@ -141,6 +146,7 @@ function goBack() {
 	--header-selected: #ffffff1f;
 	--header-hover: #ffffff33;
 }
+.app-header.has-site-opening { z-index: 100001; }
 .header-shell {
 	display: flex;
 	align-items: center;
@@ -154,20 +160,6 @@ function goBack() {
 	padding-left: max(28px, calc(86px - max(0px, (100vw - 1120px) / 2)));
 }
 .brand { display: flex; align-items: center; gap: 10px; cursor: pointer; flex-shrink: 0; }
-.brand-seal {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 34px;
-	height: 34px;
-	background: linear-gradient(155deg, var(--seal-top) 0%, var(--seal-mid) 55%, var(--seal-bottom) 100%);
-	color: var(--on-dark);
-	border-radius: var(--r-sm);
-	box-shadow: inset 0 1px 0 rgba(255,255,255,.3), inset 0 -1px 0 rgba(0,0,0,.22), 0 6px 14px -6px var(--blue-glow);
-	font-family: var(--font-display);
-	font-size: 18px;
-	line-height: 1;
-}
 .brand-copy { display: flex; flex-direction: column; gap: 3px; }
 .brand-name { font-size: var(--type-h5-size); font-weight: var(--type-h5-weight); line-height: var(--type-h5-line); letter-spacing: var(--type-h5-track); }
 .brand-sub { font-family: var(--font-mono); font-size: var(--type-nav-header-size); line-height: var(--type-nav-header-line); letter-spacing: var(--type-nav-header-track); color: var(--faint); font-weight: var(--type-nav-header-weight); }
@@ -245,5 +237,4 @@ function goBack() {
 	.nav-link, .pointer-toggle, .theme-toggle, .back, .action { transition: none; }
 }
 
-.review-badge{margin:0;padding:6px 10px;border:1px solid var(--blue-line);border-radius:999px;background:var(--blue-wash);color:var(--blue);font-size:11px;line-height:18px;white-space:nowrap}.review-badge::after{border:0}
 </style>

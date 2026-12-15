@@ -5,6 +5,19 @@
 
 ---
 
+## 2026-12-16 01:41 ｜ UP → PUSH → GIT：同步 12-16 凌晨工作树（开屏光之旅、复习收件箱、邮箱找回、品牌图标与知识树批量挂载）
+
+- **范围**：按用户 `UP PUSH GIT` 更新协作文档并提交推送 12-15 17:56 之后留在工作树的未提交工作（47 个已修改文件 + 24 个新增路径）；本条仅做文档同步与本地验证，未改业务代码、未部署云函数 / schema。工作树改动并非本会话（Claude Code）编写，来源与提示细节见 `AI_LOG.md` 标注。
+- **开屏 / 首页**：新增 `opening-light-journey` 与 `lightJourney` / `lightJourney3D` / `celestialSurfaces` / `journeyMotion` / `journeyBatching` / `journeyKeywordShards` / `journeyProducts3D` / `openingMark`，H5 使用 Three.js 线框天体 / 地球 / 关键词碎片旅程并保留 SVG 回退；`site-opening` 控制自动播放 8 秒、Esc 跳过、登场图形飞向标题与首屏入场；首页标题字效、皮肤按钮语义与色块细节调整，`index.html` 写入品牌 favicon。
+- **字体 / 图标 / 皮肤**：新增 `site-icon` 与 `static/brand/zhixu-*`（深浅两套 favicon / png），`src/theme.js` 切换深浅色时同步替换 favicon 与 touch icon；`app-header`、`about`、`mine`、`tree` 等替换站点标识与细节样式。
+- **复习 / 登录**：新增 `review-inbox` 组件与 `reviewNavigation`，记忆曲线 / 复习提醒改为邮件收件箱式入口并可跨标签滚动到面板，`reviewStore` / `reviewCurve` / `reviewSchedule` 增加未读与到期提醒状态；登录页补齐确认密码、找回密码模式、绑定 / 更换找回邮箱与验证码倒计时，回车提交；`cloud` / `userStore` 增加邮箱验证码、绑定邮箱、重置密码接口与资料回填。
+- **邮箱找回后端**：`zhixu-auth` 新增 `requestEmailCode` / `bindEmail` / `resetPassword` 方法及 `emailRecovery.js`（6 位验证码、限频、10 分钟过期、一次性、Resend HTTP 发送）；`zhixu-auth-core` 签发 token 加入 `session_version`，5 个 `zhixu-*` 与 `segplus-auth` 统一校验，重置密码后旧 token 失效；`zhixu-users` schema 新增 `recovery_email` / `session_version`，新增 `zhixu-auth-codes` 集合 schema 与 `zhixu-relationships` 索引文件。使用前需上传新 schema / 公共模块 / 受影响云对象，并在控制台配置 `ZHIXU_TOKEN_SECRET`、`ZHIXU_EMAIL_CODE_SECRET`、`ZHIXU_RESEND_API_KEY`、`ZHIXU_MAIL_FROM`，否则接口返回 `MAIL_NOT_CONFIGURED`。
+- **知识树 / 其他**：`treeLayout` 新增 `planTreeParenting` / `selectedTreeRoots`，知识树支持多选分支整体改挂到目标节点、右键「以此节点为父节点」、Alt 改挂 / 解绑与批量解除父子关系；`noteAccess` 修正私有授权共享读取的 `sharedFor` 归属；`qrshare` / `navigation` / `noteCardFrame` / `prdone-view` 等随动调整。
+- **本地验证**：本机 `node --test tests/*.test.mjs` 通过 895 项（新增邮箱找回、登录表单、光之旅、复习收件箱、复习导航、开屏共 6 个测试文件），`node scripts/verify.mjs --syntax-only` 通过（65 Vue / 43 JSON(C) / 221 JS）；未做 H5 / 小程序实际构建、浏览器视觉验收与真云验收。
+- **GIT 核对**：`origin` 为 `https://github.com/coder-z-xm/-.git`、`main`；`git fetch origin` 后 `origin/main` 最后提交为本人 `878bf04`（2026-12-15 17:56），`HEAD..origin/main` 无区间提交且内容相同，符合直接提交条件。
+
+---
+
 ## 2026-12-15 17:56 ｜ UP → PUSH → GIT：核对本轮记录并提交推送 main
 
 - **范围**：按用户 `UP PUSH GIT` 同步 12-15 09:57 与 12:41 两轮已记录的未提交工作（126 个修改 / 未跟踪路径，含 108 张表情图、prdone-app、卡堆静态资源与头像 / 关系 schema）；本轮无业务代码改动，未重新运行测试或构建，验证结论引用同 12:41 记录。

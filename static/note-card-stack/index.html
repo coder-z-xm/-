@@ -120,7 +120,7 @@
     white-space: pre;
     font-size: min(var(--rest), calc((100vw - 2 * var(--left)) / var(--opening-chars, 9)));
     transition: opacity .5s ease-out .5s, font-size var(--fold);
-    animation: .5s cubic-bezier(.22, 1, .36, 1) backwards pack-rise;
+    animation: var(--intro-duration, 2s) cubic-bezier(.22, 1, .36, 1) backwards pack-rise;
   }
   .pack-stack-fold {
     display: grid;
@@ -242,7 +242,7 @@
   html:not([data-stack-ready]) .pack-stack { visibility: hidden; }
   .pack-stack-title { color: var(--text); mix-blend-mode: normal; }
   .pack-stack-lede { font-family: "NoteStackPixel", monospace; font-size: clamp(14px, 1.8vw, 22px); }
-  .pack-stack-lede { top: 18px; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .pack-stack-lede { display: none; top: 18px; flex-direction: column; align-items: flex-start; gap: 8px; }
   .pack-stack-yesterday { font: inherit; color: var(--muted); }
   .is-settled .pack-stack-title, .is-settled .pack-stack-lede, .is-settled .pack-stack-fold, .is-settled .pack-stack-fold > span, .is-settled .pack-stack-apart, .is-settled .pack-stack-words > span { animation: none !important; transition: none !important; }
   html.is-settled[data-stack-expanded] .pack-stack-fold{transition:grid-template-columns .65s cubic-bezier(.22,1,.36,1) !important}
@@ -307,6 +307,7 @@
 
   /* 原站动效常数 */
   const T = {
+    introSeconds: 2,
     outlineSeconds: .45, outlineStagger: .004, riseSeconds: .45, rise: 10,
     dropStart: .72, dropStagger: .015, dropSeconds: .6, drop: .35,
     flySeconds: .7, flipRate: 7, returnSeconds: .85,
@@ -341,7 +342,7 @@
   let flowVel = 0;           // 卡片/秒
   let heading = 1;           // 流动方向
 
-  let introZ = 0, introActive = true, introDone = false, introTriggered = false, introTriggerZ = 3.2, introEndZ = 5, dropStartZ = 2.4;
+  let introZ = 0, introActive = true, introDone = false, introTriggered = false, introTriggerZ = 0, introEndZ = T.introSeconds, introTimeScale = 1, dropStartZ = T.dropStart;
   const rets = new Array(SLOTS).fill(null); // 正在飞回卡堆的卡片动画
   let fromLeft = new Int32Array(SLOTS), visibleSlots = [];
 
@@ -977,19 +978,20 @@
   function frame(now) {
     animationFrame = 0;
     if (paused || document.hidden || !ready) return;
-    const dt = Math.min((now - lastT) / 1000, .1);
+    const elapsed = Math.max(0, (now - lastT) / 1000);
+    const dt = Math.min(elapsed, .1);
     lastT = now;
 
     updateCamBasis();
 
     /* ---------- 入场（初始化）时间线 ---------- */
     if (introActive) {
-      introZ += dt;
+      introZ = Math.min(introEndZ, introZ + elapsed);
       if (!introTriggered && introZ >= introTriggerZ) {
         introTriggered = true;
         document.documentElement.setAttribute('data-page-in', '');
       }
-      if (introZ > introEndZ) {
+      if (introZ >= introEndZ) {
         introActive = false; introDone = true;
         for (const c of cards) {
           c.fill.visible = false; c.line.visible = false;
@@ -1121,11 +1123,11 @@
   }
 
   function updateIntroCard(c, s) {
-    const z = introZ;
+    const z = introZ * introTimeScale;
     // 第一阶段：整排卡片先出现黑白轮廓（描边 + 半透明底），并稍稍从上方落位
     const oz = clamp((z - s * T.outlineStagger) / T.outlineSeconds, 0, 1);   // 描边进度
     const rise = Math.pow(1 - oz, 3) * T.rise;                              // 原站：轮廓从上方 10 个单位落下
-    // 第二阶段：轮廓画好后，卡面内容才依次从上方落入（每张卡 15ms 错开），该卡轮廓随之淡出
+    // 第二阶段：卡面依次落入；两阶段按当前可见卡位归一到完整的 2 秒。
     const h = clamp((z - dropStartZ - s * T.dropStagger) / T.dropSeconds, 0, 1);
     const l = oz > 0 && h < 1 ? 1 - smoothstep(h, .88, 1) : 0;
 
@@ -1171,6 +1173,14 @@
   /* =====================================================================
      初始化
      ===================================================================== */
+  function measureIntroTimeline() {
+    const maxS = Math.max(0, ...visibleSlots.map(slot => fromLeft[slot]));
+    dropStartZ = T.dropStart;
+    introEndZ = T.introSeconds;
+    introTimeScale = (dropStartZ + maxS * T.dropStagger + T.dropSeconds + .05) / introEndZ;
+    introTriggerZ = (dropStartZ + .06) / introTimeScale;
+    document.documentElement.style.setProperty('--intro-duration', T.introSeconds + 's');
+  }
   function replayIntro() {
     if (!ready) return;
     document.documentElement.classList.remove('is-settled');
@@ -1184,8 +1194,7 @@
     for (let i = 0; i < SLOTS; i++) { releaseReturn(rets[i]); rets[i] = null; const card = cards[i]; card.hideStack = false; card.mesh.visible = false; card.fill.visible = card.line.visible = false; card.group.visible = true; }
     introZ = 0; introActive = true; introDone = introTriggered = false;
     layout(); computeFromLeft();
-    const maxS = Math.max(0, ...visibleSlots.map(slot => fromLeft[slot]));
-    dropStartZ = T.dropStart; introEndZ = dropStartZ + maxS * T.dropStagger + T.dropSeconds + .05; introTriggerZ = dropStartZ + .06;
+    measureIntroTimeline();
     if (reducedMotion.matches) introZ = introEndZ + 1;
     void stackEl.offsetWidth;
     document.documentElement.classList.remove('is-resetting');
@@ -1205,10 +1214,7 @@
       updateCamBasis();
 
       computeFromLeft();
-      const maxS = Math.max(...visibleSlots.map(sl => fromLeft[sl]));
-      dropStartZ = T.dropStart;
-      introEndZ = dropStartZ + maxS * T.dropStagger + T.dropSeconds + .05;
-      introTriggerZ = dropStartZ + .06; // 第一张卡面落入的同时：标题折叠、标题栏出现
+      measureIntroTimeline();
 
       if (Q.has('debug')) window.__lw = { cards, camera, scene, get introZ() { return introZ; }, get introActive() { return introActive; }, fromLeft, renderer, pointer, get hoverSlot() { return hoverSlot; }, get flowShift() { return flowShift; }, get returns() { return rets; }, get introDone() { return introDone; }, viewerGroup, selectCard, putBack, replayIntro };
       bindInput();

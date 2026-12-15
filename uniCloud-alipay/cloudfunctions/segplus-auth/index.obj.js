@@ -129,6 +129,7 @@ module.exports = {
 			return core.fail('DB_ERROR', '读取知序账号失败，请稍后再试')
 		}
 		if (!zhixuUser) return core.fail('ZHIXU_USER_NOT_FOUND', '知序账号不存在，请重新登录知序主应用')
+		if (!authCore.sessionMatches(checked.payload, zhixuUser)) return core.fail('TOKEN_EXPIRED', '知序密码已重置，请重新登录主应用')
 
 		const uid = shadowUidFromZhixu(zhixuUid)
 		const now = new Date()

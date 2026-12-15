@@ -16,7 +16,7 @@ export function createNoteAccessReader({ getNote = cloudGetNote, getGrantedNote 
 		try {
 			const note = await getNote(id)
 			guard()
-			return { note, sharedFor: '' }
+			return { note, sharedFor: note?.sharedRead && uid && note.readerId === uid ? uid : '' }
 		} catch (error) {
 			guard()
 			if (!uid || !token || !DENIED.has(error?.code)) throw error

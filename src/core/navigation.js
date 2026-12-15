@@ -1,4 +1,12 @@
 const tabs = new Set(['pages/index/index', 'pages/notes/notes', 'pages/share/share', 'pages/mine/mine'])
+const pageRoute = value => {
+	const route = String(value || '').replace(/^\/?(?:#\/)?/, '').split(/[?#]/)[0]
+	return !route && ['/', '#/', '/#/'].includes(value) ? 'pages/index/index' : route
+}
+export function isCurrentPage(route, pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []) {
+	const page = pages[pages.length - 1]
+	return Boolean(page) && pageRoute(page.route || page.$page?.fullPath || page.$page?.path) === pageRoute(route)
+}
 let current = '', trail = [], attached = false, returningTo = ''
 export function recordTabRoute(route) {
 	const next = String(route || '').replace(/^\/?(?:#\/)?/, '').split('?')[0]

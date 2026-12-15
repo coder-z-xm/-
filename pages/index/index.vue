@@ -10,15 +10,20 @@
 				<view class="hero">
 					<view class="hero-copy">
 						<view class="hero-title">
+							<intro-chevron-mark class="hero-ring" :class="{'is-awaiting-opening':!openingState.entered}" />
 							<hero-wordmark />
 						</view>
-						<text class="title-english" lang="en">Let every idea find its place.</text>
-
+						<view class="hero-lower-scene">
+						<view class="hero-intro-copy">
+						<text class="title-english" lang="en">Let <text class="intro-pink">every idea</text> find its <text class="intro-amber">place</text>.</text>
 						<handwritten-intro />
-						<view class="hero-action-scene"><view class="hero-bands-soft" aria-hidden="true"><view class="hero-bands"></view></view><geometry-art kind="crest" class="hero-corner" />
+						</view>
+						<view class="hero-action-scene">
 						<view class="hero-actions">
 							<view class="btn btn-primary" @click="create">开始书写</view>
 							<view class="btn btn-ghost" @click="goNotes">浏览笔记仓库</view>
+						</view>
+						<view class="hero-bands-anchor" aria-hidden="true"><view class="hero-bands-soft"><view class="hero-bands"></view></view></view>
 						</view>
 						</view>
 					</view>
@@ -127,19 +132,21 @@
 						<text class="heading-english" lang="en">A new shade. A new thought.</text>
 						<text class="lab-desc">在靛蓝、苔绿、珊瑚和琥珀之间，选一种适合此刻的颜色。白天与夜晚各有深浅，也可以交给自动轮播，每二十秒换一套。页面、按钮和选项一起跟随，让阅读与书写保持同一种节奏。</text>
 
-						<view class="lab-palettes">
-							<view
+						<view class="lab-palettes" role="group" aria-label="皮肤选择">
+							<button
 								class="lab-palette"
+								:aria-pressed="String(paletteMode === 'auto')"
 								:class="{ 'is-active': paletteMode === 'auto' }"
 								@click.stop="choosePalette('auto')"
 							>
 								<text class="lab-palette-name">自动</text>
-							</view>
+							</button>
 
-							<view
+							<button
 								v-for="item in paletteOptions"
 								:key="item.id"
 								class="lab-palette"
+								:aria-pressed="String(paletteMode === item.id)"
 								:class="{
 									'is-active': paletteMode === item.id,
 									'is-current': paletteMode === 'auto' && paletteInfo.id === item.id
@@ -148,7 +155,7 @@
 							>
 								<text class="lab-palette-dot" :style="{ background: item.dot }"></text>
 								<text class="lab-palette-name">{{ item.name }}</text>
-							</view>
+							</button>
 						</view>
 
 						<text class="lab-link">
@@ -253,19 +260,21 @@
 						<text class="lab-title">多种皮肤选择</text>
 						<text class="lab-desc">自动每 20 秒轮播四套配色，也可以手动指定一套。</text>
 
-						<view class="lab-palettes">
-							<view
+						<view class="lab-palettes" role="group" aria-label="皮肤选择">
+							<button
 								class="lab-palette"
+								:aria-pressed="String(paletteMode === 'auto')"
 								:class="{ 'is-active': paletteMode === 'auto' }"
 								@click.stop="choosePalette('auto')"
 							>
 								<text class="lab-palette-name">自动</text>
-							</view>
+							</button>
 
-							<view
+							<button
 								v-for="item in paletteOptions"
 								:key="item.id"
 								class="lab-palette"
+								:aria-pressed="String(paletteMode === item.id)"
 								:class="{
 									'is-active': paletteMode === item.id,
 									'is-current': paletteMode === 'auto' && paletteInfo.id === item.id
@@ -274,7 +283,7 @@
 							>
 								<text class="lab-palette-dot" :style="{ background: item.dot }"></text>
 								<text class="lab-palette-name">{{ item.name }}</text>
-							</view>
+							</button>
 						</view>
 
 						<text class="lab-link">
@@ -475,10 +484,12 @@ import { bindScrollFeatureWindow } from '../../src/core/scrollFeatureWindow.js'
 import HistoryTimeline from '../../components/history-timeline/history-timeline.vue'
 import SpacedReview from '../../components/spaced-review/spaced-review.vue'
 import HandwrittenIntro from '../../components/handwritten-intro/handwritten-intro.vue'
+import IntroChevronMark from '../../components/intro-chevron-mark/intro-chevron-mark.vue'
+import { openingState } from '../../src/core/siteOpening.js'
 import { reviewState } from '../../src/core/reviewStore.js'
+import { isCurrentPage } from '../../src/core/navigation.js'
 const featuredNotes = computed(() => featuredCommunityNotes(notes, user.id))
 const recentStack = ref(null), selectedRecentId = ref('')
-watch(() => reviewState.focusRequested, async value => { if (value) { await nextTick(); recentStack.value?.expand() } }, { immediate: true })
 function previewRecentNote(id) {
 	selectedRecentId.value = id; recentStack.value?.select(id)
 	// #ifdef H5
@@ -501,6 +512,13 @@ function locateRecentNote(id) {
 }
 const homePage = ref(null)
 const homeActive = ref(true)
+async function revealRequestedReview() {
+	if (!reviewState.focusRequested || !isCurrentPage('/pages/index/index') || !openingState.entered) return
+	homeActive.value = true
+	await nextTick()
+	if (reviewState.focusRequested && isCurrentPage('/pages/index/index')) recentStack.value?.expand()
+}
+watch(() => [reviewState.focusRequested, reviewState.focusRequest, homeActive.value, openingState.entered], revealRequestedReview, { immediate: true, flush: 'post' })
 const fogVisit = ref(0)
 let carousel, scrollFeatures
 const knowledgeWindow = ref(null)
@@ -597,6 +615,7 @@ function openCard(id) {
 const featureStage = ref(null)
 let wheelTarget = null
 onMounted(() => {
+	revealRequestedReview()
 	// #ifdef H5
 	const instance = featureStage.value
 	const target = instance && (instance.$el || instance)
@@ -966,7 +985,7 @@ function create() {
 }
 
 .hero-band .hero {
-	padding: 64px 0 24px;
+	padding: 64px 0 clamp(140px,18vw,240px);
 	color: var(--ink);
 }
 
@@ -1604,29 +1623,49 @@ function create() {
 	font-weight: var(--type-cta-weight);
 }
 
-/* 换肤卡：直接点色点试色 */
+/* 换肤胶囊栏 */
 .lab-palettes {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin-top: 14px;
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	box-sizing: border-box;
+	width: max-content;
+	max-width: 100%;
+	gap: 4px;
+	padding: 6px;
+	margin-top: 20px;
+	border: 1px solid var(--line-strong);
+	border-radius: 999px;
+	background: var(--home-canvas);
+	overflow-x: auto;
+	scrollbar-width: none;
 }
+.lab-palettes::-webkit-scrollbar { display: none; }
 
 .lab-palette {
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
-	padding: 5px 8px;
-	border: 1px solid var(--line);
-	border-radius: var(--r-sm);
+	justify-content: center;
+	flex: 0 0 auto;
+	box-sizing: border-box;
+	gap: 9px;
+	min-height: 46px;
+	padding: 11px 18px;
+	margin: 0;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
 	color: var(--muted);
-	font-size: var(--type-cta-size);
+	font-family: inherit;
+	font-size: 16px;
 	cursor: pointer;
 	transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
-	line-height: var(--type-cta-line);
-	letter-spacing: var(--type-cta-track);
-	font-weight: var(--type-cta-weight);
+	line-height: 24px;
+	letter-spacing: 0;
+	font-weight: 500;
+	white-space: nowrap;
 }
+.lab-palette::after { border: 0; }
 
 .lab-palette.is-active {
 	background: var(--blue-wash);
@@ -1635,19 +1674,45 @@ function create() {
 }
 
 .lab-palette.is-current:not(.is-active) {
-	border-color: var(--blue-line);
+	background: color-mix(in srgb, var(--blue-wash) 45%, transparent);
 	color: var(--ink);
 }
 
 .lab-palette-dot {
-	width: 9px;
-	height: 9px;
+	flex: 0 0 12px;
+	width: 12px;
+	height: 12px;
 	border-radius: 50%;
 	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .lab-palette-name {
 	letter-spacing: 0.02em;
+}
+
+/* 功能一览的小卡片使用紧凑尺寸；上方功能预览的胶囊栏保留大号。 */
+.lab-grid .lab-card-palette .lab-palettes {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	width: 100%;
+	max-width: 280px;
+	gap: 2px;
+	padding: 3px;
+	margin-top: 12px;
+	overflow: visible;
+}
+.lab-grid .lab-card-palette .lab-palette {
+	min-width: 0;
+	min-height: 28px;
+	gap: 3px;
+	padding: 5px 2px;
+	font-size: 11px;
+	line-height: 16px;
+}
+.lab-grid .lab-card-palette .lab-palette-dot {
+	flex-basis: 6px;
+	width: 6px;
+	height: 6px;
 }
 
 @media (hover: hover) {
@@ -1682,7 +1747,7 @@ function create() {
 .knowledge-book .lab-title { font-family: var(--font-display); font-size: var(--type-h3-size); font-weight: var(--type-h3-weight); line-height: var(--type-h3-line); letter-spacing: var(--type-h3-track); max-width: 62%; }
 .knowledge-book .lab-desc { max-width: 56%; font-size: var(--type-p1-size); line-height: var(--type-p1-line); color: var(--muted); margin-top: 14px; letter-spacing: var(--type-p1-track); font-weight: var(--type-p1-weight); }
 .knowledge-book .lab-art { width: 44%; height: 65%; top: 23%; right: 0; opacity: .75; }
-.knowledge-book .lab-palettes { max-width: 60%; }
+.knowledge-book .lab-palettes { position: relative; z-index: 2; max-width: 100%; }
 .book-link { align-self: flex-start; margin: 10px 0 0; padding: 10px 16px; min-height: 44px; line-height: var(--type-cta-line); font-size: var(--type-cta-size); background: var(--blue-wash); color: var(--blue); border: 1px solid var(--blue-line); border-radius: var(--r-sm); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
 .book-link::after { border: 0; }
 @media (max-width: 700px) {
@@ -2369,16 +2434,16 @@ function create() {
 	.page-home .hero-side::after { transition: none; }
 }
 /* Scroll-driven feature window: original cards remain the preview content. */
-.knowledge-book { isolation: isolate; overflow: clip; display: grid; grid-template-columns: minmax(155px, .25fr) minmax(0,1fr); gap: 30px; align-items: start; }
-.knowledge-rail { position: relative; padding-left: 18px; }
-.knowledge-track { position: absolute; inset: 0 auto 0 0; width: 3px; pointer-events: none; }
-.knowledge-progress { position: sticky; top: 130px; height: min(430px, calc(100vh - 180px)); width: 3px; background: var(--line-strong); margin: 0; }
+.knowledge-book { isolation: isolate; overflow: clip; display: grid; grid-template-columns: minmax(210px, .32fr) minmax(0,1fr); gap: 36px; align-items: start; }
+.knowledge-rail { position: relative; padding-left: 24px; }
+.knowledge-track { position: absolute; inset: 0 auto 0 0; width: 4px; pointer-events: none; }
+.knowledge-progress { position: sticky; top: 130px; height: min(430px, calc(100vh - 180px)); width: 4px; background: var(--line-strong); margin: 0; }
 .knowledge-progress > view { position: absolute; width: 100%; background: var(--blue); transition: top .25s ease; }
 .knowledge-stop { min-height: 220px; display: flex; align-items: center; opacity: .35; transition: opacity .4s ease; }
 .knowledge-stop.is-current { opacity: 1; }
-.knowledge-stop button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 12px; padding: 12px 4px; margin: 0; color: var(--ink); background: transparent; font: inherit; }
+.knowledge-stop button { display: flex; flex-direction: column; align-items: flex-start; box-sizing: border-box; width: 100%; text-align: left; gap: 14px; padding: 18px 8px; margin: 0; color: var(--ink); background: transparent; font: inherit; font-size: clamp(19px, 1.7vw, 24px); line-height: 1.4; font-weight: 500; }
 .knowledge-stop button::after { border: 0; }
-.knowledge-stop button > text:first-child { font-size: 12px; color: var(--blue); }
+.knowledge-stop button > text:first-child { font-size: clamp(15px, 1.2vw, 17px); line-height: 1.2; font-weight: 600; color: var(--blue); }
 .knowledge-preview { position: sticky; top: 125px; min-width: 0; }
 .knowledge-stack { margin: 0; }
 .knowledge-book .book-current { transform: none; }
@@ -2397,7 +2462,8 @@ function create() {
  .knowledge-rail { display: flex; overflow-x: auto; padding: 0; gap: 18px; scroll-snap-type: x proximity; }
  .knowledge-progress { display: none; }
  .knowledge-stop { min-height: 82px; flex: 0 0 auto; scroll-snap-align: center; }
- .knowledge-stop button { flex-direction: row; align-items: center; }
+ .knowledge-stop button { flex-direction: row; align-items: center; width: auto; gap: 10px; padding: 16px 8px; font-size: 18px; }
+ .knowledge-stop button > text:first-child { font-size: 14px; }
  .feature-deck { width: 76%; }
  .recent-section .note { display: grid; grid-template-columns: 22px 32px minmax(0,1fr) 16px; column-gap: 9px; row-gap: 12px; }
  .recent-section .note-mark { width: 32px; height: 40px; }
@@ -2430,9 +2496,20 @@ function create() {
 .lab-card:hover .serial-value::before,.lab-card:focus-within .serial-value::before{opacity:1;transform:translateX(-2px)}
 .lab-card:hover .serial-value::after,.lab-card:focus-within .serial-value::after{opacity:1;transform:translateX(-1px)}
 @media(prefers-reduced-motion:reduce){.serial-value::before,.serial-value::after,.serial-digit{transition:none}}
-.hero-action-scene{position:relative;margin-top:24px;padding:14px 0 24px;clip-path:inset(0 -100vw -1200px -100vw)}
-.hero-action-scene>.hero-bands{inset:0 auto auto 50%;width:100vw;height:900px;transform:translateX(-50%);pointer-events:none}
+.hero-title{display:flex;align-items:flex-start;gap:clamp(10px,1.4vw,18px)}
+.hero-title :deep(.hero-wordmark){flex:1;min-width:0;width:auto}
+.hero-title .hero-ring{flex:0 0 9%;width:9%;margin:0;align-self:flex-start}
+.hero-ring.is-awaiting-opening{opacity:0}
+.hero-lower-scene{position:relative;display:flow-root}
+.hero-lower-scene :deep(.handwritten-intro){position:relative;z-index:1}
+.hero-intro-copy{margin-top:clamp(36px,5vw,64px)}
+.hero-intro-copy>.title-english{margin-top:0;font-size:calc(var(--type-h2-size) - 4px)}
+.intro-pink{color:#e64d83}.intro-amber{color:#f6a526}
+.hero-action-scene{--hero-cta-gap:clamp(32px,4vw,56px);position:relative;margin-top:var(--hero-cta-gap);padding:0 0 64px;clip-path:inset(0 -100vw -1200px -100vw)}
 .hero-action-scene .hero-actions{position:relative;z-index:1;margin-top:0}
+.hero-bands-anchor{position:relative;height:0;margin-top:var(--hero-cta-gap)}
 .hero-bands-soft{position:absolute;top:0;left:50%;width:100vw;height:900px;transform:translateX(-50%);pointer-events:none;-webkit-mask-image:linear-gradient(180deg,transparent,#000 110px,#000 65%,transparent);mask-image:linear-gradient(180deg,transparent,#000 110px,#000 65%,transparent)}
 .hero-bands-soft>.hero-bands{inset:-30px;filter:blur(24px);opacity:.6}
+@media(max-width:700px){.hero-title .hero-ring{flex-basis:14%;width:14%}}
+@media(max-width:600px){.hero-intro-copy>.title-english{font-size:min(calc(var(--type-h2-size) - 4px),5vw)}}
 </style>

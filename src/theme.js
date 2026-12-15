@@ -105,6 +105,21 @@ function syncDocument(dark) {
 	root.style.colorScheme = dark ? 'dark' : 'light'
 	root.style.backgroundColor = dark ? '#000000' : '#ffffff'
 	if (document.body) document.body.style.backgroundColor = dark ? '#000000' : '#ffffff'
+	const icons = dark ? {
+		'site-favicon': new URL('../static/brand/favicon.ico', import.meta.url).href,
+		'site-favicon-32': new URL('../static/brand/zhixu-32.png', import.meta.url).href,
+		'site-favicon-192': new URL('../static/brand/zhixu-192.png', import.meta.url).href,
+		'site-touch-icon': new URL('../static/brand/zhixu-180.png', import.meta.url).href
+	} : {
+		'site-favicon': new URL('../static/brand/favicon-light.ico', import.meta.url).href,
+		'site-favicon-32': new URL('../static/brand/zhixu-light-32.png', import.meta.url).href,
+		'site-favicon-192': new URL('../static/brand/zhixu-light-192.png', import.meta.url).href,
+		'site-touch-icon': new URL('../static/brand/zhixu-light-180.png', import.meta.url).href
+	}
+	for (const [id, href] of Object.entries(icons)) {
+		const link = document.getElementById(id)
+		if (link && link.href !== href) link.href = href
+	}
 	// #endif
 }
 

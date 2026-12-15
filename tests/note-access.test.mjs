@@ -14,6 +14,12 @@ test('a signed-in reader can use an explicit grant after the ordinary read is de
 	const read = createNoteAccessReader({ getNote: async () => { throw denied('FORBIDDEN') }, getGrantedNote: async ({ noteId }) => ({ id: noteId, ownerId: 'owner-b', published: false }), session: identity })
 	assert.equal((await read('note_123')).sharedFor, 'reader-a')
 })
+test('friend-only API reads retain the current reader scope so the page rechecks revocation', async () => {
+	const read=createNoteAccessReader({getNote:async id=>({id,published:false,sharedRead:true,readerId:'reader-a'}),session:identity})
+	assert.equal((await read('note_123')).sharedFor,'reader-a')
+	const wrong=createNoteAccessReader({getNote:async id=>({id,sharedRead:true,readerId:'another-reader'}),session:identity})
+	assert.equal((await wrong('note_123')).sharedFor,'')
+})
 test('anonymous users and network failures never enumerate private grants', async () => {
 	let grants = 0
 	for (const [session, code] of [[() => null, 'FORBIDDEN'], [identity, 'NETWORK_ERROR']]) {

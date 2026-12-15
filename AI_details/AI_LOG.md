@@ -31,6 +31,19 @@
 
 ---
 
+## 2026-12-16 01:41 ｜ 任务：UP → PUSH → GIT 同步开屏光之旅、复习收件箱、邮箱找回与知识树批量挂载
+
+- **任务**：按用户 `UP PUSH GIT` 更新协作文档，把 12-15 17:56 之后留在工作树中的未提交改动（开屏光之旅、复习收件箱与导航、邮箱绑定 / 找回密码后端、品牌图标、知识树多选批量挂载等）核对后提交推送到 `main`。
+- **用的工具**：Claude Code（当前会话模型 deepseek-flash）、Git（`fetch` / `push`）、Bash、Node 测试与语法校验、文件编辑工具。工作树业务改动并非本会话编写，产生它们的工具与提示细节待补充（可能为 Codex / GPT 等协作工具）。
+- **提示要点**：遵守 `fast.md` 的 UP → PUSH → GIT 顺序；GIT 先 fetch 并核对远端最后提交作者与区间提交，内容相同才可直接提交，禁止 force push，只推 `main`。
+- **AI 给出的方案**：阅读工作树 diff 与新增文件，概括各模块改动；运行 `node --test tests/*.test.mjs`（895 项通过）与 `node scripts/verify.mjs --syntax-only`（65 Vue / 43 JSON(C) / 221 JS 通过）；在 `log.md` 顶部新增同步记录、`problem.md` 登记邮箱找回环境变量与部署前置、`stage.md` 更新阶段与验证基线、`AI_LOG.md` 追加本条；随后统一 `git add` / `commit` / `push` 并核对远端 hash。
+- **哪里错了 / 哪里不可靠**：本会话只做文档核对与本地测试，未逐行审查新业务代码，也未编写该业务代码，相关方案与调试过程无法代替原作者说明；未做 H5 / 小程序实际构建、浏览器视觉 / 真机验收，未验证真实 Resend 发信与真云 token 失效行为；本地测试为 Node 模拟，不代表云端已部署。
+- **最终怎么改**：只补写协作文档并提交工作树；邮箱找回需负责人上传新 schema、公共模块与改动云对象并配置 `ZHIXU_EMAIL_CODE_SECRET`、`ZHIXU_RESEND_API_KEY`、`ZHIXU_MAIL_FROM` 后才可用；其余视觉效果与交互交用户验收。
+- **涉及文件**：`指令集/log.md`、`指令集/problem.md`、`指令集/stage.md`、`AI_details/AI_LOG.md` 及本轮提交包含的全部已修改 / 新增业务文件（详见同时间 `log.md` 条目）。
+- **记录人**：Claude Code（deepseek-flash）；工作树业务改动来源与组员核对待补充。
+
+---
+
 ## 2026-12-15 17:56 ｜ 任务：UP → PUSH → GIT 核对记录并提交推送 main
 
 - **任务**：按用户 `UP PUSH GIT` 核对 12-15 两轮已记录的未提交工作，更新协作文档并提交推送到 `main`。

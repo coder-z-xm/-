@@ -1,0 +1,23 @@
+[
+	{
+		"IndexName": "idx_relationship_a_id",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [{ "Name": "a_id", "Direction": "1", "Type": "varchar" }, { "Name": "_id", "Direction": "1" }],
+			"MgoIsUnique": false, "MgoIsSparse": false
+		}
+	},
+	{
+		"IndexName": "idx_relationship_b_id",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [{ "Name": "b_id", "Direction": "1", "Type": "varchar" }, { "Name": "_id", "Direction": "1" }],
+			"MgoIsUnique": false, "MgoIsSparse": false
+		}
+	},
+	{
+		"IndexName": "idx_relationship_blocks",
+		"MgoKeySchema": {
+			"MgoIndexKeys": [{ "Name": "owner_id", "Direction": "1", "Type": "varchar" }, { "Name": "kind", "Direction": "1", "Type": "varchar" }, { "Name": "active", "Direction": "1", "Type": "bool" }, { "Name": "_id", "Direction": "1" }],
+			"MgoIsUnique": false, "MgoIsSparse": false
+		}
+	}
+]

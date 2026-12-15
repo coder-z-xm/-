@@ -33,7 +33,7 @@
 				<note-attachments v-if="cloudId" :note="note" :editable="false" />
 
 				<view class="article-end">
-					<text class="article-end-mark">知</text>
+					<site-icon :size="24" />
 					<text class="article-end-text">{{ cloudId ? '云端公开笔记 · 未保存到本机' : '内容快照 · 不随原文更新或撤回 · 未保存到本机' }}</text>
 				</view>
 
@@ -57,6 +57,7 @@
 
 <script setup>
 import AppFooter from '../../components/app-footer/app-footer.vue'
+import SiteIcon from '../../components/site-icon/site-icon.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { decodeNotePayload, noteShareText } from '../../src/core/qrshare.js'
@@ -379,18 +380,6 @@ function openApp() {
 	border-top: 1px solid var(--line);
 }
 
-.article-end-mark {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 24px;
-	height: 24px;
-	background: linear-gradient(155deg, var(--seal-top) 0%, var(--seal-mid) 55%, var(--seal-bottom) 100%);
-	border-radius: var(--r-sm);
-	color: var(--on-dark);
-	font-family: var(--font-display);
-	font-size: 12px;
-}
 
 .article-end-text {
 	color: var(--faint);

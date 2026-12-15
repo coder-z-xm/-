@@ -62,8 +62,8 @@
 					<text class="list-create" @click="create">＋ 新建</text>
 				</view>
 			</view>
-			<view v-if="importPhase !== 'idle'" class="batch-panel" role="status" aria-live="polite">
-				<text>{{ importSummary }}</text>
+			<view v-if="importPhase !== 'idle' && importPanelVisible" class="batch-panel" role="status" aria-live="polite">
+				<view class="batch-panel-head"><text>{{ importSummary }}</text><button v-if="!importing" class="batch-button batch-close" aria-label="关闭导入结果" @click="importPanelVisible = false">关闭 ×</button></view>
 				<text class="batch-hint">MD / PDF / PNG / JPG；每个文件单独建立私有笔记，云账号下先保存到本机再排队同步。</text>
 				<text class="batch-hint">预处理包：最多 8 MB、100 个 MD；重复内容保留为独立文件，并显示处理记录。</text>
 				<text v-if="importNotice" class="batch-hint">{{ importNotice }}</text>
@@ -181,6 +181,7 @@ const keyword = ref('')
 const searchFocus = ref(false)
 const importing = ref(false), importResults = ref([]), importError = ref('')
 const importPhase = ref('idle'), importSource = ref('files')
+const importPanelVisible = ref(true)
 const importReport = ref([])
 const importNotice = ref(''), currentFolder = ref('')
 const importChooser = ref(false), importControl = ref(null)
@@ -209,6 +210,7 @@ onBeforeUnmount(cancelImport)
 watch(importIdentity, () => { cancelImport(); importPhase.value = 'idle'; importResults.value = []; importReport.value = []; importError.value = ''; importNotice.value = ''; importChooser.value = false; currentFolder.value = '' }, { flush: 'sync' })
 async function batchImport(source = 'files') {
 	if (importing.value) return
+	importPanelVisible.value = true
 	importChooser.value = false
 	ensureUserLoaded()
 	const identity = importIdentity()
@@ -372,6 +374,7 @@ function ai() {
 @media (hover: hover) { .folder-row:hover { background: var(--blue-wash); color: var(--blue); } }
 .batch-button { margin: 0; padding: 5px 10px; font-size: var(--type-cta-size); line-height: var(--type-cta-line); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); letter-spacing: var(--type-cta-track); font-weight: var(--type-cta-weight); }
 .batch-panel { display: grid; gap: 10px; padding: 16px; margin: 16px 0; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: var(--type-p2-size); line-height: var(--type-p2-line); letter-spacing: var(--type-p2-track); font-weight: var(--type-p2-weight); }
+.batch-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.batch-panel-head>text{flex:1;min-width:180px}.batch-close{flex-shrink:0;border-color:var(--line-strong);background:var(--blue-wash);color:var(--ink);white-space:nowrap}
 .batch-hint { font-size: var(--type-caption-size); color: var(--muted); line-height: var(--type-caption-line); letter-spacing: var(--type-caption-track); font-weight: var(--type-caption-weight); }
 .batch-results { max-height: 240px; }
 .batch-result { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; overflow-wrap: anywhere; }
